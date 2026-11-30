@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import PublicTracker from "./pages/public/PublicTracker";
+import LandingComercial from "./pages/public/LandingComercial";
 import Login from "./pages/admin/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import OrdenesTrabajo from "./pages/admin/OrdenesTrabajo";
@@ -27,6 +28,9 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          {/* Página comercial pública */}
+          <Route path="/promo" element={<LandingComercial />} />
+
           {/* Portal público del cliente */}
           <Route path="/p/:slug" element={<PublicTracker />} />
 

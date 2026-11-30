@@ -29,6 +29,7 @@ export default function AdminNavbar() {
 
   const navItems = [
     { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
+    { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
     { to: "/admin/clientes", label: "Clientes y Fichas", icon: Users },
     { to: "/admin/caja", label: "Caja y Gastos", icon: DollarSign },
     { to: "/admin/stock", label: "Stock", icon: Package },
@@ -38,35 +39,34 @@ export default function AdminNavbar() {
       icon: CalendarClock,
     },
     { to: "/admin/mi-taller", label: "Mi Taller", icon: Settings },
-    { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
   ];
 
   const desktopLinkClass = ({ isActive }) =>
-    `flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+    `flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all whitespace-nowrap ${
       isActive
-        ? "bg-amber-500 text-slate-950 shadow-sm"
-        : "text-slate-300 hover:bg-slate-800 hover:text-white"
+        ? "bg-amber-500 text-stone-950 border border-stone-900 shadow-xs"
+        : "text-stone-700 hover:bg-stone-200 hover:text-stone-950"
     }`;
 
   const mobileLinkClass = ({ isActive }) =>
-    `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
+    `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-extrabold transition-all ${
       isActive
-        ? "bg-amber-500 text-slate-950 shadow-sm"
-        : "text-slate-200 hover:bg-slate-800"
+        ? "bg-amber-500 text-stone-950 border border-stone-900 shadow-xs"
+        : "text-stone-800 hover:bg-stone-200"
     }`;
 
   return (
-    <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-40 shadow-md">
+    <header className="bg-white border-b-2 border-stone-300 sticky top-0 z-40 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="bg-amber-500 p-2 rounded-lg text-slate-950 flex-shrink-0">
+          <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center text-stone-950 shrink-0 shadow-xs">
             <Wrench className="w-5 h-5" />
           </div>
           <div className="truncate">
-            <span className="font-black text-white tracking-tight text-base block leading-none">
-              Gestor<span className="text-amber-500">Car</span>
+            <span className="font-black text-stone-900 tracking-tight text-base block leading-none">
+              Gestor<span className="text-amber-600">Car</span>
             </span>
-            <span className="text-[11px] text-slate-400 font-medium truncate block">
+            <span className="text-[11px] text-stone-600 font-bold truncate block">
               {user?.taller_nombre || "Panel de Taller"}
             </span>
           </div>
@@ -87,16 +87,18 @@ export default function AdminNavbar() {
         <div className="hidden lg:flex items-center gap-2">
           {user?.rol === "SUPERADMIN" && (
             <button
+              type="button"
               onClick={() => navigate("/superadmin")}
-              className="flex items-center gap-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 text-xs font-extrabold bg-amber-100 hover:bg-amber-200 border border-amber-400 text-stone-950 px-3 py-2 rounded-xl transition-colors cursor-pointer"
             >
-              <ShieldAlert className="w-3.5 h-3.5" />
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-700" />
               Consola Central
             </button>
           )}
           <button
+            type="button"
             onClick={handleLogout}
-            className="flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-red-400 hover:bg-slate-800 px-3 py-2 rounded-lg transition-colors"
+            className="flex items-center gap-1.5 text-xs font-extrabold text-stone-700 hover:text-red-700 hover:bg-stone-100 border border-stone-300 px-3 py-2 rounded-xl transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             Salir
@@ -106,7 +108,7 @@ export default function AdminNavbar() {
         <button
           type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="lg:hidden p-2 rounded-lg text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+          className="lg:hidden p-2 rounded-xl border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer"
           aria-label="Abrir menú"
         >
           {mobileOpen ? (
@@ -118,7 +120,7 @@ export default function AdminNavbar() {
       </div>
 
       {mobileOpen && (
-        <div className="lg:hidden bg-slate-900 border-t border-slate-800 px-4 pt-3 pb-5 space-y-1.5 shadow-2xl">
+        <div className="lg:hidden bg-white border-t-2 border-stone-300 px-4 pt-3 pb-5 space-y-1.5 shadow-xl">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -134,22 +136,24 @@ export default function AdminNavbar() {
             );
           })}
 
-          <div className="pt-3 mt-3 border-t border-slate-800 flex flex-col gap-2">
+          <div className="pt-3 mt-3 border-t border-stone-200 flex flex-col gap-2">
             {user?.rol === "SUPERADMIN" && (
               <button
+                type="button"
                 onClick={() => {
                   setMobileOpen(false);
                   navigate("/superadmin");
                 }}
-                className="w-full flex items-center justify-center gap-2 text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-3 rounded-xl transition-colors"
+                className="w-full flex items-center justify-center gap-2 text-sm font-extrabold bg-amber-100 hover:bg-amber-200 border border-amber-400 text-stone-950 px-4 py-3 rounded-xl transition-colors cursor-pointer"
               >
-                <ShieldAlert className="w-4 h-4" />
+                <ShieldAlert className="w-4 h-4 text-amber-700" />
                 Ir a Consola Central
               </button>
             )}
             <button
+              type="button"
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 text-sm font-bold text-red-400 bg-slate-800/70 hover:bg-slate-800 px-4 py-3 rounded-xl transition-colors"
+              className="w-full flex items-center justify-center gap-2 text-sm font-extrabold text-red-700 bg-stone-100 hover:bg-red-50 border border-stone-300 px-4 py-3 rounded-xl transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               Cerrar Sesión
