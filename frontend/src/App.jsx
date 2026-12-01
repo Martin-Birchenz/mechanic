@@ -2,7 +2,6 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import PublicTracker from "./pages/public/PublicTracker";
 import LandingComercial from "./pages/public/LandingComercial";
-import LandingTallerMedida from "./pages/public/LandingTallerMedida";
 import TallerLitoral from "./pages/clientes/TallerLitoral";
 import Login from "./pages/admin/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -32,7 +31,6 @@ export default function App() {
         <Routes>
           {/* Páginas comerciales y a medida de clientes */}
           <Route path="/promo" element={<LandingComercial />} />
-          <Route path="/taller-a-medida" element={<LandingTallerMedida />} />
           <Route path="/clientes/taller-litoral" element={<TallerLitoral />} />
 
           {/* Portal público del cliente */}

@@ -42,7 +42,7 @@ export default function AdminNavbar() {
   ];
 
   const desktopLinkClass = ({ isActive }) =>
-    `flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all whitespace-nowrap ${
+    `flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider transition-all whitespace-nowrap ${
       isActive
         ? "bg-amber-500 text-stone-950 border border-stone-900 shadow-xs"
         : "text-stone-700 hover:bg-stone-200 hover:text-stone-950"
@@ -57,50 +57,51 @@ export default function AdminNavbar() {
 
   return (
     <header className="bg-white border-b-2 border-stone-300 sticky top-0 z-40 shadow-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="w-full px-3 sm:px-5 h-16 flex items-center justify-between gap-3">
+        {/* Marca pegada a la izquierda para que siempre se vea completa */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center text-stone-950 shrink-0 shadow-xs">
             <Wrench className="w-5 h-5" />
           </div>
-          <div className="truncate">
+          <div className="whitespace-nowrap">
             <span className="font-black text-stone-900 tracking-tight text-base block leading-none">
               Gestor<span className="text-amber-600">Car</span>
             </span>
-            <span className="text-[11px] text-stone-600 font-bold truncate block">
+            <span className="text-[11px] text-stone-600 font-bold block max-w-[170px] truncate">
               {user?.taller_nombre || "Panel de Taller"}
             </span>
           </div>
         </div>
 
-        <nav className="hidden lg:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1 overflow-x-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink key={item.to} to={item.to} className={desktopLinkClass}>
-                <Icon className="w-4 h-4" />
+                <Icon className="w-3.5 h-3.5 shrink-0" />
                 {item.label}
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="hidden lg:flex items-center gap-2">
+        <div className="hidden lg:flex items-center gap-2 shrink-0">
           {user?.rol === "SUPERADMIN" && (
             <button
               type="button"
               onClick={() => navigate("/superadmin")}
-              className="flex items-center gap-1.5 text-xs font-extrabold bg-amber-100 hover:bg-amber-200 border border-amber-400 text-stone-950 px-3 py-2 rounded-xl transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] font-extrabold bg-amber-100 hover:bg-amber-200 border border-amber-400 text-stone-950 px-2.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-700" />
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-700 shrink-0" />
               Consola Central
             </button>
           )}
           <button
             type="button"
             onClick={handleLogout}
-            className="flex items-center gap-1.5 text-xs font-extrabold text-stone-700 hover:text-red-700 hover:bg-stone-100 border border-stone-300 px-3 py-2 rounded-xl transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-[11px] font-extrabold text-stone-700 hover:text-red-700 hover:bg-stone-100 border border-stone-300 px-2.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
             Salir
           </button>
         </div>
@@ -108,7 +109,7 @@ export default function AdminNavbar() {
         <button
           type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="lg:hidden p-2 rounded-xl border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer"
+          className="lg:hidden p-2 rounded-xl border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer shrink-0"
           aria-label="Abrir menú"
         >
           {mobileOpen ? (
