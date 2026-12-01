@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Settings,
+  Trash2,
 } from "lucide-react";
 
 const INITIAL_FORM = {
@@ -52,7 +53,6 @@ export default function SuperAdminDashboard() {
   };
 
   useEffect(() => {
-    // Al volver a la consola central, limpiamos cualquier taller impersonado
     localStorage.removeItem("superadmin_taller_id");
     cargarTalleres();
   }, []);
@@ -102,35 +102,57 @@ export default function SuperAdminDashboard() {
     }
   };
 
+  const handleEliminarTaller = async (taller) => {
+    const ok = window.confirm(
+      `¿Eliminar definitivamente el taller "${taller.nombre}" y todos sus registros asociados?`,
+    );
+    if (!ok) return;
+
+    try {
+      setError(null);
+      setSuccessMsg(null);
+      await apiFetch(`/superadmin/talleres/${taller.id}`, {
+        method: "DELETE",
+      });
+      setSuccessMsg(`Taller "${taller.nombre}" eliminado.`);
+      cargarTalleres();
+    } catch (err) {
+      setError(
+        err.message ||
+          "No se pudo eliminar el taller desde la API. Verificá la ruta DELETE /api/superadmin/talleres/:id.",
+      );
+    }
+  };
+
   const handleGestionarTaller = (tallerId) => {
     localStorage.setItem("superadmin_taller_id", String(tallerId));
     navigate("/admin/ordenes");
   };
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
-      {/* Barra Superior */}
-      <header className="bg-stone-900 text-white border-b-4 border-amber-500 px-6 py-4 flex items-center justify-between shadow-md">
+    <div className="min-h-screen bg-stone-200 text-stone-900 pb-12">
+      <header className="bg-white border-b-2 border-stone-300 px-6 py-4 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="bg-amber-500 text-stone-950 p-2 rounded-xl font-bold shadow">
+          <div className="w-11 h-11 bg-amber-500 border-2 border-stone-900 text-stone-950 rounded-xl font-bold shadow-xs flex items-center justify-center">
             <Wrench className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-extrabold text-lg leading-tight">
+            <h1 className="font-black text-lg leading-tight text-stone-900">
               GestorCar — Consola Central
             </h1>
-            <p className="text-xs text-stone-300">
+            <p className="text-xs font-semibold text-stone-600">
               Operador: {user?.nombre || "SuperAdmin"}
             </p>
           </div>
         </div>
         <button
+          type="button"
           onClick={() => {
             localStorage.removeItem("superadmin_taller_id");
             logout();
             navigate("/login");
           }}
-          className="flex items-center gap-2 bg-stone-800 hover:bg-red-600 px-3.5 py-2 rounded-xl text-xs font-bold transition"
+          className="flex items-center gap-2 bg-stone-900 hover:bg-stone-800 text-white px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
           Salir
@@ -139,34 +161,35 @@ export default function SuperAdminDashboard() {
 
       <main className="max-w-6xl mx-auto p-6 space-y-6">
         {error && (
-          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold shadow-sm">
+          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold shadow-xs">
             <AlertCircle className="w-5 h-5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold shadow-sm">
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
+          <div className="bg-amber-100 border-l-4 border-amber-600 text-stone-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-extrabold shadow-xs">
+            <CheckCircle2 className="w-5 h-5 shrink-0 text-amber-700" />
             <span>{successMsg}</span>
           </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-extrabold text-stone-900">
+            <h2 className="text-2xl font-black text-stone-900 tracking-tight">
               Talleres Clientes ({talleres.length})
             </h2>
           </div>
           <button
+            type="button"
             onClick={() => setShowModal(true)}
-            className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-5 py-3 rounded-xl shadow flex items-center gap-2 text-sm transition"
+            className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold px-5 py-3 rounded-xl shadow-md flex items-center gap-2 text-sm transition cursor-pointer"
           >
-            <Plus className="w-5 h-5" /> NUEVO TALLER
+            <Plus className="w-5 h-5 text-amber-400" />
+            Nuevo Taller
           </button>
         </div>
 
-        {/* Tabla de Talleres */}
         <div className="bg-white border-2 border-stone-300 rounded-2xl shadow-sm overflow-hidden">
           {loading ? (
             <div className="p-10 text-center text-stone-600 font-bold">
@@ -174,14 +197,14 @@ export default function SuperAdminDashboard() {
             </div>
           ) : talleres.length === 0 ? (
             <div className="p-10 text-center text-stone-500 font-semibold">
-              Todavía no hay talleres registrados. Tocá "+ NUEVO TALLER" para
-              crear el primero.
+              Todavía no hay talleres registrados. Tocá &ldquo;Nuevo
+              Taller&rdquo; para crear el primero.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-stone-200 text-stone-700 text-xs font-extrabold uppercase tracking-wider border-b-2 border-stone-300">
+                  <tr className="bg-stone-100 text-stone-700 text-xs font-black uppercase tracking-wider border-b-2 border-stone-300">
                     <th className="p-4">Taller</th>
                     <th className="p-4">Portal Web</th>
                     <th className="p-4">Órdenes</th>
@@ -201,6 +224,11 @@ export default function SuperAdminDashboard() {
                           {t.direccion || "Sin dirección"}{" "}
                           {t.telefono ? `• ${t.telefono}` : ""}
                         </div>
+                        {t.horarios && (
+                          <div className="text-[11px] font-medium text-stone-500">
+                            {t.horarios}
+                          </div>
+                        )}
                       </td>
 
                       <td className="p-4">
@@ -208,7 +236,7 @@ export default function SuperAdminDashboard() {
                           href={`/p/${t.slug}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 text-amber-700 font-bold hover:underline"
+                          className="inline-flex items-center gap-1.5 text-amber-700 font-extrabold hover:underline"
                         >
                           /p/{t.slug}
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -221,12 +249,13 @@ export default function SuperAdminDashboard() {
 
                       <td className="p-4">
                         <button
+                          type="button"
                           onClick={() =>
                             handleToggle(t, "tiene_portal_publico")
                           }
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
                             t.tiene_portal_publico
-                              ? "bg-blue-50 text-blue-900 border-blue-300"
+                              ? "bg-amber-100 text-stone-950 border-amber-400"
                               : "bg-stone-100 text-stone-600 border-stone-300"
                           }`}
                         >
@@ -239,10 +268,11 @@ export default function SuperAdminDashboard() {
 
                       <td className="p-4">
                         <button
+                          type="button"
                           onClick={() => handleToggle(t, "activo")}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
                             t.activo
-                              ? "bg-emerald-50 text-emerald-900 border-emerald-300"
+                              ? "bg-stone-900 text-white border-stone-900"
                               : "bg-red-50 text-red-900 border-red-300"
                           }`}
                         >
@@ -252,13 +282,24 @@ export default function SuperAdminDashboard() {
                       </td>
 
                       <td className="p-4 text-right">
-                        <button
-                          onClick={() => handleGestionarTaller(t.id)}
-                          className="inline-flex items-center gap-1.5 bg-stone-900 hover:bg-stone-800 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold transition shadow-sm"
-                        >
-                          <Settings className="w-3.5 h-3.5 text-amber-400" />
-                          Gestionar
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleGestionarTaller(t.id)}
+                            className="inline-flex items-center gap-1.5 bg-stone-900 hover:bg-stone-800 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold transition shadow-xs cursor-pointer"
+                          >
+                            <Settings className="w-3.5 h-3.5 text-amber-400" />
+                            Gestionar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEliminarTaller(t)}
+                            title="Eliminar taller"
+                            className="inline-flex items-center justify-center bg-stone-100 hover:bg-red-100 text-stone-700 hover:text-red-700 border border-stone-300 p-2 rounded-xl transition cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -269,11 +310,10 @@ export default function SuperAdminDashboard() {
         </div>
       </main>
 
-      {/* Modal Alta Rápida */}
       {showModal && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border-2 border-stone-300 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-extrabold text-stone-900 mb-4">
+            <h3 className="text-lg font-black text-stone-900 mb-4">
               Alta de Nuevo Taller + Cuenta Dueño
             </h3>
             <form onSubmit={handleCrear} className="space-y-3 text-sm">
@@ -286,8 +326,8 @@ export default function SuperAdminDashboard() {
                   required
                   value={form.nombreTaller}
                   onChange={(e) => handleNombreChange(e.target.value)}
-                  placeholder="Ej: Mecánica El Chapa"
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                  placeholder="Ej: Taller Integral del Litoral"
+                  className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
                 />
               </div>
 
@@ -314,8 +354,8 @@ export default function SuperAdminDashboard() {
                     onChange={(e) =>
                       setForm({ ...form, telefono: e.target.value })
                     }
-                    placeholder="3435..."
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                    placeholder="3435478920"
+                    className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
                   />
                 </div>
               </div>
@@ -331,7 +371,21 @@ export default function SuperAdminDashboard() {
                     setForm({ ...form, direccion: e.target.value })
                   }
                   placeholder="Calle y número"
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                  className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  Horarios de Atención
+                </label>
+                <input
+                  type="text"
+                  value={form.horarios}
+                  onChange={(e) =>
+                    setForm({ ...form, horarios: e.target.value })
+                  }
+                  className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
                 />
               </div>
 
@@ -363,8 +417,8 @@ export default function SuperAdminDashboard() {
                   onChange={(e) =>
                     setForm({ ...form, adminNombre: e.target.value })
                   }
-                  placeholder="Ej: Carlos Pérez"
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                  placeholder="Ej: Diego Albornoz"
+                  className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
                 />
               </div>
 
@@ -381,7 +435,7 @@ export default function SuperAdminDashboard() {
                       setForm({ ...form, adminEmail: e.target.value })
                     }
                     placeholder="taller@gmail.com"
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                    className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
                   />
                 </div>
                 <div>
@@ -395,8 +449,8 @@ export default function SuperAdminDashboard() {
                     onChange={(e) =>
                       setForm({ ...form, adminPassword: e.target.value })
                     }
-                    placeholder="Taller1234!"
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                    placeholder="Litoral2026!"
+                    className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-3 py-2 font-mono font-semibold"
                   />
                 </div>
               </div>
@@ -405,14 +459,14 @@ export default function SuperAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-xl border border-stone-300 font-bold text-stone-700"
+                  className="px-4 py-2 rounded-xl border border-stone-300 font-bold text-stone-700 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold disabled:opacity-60"
+                  className="px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? "Creando..." : "Crear Taller"}
                 </button>
