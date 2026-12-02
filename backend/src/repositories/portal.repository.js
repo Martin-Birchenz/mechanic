@@ -2,6 +2,10 @@ const pool = require("../config/db");
 
 class PortalRepository {
   async findTallerBySlug(slug) {
+    const [test] = await pool.query("SELECT id, nombre, slug FROM talleres");
+
+    console.log("TODOS LOS TALLERES DESDE RENDER:", test);
+
     console.log("DIAGNOSTICO PORTAL:", {
       slug,
       database: process.env.DB_NAME,
