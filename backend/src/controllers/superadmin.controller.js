@@ -1,6 +1,18 @@
 const bcrypt = require("bcryptjs");
 const pool = require("../config/db");
 
+function normalizarSlug(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 class SuperAdminController {
   async listarTalleres(req, res, next) {
     try {
@@ -33,13 +45,7 @@ class SuperAdminController {
         adminPassword,
       } = req.body;
 
-      if (
-        !nombreTaller ||
-        !slug ||
-        !adminNombre ||
-        !adminEmail ||
-        !adminPassword
-      ) {
+      if (!nombreTaller || !adminNombre || !adminEmail || !adminPassword) {
         const err = new Error(
           "Faltan campos obligatorios para crear el taller y su administrador",
         );
@@ -47,12 +53,24 @@ class SuperAdminController {
         throw err;
       }
 
-      const cleanSlug = slug
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9-]/g, "-");
+      let baseSlug = normalizarSlug(slug || nombreTaller);
+      if (!baseSlug) {
+        baseSlug = `taller-${Date.now()}`;
+      }
 
-      // Inspeccionamos qué columnas reales tiene tu tabla `talleres`
+      // Verificar si ya existe el slug para evitar colisiones
+      const [existingSlugs] = await conn.query(
+        "SELECT slug FROM talleres WHERE slug LIKE ?",
+        [`${baseSlug}%`],
+      );
+      const usados = new Set(existingSlugs.map((r) => r.slug));
+      let cleanSlug = baseSlug;
+      let contador = 2;
+      while (usados.has(cleanSlug)) {
+        cleanSlug = `${baseSlug}-${contador}`;
+        contador += 1;
+      }
+
       const [cols] = await conn.query("SHOW COLUMNS FROM talleres");
       const colNames = cols.map((c) => c.Field);
 
@@ -61,18 +79,22 @@ class SuperAdminController {
 
       if (colNames.includes("telefono")) {
         fields.push("telefono");
-        values.push(telefono || null);
+        values.push(telefono ? String(telefono).trim() : null);
       }
       if (colNames.includes("direccion")) {
         fields.push("direccion");
-        values.push(direccion || null);
+        values.push(direccion ? String(direccion).trim() : null);
       }
       if (colNames.includes("horarios")) {
         fields.push("horarios");
-        values.push(horarios || null);
+        values.push(horarios ? String(horarios).trim() : null);
       }
       if (colNames.includes("activo")) {
         fields.push("activo");
+        values.push(1);
+      }
+      if (colNames.includes("is_active")) {
+        fields.push("is_active");
         values.push(1);
       }
       if (colNames.includes("tiene_portal_publico")) {
@@ -107,7 +129,7 @@ class SuperAdminController {
       return res.status(201).json({
         status: "success",
         message: "Taller y cuenta de administrador creados correctamente",
-        data: { id: tallerId, nombre: nombreTaller, slug: cleanSlug },
+        data: { id: tallerId, nombre: nombreTaller.trim(), slug: cleanSlug },
       });
     } catch (error) {
       await conn.rollback();
