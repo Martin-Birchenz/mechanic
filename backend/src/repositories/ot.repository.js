@@ -1,5 +1,19 @@
 const pool = require("../config/db");
 
+function parseJsonArray(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  if (typeof val === "string") {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 class OTRepository {
   async createOTTransaccional(tallerId, data) {
     const connection = await pool.getConnection();
@@ -8,10 +22,20 @@ class OTRepository {
 
       // 1. Calcular total de repuestos
       let totalRepuestos = 0;
-      const repuestosConSubtotal = data.repuestos.map((r) => {
-        const subtotal = Number((r.cantidad * r.precio_unitario).toFixed(2));
+      const repuestosList = Array.isArray(data.repuestos) ? data.repuestos : [];
+      const repuestosConSubtotal = repuestosList.map((r) => {
+        const cantidad = Number(r.cantidad || 0);
+        const precioUnitario = Number(r.precio_unitario || 0);
+        const costoUnitario = Number(r.costo_unitario || 0);
+        const subtotal = Number((cantidad * precioUnitario).toFixed(2));
         totalRepuestos += subtotal;
-        return { ...r, subtotal };
+        return {
+          ...r,
+          cantidad,
+          costo_unitario: costoUnitario,
+          precio_unitario: precioUnitario,
+          subtotal,
+        };
       });
 
       const totalManoObra = Number(data.total_mano_obra || 0);
@@ -52,16 +76,48 @@ class OTRepository {
         );
       }
 
-      // 4. Registrar anticipo si existe
+      // 4. Insertar fotos asociadas a la O.T. (si vienen)
+      const fotosInsertadas = [];
+      if (Array.isArray(data.fotos) && data.fotos.length > 0) {
+        for (const foto of data.fotos) {
+          const url =
+            typeof foto === "string"
+              ? foto.trim()
+              : String(foto?.url || "").trim();
+          if (!url) continue;
+          const etiqueta =
+            typeof foto === "object" && foto?.etiqueta
+              ? String(foto.etiqueta).trim()
+              : null;
+
+          const [fotoRes] = await connection.execute(
+            `INSERT INTO ot_fotos (taller_id, orden_id, url, etiqueta)
+             VALUES (?, ?, ?, ?)`,
+            [tallerId, ordenId, url, etiqueta],
+          );
+          fotosInsertadas.push({
+            id: fotoRes.insertId,
+            url,
+            etiqueta,
+          });
+        }
+      }
+
+      // 5. Registrar anticipo si existe
       let pagoInicialId = null;
-      if (data.pago_inicial && data.pago_inicial.monto > 0) {
+      const montoInicial =
+        data.pago_inicial && Number(data.pago_inicial.monto) > 0
+          ? Number(data.pago_inicial.monto)
+          : 0;
+
+      if (montoInicial > 0) {
         const [pagoResult] = await connection.execute(
           `INSERT INTO pagos (taller_id, orden_id, monto, metodo_pago, notas)
            VALUES (?, ?, ?, ?, ?)`,
           [
             tallerId,
             ordenId,
-            data.pago_inicial.monto,
+            montoInicial,
             data.pago_inicial.metodo_pago,
             data.pago_inicial.notas || "Anticipo de ingreso",
           ],
@@ -69,7 +125,7 @@ class OTRepository {
         pagoInicialId = pagoResult.insertId;
       }
 
-      // 5. Actualizar odómetro del vehículo
+      // 6. Actualizar odómetro del vehículo
       await connection.execute(
         `UPDATE vehiculos SET kilometraje = ? WHERE id = ? AND taller_id = ?`,
         [data.kilometraje_ingreso, data.vehiculo_id, tallerId],
@@ -82,12 +138,9 @@ class OTRepository {
         totalManoObra,
         totalFinal,
         pagoInicialId,
-        montoPagado: data.pago_inicial ? data.pago_inicial.monto : 0,
-        saldoPendiente: Number(
-          (
-            totalFinal - (data.pago_inicial ? data.pago_inicial.monto : 0)
-          ).toFixed(2),
-        ),
+        montoPagado: montoInicial,
+        saldoPendiente: Number((totalFinal - montoInicial).toFixed(2)),
+        fotos: fotosInsertadas,
       };
     } catch (error) {
       await connection.rollback();
@@ -131,6 +184,17 @@ class OTRepository {
           ) FROM pagos p WHERE p.orden_id = ot.id AND p.deleted_at IS NULL),
           JSON_ARRAY()
         ) AS pagos,
+        COALESCE(
+          (SELECT JSON_ARRAYAGG(
+            JSON_OBJECT(
+              'id', f.id,
+              'url', f.url,
+              'etiqueta', f.etiqueta,
+              'created_at', f.created_at
+            )
+          ) FROM ot_fotos f WHERE f.orden_id = ot.id AND f.taller_id = ot.taller_id),
+          JSON_ARRAY()
+        ) AS fotos,
         COALESCE((SELECT SUM(monto) FROM pagos WHERE orden_id = ot.id AND deleted_at IS NULL), 0) AS total_pagado
       FROM ordenes_trabajo ot
       INNER JOIN vehiculos v ON ot.vehiculo_id = v.id
@@ -148,13 +212,15 @@ class OTRepository {
 
     return {
       ...row,
+      repuestos: parseJsonArray(row.repuestos),
+      pagos: parseJsonArray(row.pagos),
+      fotos: parseJsonArray(row.fotos),
       total_pagado: totalPagado,
       saldo_pendiente: saldoPendiente,
     };
   }
 
   async updateEstado(tallerId, ordenId, nuevoEstado) {
-    const fechaEntregaSQL = nuevoEstado === "ENTREGADO" ? "NOW()" : "NULL";
     const query = `
       UPDATE ordenes_trabajo 
       SET estado = ?, 
@@ -204,6 +270,39 @@ class OTRepository {
     `;
     const [rows] = await pool.execute(query, [tallerId]);
     return rows;
+  }
+
+  async agregarFotos(tallerId, ordenId, fotos = []) {
+    const orden = await this.findById(tallerId, ordenId);
+    if (!orden) return null;
+
+    const lista = Array.isArray(fotos) ? fotos : [];
+    const insertadas = [];
+
+    for (const foto of lista) {
+      const url =
+        typeof foto === "string" ? foto.trim() : String(foto?.url || "").trim();
+      if (!url) continue;
+
+      const etiqueta =
+        typeof foto === "object" && foto?.etiqueta
+          ? String(foto.etiqueta).trim()
+          : null;
+
+      const [res] = await pool.execute(
+        `INSERT INTO ot_fotos (taller_id, orden_id, url, etiqueta)
+         VALUES (?, ?, ?, ?)`,
+        [tallerId, ordenId, url, etiqueta],
+      );
+
+      insertadas.push({
+        id: res.insertId,
+        url,
+        etiqueta,
+      });
+    }
+
+    return insertadas;
   }
 }
 

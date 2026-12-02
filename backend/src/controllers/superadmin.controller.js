@@ -10,7 +10,8 @@ function normalizarSlug(valor) {
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
 }
 
 class SuperAdminController {
@@ -58,59 +59,76 @@ class SuperAdminController {
         baseSlug = `taller-${Date.now()}`;
       }
 
-      // Verificar si ya existe el slug para evitar colisiones
-      const [existingSlugs] = await conn.query(
-        "SELECT slug FROM talleres WHERE slug LIKE ?",
-        [`${baseSlug}%`],
-      );
-      const usados = new Set(existingSlugs.map((r) => r.slug));
-      let cleanSlug = baseSlug;
-      let contador = 2;
-      while (usados.has(cleanSlug)) {
-        cleanSlug = `${baseSlug}-${contador}`;
-        contador += 1;
-      }
-
       const [cols] = await conn.query("SHOW COLUMNS FROM talleres");
       const colNames = cols.map((c) => c.Field);
-
-      const fields = ["nombre", "slug"];
-      const values = [nombreTaller.trim(), cleanSlug];
-
-      if (colNames.includes("telefono")) {
-        fields.push("telefono");
-        values.push(telefono ? String(telefono).trim() : null);
-      }
-      if (colNames.includes("direccion")) {
-        fields.push("direccion");
-        values.push(direccion ? String(direccion).trim() : null);
-      }
-      if (colNames.includes("horarios")) {
-        fields.push("horarios");
-        values.push(horarios ? String(horarios).trim() : null);
-      }
-      if (colNames.includes("activo")) {
-        fields.push("activo");
-        values.push(1);
-      }
-      if (colNames.includes("is_active")) {
-        fields.push("is_active");
-        values.push(1);
-      }
-      if (colNames.includes("tiene_portal_publico")) {
-        fields.push("tiene_portal_publico");
-        values.push(tienePortalPublico ? 1 : 0);
-      }
+      const portalFlag = tienePortalPublico ? 1 : 0;
+      const telefonoClean = telefono ? String(telefono).trim() : "";
 
       await conn.beginTransaction();
 
-      const placeholders = fields.map(() => "?").join(", ");
-      const [tallerRes] = await conn.query(
-        `INSERT INTO talleres (${fields.join(", ")}) VALUES (${placeholders})`,
-        values,
-      );
+      let tallerId = null;
+      let cleanSlug = baseSlug;
+      let inserted = false;
 
-      const tallerId = tallerRes.insertId;
+      for (let intento = 1; intento <= 20; intento += 1) {
+        cleanSlug =
+          intento === 1
+            ? baseSlug.slice(0, 60)
+            : `${baseSlug.slice(0, Math.max(1, 59 - String(intento).length))}-${intento}`;
+
+        const fields = ["nombre", "slug"];
+        const values = [nombreTaller.trim(), cleanSlug];
+
+        if (colNames.includes("telefono")) {
+          fields.push("telefono");
+          values.push(telefonoClean);
+        }
+        if (colNames.includes("direccion")) {
+          fields.push("direccion");
+          values.push(direccion ? String(direccion).trim() : null);
+        }
+        if (colNames.includes("horarios")) {
+          fields.push("horarios");
+          values.push(horarios ? String(horarios).trim() : null);
+        }
+        if (colNames.includes("activo")) {
+          fields.push("activo");
+          values.push(1);
+        }
+        if (colNames.includes("is_active")) {
+          fields.push("is_active");
+          values.push(1);
+        }
+        if (colNames.includes("tiene_portal_publico")) {
+          fields.push("tiene_portal_publico");
+          values.push(portalFlag);
+        }
+
+        try {
+          const placeholders = fields.map(() => "?").join(", ");
+          const [tallerRes] = await conn.query(
+            `INSERT INTO talleres (${fields.join(", ")}) VALUES (${placeholders})`,
+            values,
+          );
+          tallerId = tallerRes.insertId;
+          inserted = true;
+          break;
+        } catch (err) {
+          if (err.code === "ER_DUP_ENTRY" && intento < 20) {
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      if (!inserted || !tallerId) {
+        const err = new Error(
+          "No se pudo generar un slug único para el taller",
+        );
+        err.statusCode = 409;
+        throw err;
+      }
+
       const passwordHash = await bcrypt.hash(adminPassword, 10);
 
       await conn.query(
@@ -144,20 +162,21 @@ class SuperAdminController {
       const { id } = req.params;
       const { activo, tiene_portal_publico } = req.body;
 
+      const activoVal = activo !== undefined ? (activo ? 1 : 0) : null;
+      const portalVal =
+        tiene_portal_publico !== undefined
+          ? tiene_portal_publico
+            ? 1
+            : 0
+          : null;
+
       await pool.query(
         `UPDATE talleres 
          SET activo = COALESCE(?, activo),
+             is_active = COALESCE(?, is_active),
              tiene_portal_publico = COALESCE(?, tiene_portal_publico)
          WHERE id = ?`,
-        [
-          activo !== undefined ? (activo ? 1 : 0) : null,
-          tiene_portal_publico !== undefined
-            ? tiene_portal_publico
-              ? 1
-              : 0
-            : null,
-          id,
-        ],
+        [activoVal, activoVal, portalVal, id],
       );
 
       return res.status(200).json({

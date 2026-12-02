@@ -69,6 +69,29 @@ class OTController {
       next(error);
     }
   }
+
+  async agregarFotos(req, res, next) {
+    try {
+      const { id } = req.params;
+      const fotos =
+        req.body.fotos ||
+        (req.body.url
+          ? [{ url: req.body.url, etiqueta: req.body.etiqueta }]
+          : []);
+      const data = await otService.agregarFotos(
+        req.tallerId,
+        Number(id),
+        fotos,
+      );
+      return res.status(201).json({
+        status: "success",
+        message: "Fotos agregadas a la orden de trabajo",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = new OTController();

@@ -12,11 +12,12 @@ import {
   MessageCircle,
   CheckCircle2,
   ArrowRight,
-  Play,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Send,
+  LayoutGrid,
+  ScanSearch,
 } from "lucide-react";
 
 const WHATSAPP_NUM = "5491176850348";
@@ -24,7 +25,6 @@ const WHATSAPP_DISPLAY = "+54 9 11 7685-0348";
 const EMAIL_CONTACTO = "birchenzmartin@gmail.com";
 const IG_USUARIO = "@birchenz_martin_";
 const MARCA_DEV = "MB Software";
-const VIDEO_DEMO_URL = "/gestocar.mp4";
 
 const buildWaLink = (texto) =>
   `https://wa.me/${WHATSAPP_NUM}?text=${encodeURIComponent(texto)}`;
@@ -123,7 +123,6 @@ const FAQS = [
 ];
 
 export default function LandingComercial() {
-  const [videoAbierto, setVideoAbierto] = useState(false);
   const [form, setForm] = useState({
     nombre: "",
     taller: "",
@@ -184,7 +183,7 @@ export default function LandingComercial() {
               Funciones
             </a>
             <a href="#demo" className="hover:text-amber-700 transition">
-              Demo
+              Vista previa
             </a>
             <a href="#modalidades" className="hover:text-amber-700 transition">
               Modalidades
@@ -336,17 +335,17 @@ export default function LandingComercial() {
           </div>
         </section>
 
-        {/* C. Demostración del sistema */}
+        {/* C. Vista previa del sistema (Tablero de trabajos y Detalle de un trabajo) */}
         <section id="demo" className="max-w-6xl mx-auto px-4 sm:px-6 pb-14">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 sm:p-8 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-2xl font-black text-stone-900 tracking-tight">
-                  Recorrido visual del sistema
+                  Así se ve el trabajo diario en el sistema
                 </h2>
                 <p className="text-sm font-semibold text-stone-600 mt-1">
-                  Mirá cómo se carga un presupuesto, se pasa a orden y el
-                  cliente consulta su patente.
+                  Tablero operativo de órdenes en curso y ficha detallada de un
+                  trabajo con cobros y seguimiento.
                 </p>
               </div>
               <a
@@ -362,62 +361,151 @@ export default function LandingComercial() {
               </a>
             </div>
 
-            <div className="relative rounded-2xl border-2 border-stone-300 bg-stone-900 text-white overflow-hidden">
-              {!videoAbierto ? (
-                <div className="p-8 sm:p-14 flex flex-col items-center text-center space-y-4">
-                  <div className="w-16 h-16 bg-amber-500 border-2 border-stone-950 rounded-2xl flex items-center justify-center shadow-lg">
-                    <Play className="w-8 h-8 text-stone-950 fill-stone-950 ml-0.5" />
-                  </div>
-                  <div className="max-w-lg space-y-1.5">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-amber-400 block">
-                      Video demostrativo · GestorCar
-                    </span>
-                    <h3 className="text-xl sm:text-2xl font-black">
-                      De la cotización por WhatsApp a la entrega del vehículo
-                    </h3>
-                    <p className="text-xs sm:text-sm text-stone-300">
-                      Reproducí el video de demostración o coordiná una muestra
-                      en vivo adaptada a tu taller.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setVideoAbierto(true)}
-                    className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm px-6 py-3 rounded-xl transition cursor-pointer"
-                  >
-                    <Play className="w-4 h-4 fill-stone-950" />
-                    Reproducir video
-                  </button>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Vista 1: Tablero de trabajos */}
+              <div className="bg-stone-100 border-2 border-stone-300 rounded-2xl overflow-hidden flex flex-col">
+                <div className="bg-stone-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
+                  <span className="font-black flex items-center gap-1.5">
+                    <LayoutGrid className="w-4 h-4 text-amber-400" />
+                    Tablero de trabajos
+                  </span>
+                  <span className="bg-amber-500 text-stone-950 font-black px-2 py-0.5 rounded text-[10px]">
+                    VISTA OPERATIVA
+                  </span>
                 </div>
-              ) : (
-                <div className="p-4 sm:p-6 bg-stone-950 text-white space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black uppercase tracking-wider text-amber-400">
-                      Demostración en video · GestorCar
+
+                <div className="p-4 space-y-2.5 text-xs">
+                  <div className="bg-white border border-stone-300 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded">
+                          AE412KL
+                        </span>
+                        <span className="font-extrabold text-stone-900">
+                          Cronos 1.3
+                        </span>
+                      </div>
+                      <p className="text-stone-600 font-medium mt-1">
+                        Cambio correa + bomba de agua
+                      </p>
+                    </div>
+                    <span className="bg-blue-100 text-blue-900 border border-blue-300 font-extrabold px-2.5 py-1 rounded-lg whitespace-nowrap">
+                      En reparación
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setVideoAbierto(false)}
-                      className="text-xs font-extrabold text-stone-300 hover:text-white underline cursor-pointer"
-                    >
-                      Ocultar video
-                    </button>
                   </div>
 
-                  <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-stone-900 border border-stone-800">
-                    <video
-                      controls
-                      autoPlay
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-contain"
-                    >
-                      <source src={VIDEO_DEMO_URL} type="video/mp4" />
-                      Tu navegador no soporta la reproducción de video MP4.
-                    </video>
+                  <div className="bg-white border border-stone-300 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded">
+                          AD809MP
+                        </span>
+                        <span className="font-extrabold text-stone-900">
+                          Hilux SRV
+                        </span>
+                      </div>
+                      <p className="text-stone-600 font-medium mt-1">
+                        Service 10.000 km + filtros
+                      </p>
+                    </div>
+                    <span className="bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold px-2.5 py-1 rounded-lg whitespace-nowrap">
+                      Listo
+                    </span>
+                  </div>
+
+                  <div className="bg-white border border-stone-300 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded">
+                          AC551RT
+                        </span>
+                        <span className="font-extrabold text-stone-900">
+                          Gol Trend
+                        </span>
+                      </div>
+                      <p className="text-stone-600 font-medium mt-1">
+                        Tren delantero y pastillas
+                      </p>
+                    </div>
+                    <span className="bg-amber-100 text-amber-950 border border-amber-300 font-extrabold px-2.5 py-1 rounded-lg whitespace-nowrap">
+                      Presupuesto
+                    </span>
                   </div>
                 </div>
-              )}
+
+                <div className="px-4 pb-4 mt-auto">
+                  <p className="text-xs font-medium text-stone-600">
+                    Estados claros, patente visible y control rápido de cada
+                    unidad en el taller.
+                  </p>
+                </div>
+              </div>
+
+              {/* Vista 2: Detalle de un trabajo */}
+              <div className="bg-stone-100 border-2 border-stone-300 rounded-2xl overflow-hidden flex flex-col">
+                <div className="bg-stone-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
+                  <span className="font-black flex items-center gap-1.5">
+                    <ScanSearch className="w-4 h-4 text-amber-400" />
+                    Detalle de un trabajo · O.T. #104
+                  </span>
+                  <span className="font-mono bg-white text-stone-900 font-black px-2 py-0.5 rounded text-[11px]">
+                    AE412KL
+                  </span>
+                </div>
+
+                <div className="p-4 space-y-3 text-xs">
+                  <div className="bg-white border border-stone-300 rounded-xl p-3 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-stone-900">
+                        Cliente: Diego Albornoz
+                      </span>
+                      <span className="font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                        En reparación
+                      </span>
+                    </div>
+                    <p className="text-stone-600 font-medium">
+                      Falla / pedido: Ruido en distribución y control general.
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-stone-300 rounded-xl p-3 divide-y divide-stone-100">
+                    <div className="pb-2 flex justify-between font-bold text-stone-800">
+                      <span>1x Kit distribución + 1x Bomba agua</span>
+                      <span className="font-mono">$145.000</span>
+                    </div>
+                    <div className="pt-2 flex justify-between font-bold text-stone-800">
+                      <span>Mano de obra mecánica</span>
+                      <span className="font-mono">$85.000</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="bg-white border border-stone-300 rounded-xl p-2.5">
+                      <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                        Seña / Pagado
+                      </span>
+                      <span className="font-mono font-black text-sm text-stone-900">
+                        $100.000
+                      </span>
+                    </div>
+                    <div className="bg-stone-900 text-white rounded-xl p-2.5">
+                      <span className="text-[10px] font-extrabold uppercase text-amber-400 block">
+                        Saldo pendiente
+                      </span>
+                      <span className="font-mono font-black text-sm">
+                        $130.000
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-4 pb-4 mt-auto">
+                  <p className="text-xs font-medium text-stone-600">
+                    Detalle de repuestos y mano de obra, pagos registrados,
+                    comprobante y seguimiento por patente.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </section>

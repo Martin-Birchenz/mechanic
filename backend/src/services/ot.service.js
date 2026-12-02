@@ -72,6 +72,20 @@ class OTService {
   async listarOrdenes(tallerId) {
     return await otRepository.findAllByTaller(tallerId);
   }
+
+  async agregarFotos(tallerId, ordenId, fotos) {
+    const insertadas = await otRepository.agregarFotos(
+      tallerId,
+      ordenId,
+      fotos,
+    );
+    if (!insertadas) {
+      const error = new Error(`Orden de trabajo #${ordenId} no encontrada`);
+      error.statusCode = 404;
+      throw error;
+    }
+    return insertadas;
+  }
 }
 
 module.exports = new OTService();
