@@ -24,6 +24,7 @@ const WHATSAPP_DISPLAY = "+54 9 11 7685-0348";
 const EMAIL_CONTACTO = "birchenzmartin@gmail.com";
 const IG_USUARIO = "@birchenz_martin_";
 const MARCA_DEV = "MB Software";
+const VIDEO_DEMO_URL = "../../public/gestocarvideo.mp4";
 
 const buildWaLink = (texto) =>
   `https://wa.me/${WHATSAPP_NUM}?text=${encodeURIComponent(texto)}`;
@@ -375,8 +376,8 @@ export default function LandingComercial() {
                       De la cotización por WhatsApp a la entrega del vehículo
                     </h3>
                     <p className="text-xs sm:text-sm text-stone-300">
-                      Reproducí la vista previa del recorrido o coordiná una
-                      demostración en vivo adaptada a tu taller.
+                      Reproducí el video de demostración o coordiná una muestra
+                      en vivo adaptada a tu taller.
                     </p>
                   </div>
                   <button
@@ -385,39 +386,36 @@ export default function LandingComercial() {
                     className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm px-6 py-3 rounded-xl transition cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-stone-950" />
-                    Reproducir demostración
+                    Reproducir video
                   </button>
                 </div>
               ) : (
-                <div className="p-6 sm:p-8 bg-stone-100 text-stone-900 space-y-4">
+                <div className="p-4 sm:p-6 bg-stone-950 text-white space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black uppercase tracking-wider text-stone-700">
-                      Guion interactivo de recorrido (5 pasos)
+                    <span className="text-xs font-black uppercase tracking-wider text-amber-400">
+                      Demostración en video · GestorCar
                     </span>
                     <button
                       type="button"
                       onClick={() => setVideoAbierto(false)}
-                      className="text-xs font-extrabold text-stone-700 hover:text-stone-950 underline cursor-pointer"
+                      className="text-xs font-extrabold text-stone-300 hover:text-white underline cursor-pointer"
                     >
-                      Cerrar reproductor
+                      Ocultar video
                     </button>
                   </div>
-                  <ol className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
-                    {[
-                      "1. Armás el presupuesto",
-                      "2. Lo aprobás a Orden",
-                      "3. Registrás seña y stock",
-                      "4. Pasás a Listo + WhatsApp",
-                      "5. Cliente ve su patente",
-                    ].map((paso) => (
-                      <li
-                        key={paso}
-                        className="bg-white border-2 border-stone-300 rounded-xl p-3 font-extrabold text-stone-800"
-                      >
-                        {paso}
-                      </li>
-                    ))}
-                  </ol>
+
+                  <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-stone-900 border border-stone-800">
+                    <video
+                      controls
+                      autoPlay
+                      playsInline
+                      preload="metadata"
+                      className="w-full h-full object-contain"
+                    >
+                      <source src={VIDEO_DEMO_URL} type="video/mp4" />
+                      Tu navegador no soporta la reproducción de video MP4.
+                    </video>
+                  </div>
                 </div>
               )}
             </div>
