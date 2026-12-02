@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { apiFetch } from "../../api/client";
 import {
   Anchor,
   Search,
@@ -11,9 +12,10 @@ import {
   Gauge,
   Calendar,
   Send,
-  ArrowUpRight,
   Camera,
   CheckCircle2,
+  AlertCircle,
+  FileText,
 } from "lucide-react";
 
 const TALLER = {
@@ -26,6 +28,14 @@ const TALLER = {
   telefonoDisplay: "3435 478-920",
   whatsappNum: "5493435478920",
 };
+
+const ESTADOS_ORDEN = [
+  { key: "INGRESADO", label: "Recibido" },
+  { key: "EN_DIAGNOSTICO", label: "Diagnóstico" },
+  { key: "ESPERANDO_REPUESTO", label: "Repuestos" },
+  { key: "EN_REPARACION", label: "En Taller" },
+  { key: "LISTO", label: "Listo" },
+];
 
 const SERVICIOS_PUNTUALES = [
   {
@@ -75,6 +85,10 @@ const GALERIA_TALLER = [
 
 export default function TallerLitoral() {
   const [patenteConsulta, setPatenteConsulta] = useState("");
+  const [buscandoPatente, setBuscandoPatente] = useState(false);
+  const [resultadoPatente, setResultadoPatente] = useState(null);
+  const [errorPatente, setErrorPatente] = useState(null);
+
   const [turno, setTurno] = useState({
     cliente: "",
     patente: "",
@@ -84,15 +98,46 @@ export default function TallerLitoral() {
   });
   const [avisoTurno, setAvisoTurno] = useState(null);
 
-  const handleConsultarPatente = (e) => {
+  const handleConsultarPatente = async (e) => {
     e.preventDefault();
     const limpia = patenteConsulta.trim().toUpperCase().replace(/\s+/g, "");
     if (!limpia) return;
-    window.open(
-      `/p/${TALLER.slug}?patente=${encodeURIComponent(limpia)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+
+    setBuscandoPatente(true);
+    setErrorPatente(null);
+    setResultadoPatente(null);
+
+    try {
+      const res = await apiFetch(
+        `/public/${TALLER.slug}/patente/${encodeURIComponent(limpia)}`,
+      );
+      const raw = res.data || {};
+      const vehiculo = raw.vehiculo || {
+        patente: raw.patente || limpia,
+        marca: raw.marca || "",
+        modelo: raw.modelo || "",
+      };
+      const ordenObj = raw.orden || raw;
+
+      setResultadoPatente({
+        vehiculo,
+        orden: {
+          id: ordenObj.id || ordenObj.orden_id,
+          estado: ordenObj.estado || "INGRESADO",
+          falla_declarada: ordenObj.falla_declarada || "En revisión técnica",
+          trabajos: ordenObj.trabajos || ordenObj.trabajos_realizados || [],
+          total: Number(ordenObj.total ?? ordenObj.total_final ?? 0),
+          saldo_pendiente: Number(ordenObj.saldo_pendiente ?? 0),
+        },
+      });
+    } catch (err) {
+      setErrorPatente(
+        err.message ||
+          `No encontramos una orden activa o reciente para la patente ${limpia}.`,
+      );
+    } finally {
+      setBuscandoPatente(false);
+    }
   };
 
   const handlePedirTurno = (e) => {
@@ -121,6 +166,12 @@ export default function TallerLitoral() {
     );
   };
 
+  const estadoIndex = resultadoPatente
+    ? ESTADOS_ORDEN.findIndex(
+        (item) => item.key === resultadoPatente.orden.estado,
+      )
+    : -1;
+
   return (
     <div
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
@@ -129,7 +180,6 @@ export default function TallerLitoral() {
       {/* Encabezado Azul Marino + Blanco */}
       <header className="bg-[#0b1d36] text-white border-b-4 border-[#1e40af] sticky top-0 z-30 shadow-md">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
-          {/* Logo personalizado del taller */}
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-12 h-12 rounded-xl bg-white text-[#0b1d36] border-2 border-[#60a5fa] flex flex-col items-center justify-center shrink-0 shadow-sm">
               <Anchor className="w-5 h-5 text-[#0f294a]" strokeWidth={2.4} />
@@ -228,7 +278,7 @@ export default function TallerLitoral() {
                   onChange={(e) =>
                     setPatenteConsulta(e.target.value.toUpperCase())
                   }
-                  placeholder="EJ: AB318CD"
+                  placeholder="EJ: AE412KL"
                   maxLength={10}
                   style={{ fontFamily: "'JetBrains Mono', monospace" }}
                   className="w-full bg-[#f4f7fb] border-2 border-[#0b1d36]/25 rounded-xl px-4 py-3 pl-11 text-sm font-bold uppercase text-[#0b1d36] focus:outline-none focus:border-[#0b1d36]"
@@ -237,14 +287,150 @@ export default function TallerLitoral() {
               </div>
               <button
                 type="submit"
-                className="w-full bg-[#0b1d36] hover:bg-[#132f57] text-white font-bold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+                disabled={buscandoPatente}
+                className="w-full bg-[#0b1d36] hover:bg-[#132f57] disabled:opacity-60 text-white font-bold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
               >
-                Consultar estado del auto
-                <ArrowUpRight className="w-4 h-4 text-sky-300" />
+                <Search className="w-4 h-4 text-sky-300" />
+                {buscandoPatente
+                  ? "Consultando..."
+                  : "Consultar estado del auto"}
               </button>
             </form>
+
+            {errorPatente && (
+              <div className="bg-red-50 border border-red-300 text-red-900 rounded-xl p-3 text-xs font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{errorPatente}</span>
+              </div>
+            )}
           </div>
         </section>
+
+        {/* Resultado de la patente consultada */}
+        {resultadoPatente && (
+          <section className="bg-white border-2 border-[#0b1d36]/20 rounded-2xl overflow-hidden shadow-lg">
+            <div className="bg-[#0b1d36] text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span
+                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  className="bg-white text-[#0b1d36] font-extrabold text-sm px-3 py-1 rounded-lg tracking-wider"
+                >
+                  {resultadoPatente.vehiculo.patente}
+                </span>
+                <div>
+                  <h3
+                    style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                    className="text-lg font-bold text-white"
+                  >
+                    {resultadoPatente.vehiculo.marca}{" "}
+                    {resultadoPatente.vehiculo.modelo}
+                  </h3>
+                  {resultadoPatente.orden.id && (
+                    <span className="text-xs text-sky-200">
+                      Orden #{resultadoPatente.orden.id}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <span className="inline-flex items-center gap-1.5 bg-sky-400/20 border border-sky-300/40 text-sky-100 font-bold text-xs px-3 py-1.5 rounded-lg">
+                <CheckCircle2 className="w-4 h-4 text-sky-300" />
+                {resultadoPatente.orden.estado.replace(/_/g, " ")}
+              </span>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {resultadoPatente.orden.estado !== "ENTREGADO" &&
+                estadoIndex >= 0 && (
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2.5">
+                      Etapa de la reparación
+                    </span>
+                    <div className="grid grid-cols-5 gap-2">
+                      {ESTADOS_ORDEN.map((step, idx) => {
+                        const activa = idx <= estadoIndex;
+                        return (
+                          <div key={step.key} className="space-y-1.5">
+                            <div
+                              className={`h-2 rounded-full ${
+                                activa ? "bg-[#0b1d36]" : "bg-slate-200"
+                              }`}
+                            />
+                            <span
+                              className={`block text-[11px] font-bold text-center ${
+                                activa ? "text-[#0b1d36]" : "text-slate-400"
+                              }`}
+                            >
+                              {step.label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+              <div className="bg-[#f4f7fb] border border-[#0b1d36]/15 rounded-xl p-4">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#1e3a8a] flex items-center gap-1.5 mb-1">
+                  <FileText className="w-4 h-4" />
+                  Trabajo solicitado
+                </span>
+                <p className="text-sm font-semibold text-[#0b1d36]">
+                  {resultadoPatente.orden.falla_declarada}
+                </p>
+              </div>
+
+              {resultadoPatente.orden.trabajos?.length > 0 && (
+                <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
+                  {resultadoPatente.orden.trabajos.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="px-4 py-2.5 flex items-center justify-between text-xs sm:text-sm"
+                    >
+                      <span className="font-semibold text-slate-800">
+                        {item.cantidad}x {item.descripcion}
+                      </span>
+                      <span
+                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        className="font-bold text-[#0b1d36]"
+                      >
+                        ${Number(item.subtotal || 0).toLocaleString("es-AR")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-[#f4f7fb] border border-[#0b1d36]/15 rounded-xl p-3.5">
+                  <span className="text-[11px] font-bold uppercase text-slate-500 block">
+                    Total estimado
+                  </span>
+                  <span
+                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    className="text-lg font-extrabold text-[#0b1d36]"
+                  >
+                    ${resultadoPatente.orden.total.toLocaleString("es-AR")}
+                  </span>
+                </div>
+                <div className="bg-[#0b1d36] text-white rounded-xl p-3.5">
+                  <span className="text-[11px] font-bold uppercase text-sky-200 block">
+                    Saldo pendiente
+                  </span>
+                  <span
+                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    className="text-lg font-extrabold text-white"
+                  >
+                    $
+                    {resultadoPatente.orden.saldo_pendiente.toLocaleString(
+                      "es-AR",
+                    )}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Fotos del Taller (Galería Azul + Blanco) */}
         <section className="space-y-5">
