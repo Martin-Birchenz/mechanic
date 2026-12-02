@@ -2,6 +2,11 @@ const pool = require("../config/db");
 
 class PortalRepository {
   async findTallerBySlug(slug) {
+    console.log("DIAGNOSTICO PORTAL:", {
+      slug,
+      database: process.env.DB_NAME,
+      host: process.env.DB_HOST,
+    });
     const query = `
       SELECT id, nombre, telefono, direccion, slug, horarios, logo_url, descripcion_servicios
       FROM talleres
@@ -12,6 +17,7 @@ class PortalRepository {
       LIMIT 1
     `;
     const [rows] = await pool.execute(query, [slug]);
+    console.log("TALLER ENCONTRADO:", rows);
     return rows[0] || null;
   }
 
