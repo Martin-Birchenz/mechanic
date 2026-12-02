@@ -24,7 +24,7 @@ const WHATSAPP_DISPLAY = "+54 9 11 7685-0348";
 const EMAIL_CONTACTO = "birchenzmartin@gmail.com";
 const IG_USUARIO = "@birchenz_martin_";
 const MARCA_DEV = "MB Software";
-const VIDEO_DEMO_URL = "../../public/gestocarvideo.mp4";
+const VIDEO_DEMO_URL = "../../public/gestocar.mp4";
 
 const buildWaLink = (texto) =>
   `https://wa.me/${WHATSAPP_NUM}?text=${encodeURIComponent(texto)}`;
