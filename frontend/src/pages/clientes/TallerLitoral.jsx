@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Wrench,
+  Anchor,
   Search,
   MapPin,
   Clock,
@@ -12,10 +12,13 @@ import {
   Calendar,
   Send,
   ArrowUpRight,
+  Camera,
+  CheckCircle2,
 } from "lucide-react";
 
 const TALLER = {
   nombre: "Taller Integral del Litoral",
+  lema: "Mecánica integral · Precisión y confianza",
   dueno: "Diego Albornoz",
   slug: "taller-integral-litoral",
   direccion: "Bv. Sarmiento 640, Nogoyá, Entre Ríos",
@@ -26,19 +29,47 @@ const TALLER = {
 
 const SERVICIOS_PUNTUALES = [
   {
-    titulo: "Service integral y fluidos",
+    codigo: "01",
+    titulo: "Service integral y lubricentro",
     detalle:
-      "Cambio de aceite, filtros, control de niveles y revisión preventiva por kilometraje.",
+      "Aceites sintéticos y semisintéticos, filtros originales, control de fluidos y planilla de kilometraje.",
   },
   {
+    codigo: "02",
     titulo: "Frenos, tren delantero y suspensión",
     detalle:
-      "Pastillas, discos, amortiguadores, rótulas y revisión de ruidos o vibraciones.",
+      "Revisión completa de discos, pastillas, amortiguadores, extremos y bujes para andar firme en ciudad y ruta.",
   },
   {
-    titulo: "Diagnóstico y puesta a punto",
+    codigo: "03",
+    titulo: "Diagnóstico, inyección y puesta a punto",
     detalle:
-      "Escaneo, detección de fallas, correas y preparación del vehículo antes de viajar.",
+      "Escaneo electrónico, medición de parámetros, correas y control previo a viajes largos.",
+  },
+];
+
+// Reemplazá `imagenUrl` por las fotos reales del taller de Diego cuando las tengas
+const GALERIA_TALLER = [
+  {
+    titulo: "Boxes de trabajo y elevadores",
+    epigrafe: "Bahías amplias para atención ordenada y segura",
+    badge: "Box Principal",
+    imagenUrl:
+      "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?auto=format&fit=crop&w=900&q=80",
+  },
+  {
+    titulo: "Diagnóstico y revisión de tren delantero",
+    epigrafe: "Control detallado antes de presupuestar o cambiar piezas",
+    badge: "Diagnóstico",
+    imagenUrl:
+      "https://images.unsplash.com/photo-1487754180451-c456f719a1fc?auto=format&fit=crop&w=900&q=80",
+  },
+  {
+    titulo: "Service preventivo y entrega a tiempo",
+    epigrafe: "Seguimiento por patente y aviso claro al finalizar",
+    badge: "Entrega",
+    imagenUrl:
+      "https://images.unsplash.com/photo-1530046339160-ce3e530c7d2f?auto=format&fit=crop&w=900&q=80",
   },
 ];
 
@@ -47,7 +78,7 @@ export default function TallerLitoral() {
   const [turno, setTurno] = useState({
     cliente: "",
     patente: "",
-    servicio: "Service integral y fluidos",
+    servicio: "Service integral y lubricentro",
     franja: "Mañana (8:00 a 12:30)",
     notas: "",
   });
@@ -91,83 +122,103 @@ export default function TallerLitoral() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-200 text-stone-900">
-      {/* Encabezado del taller */}
-      <header className="bg-white border-b-2 border-stone-300 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center shrink-0">
-              <Wrench className="w-5 h-5 text-stone-950" />
+    <div
+      style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+      className="min-h-screen bg-[#f4f7fb] text-[#0b1d36]"
+    >
+      {/* Encabezado Azul Marino + Blanco */}
+      <header className="bg-[#0b1d36] text-white border-b-4 border-[#1e40af] sticky top-0 z-30 shadow-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
+          {/* Logo personalizado del taller */}
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-xl bg-white text-[#0b1d36] border-2 border-[#60a5fa] flex flex-col items-center justify-center shrink-0 shadow-sm">
+              <Anchor className="w-5 h-5 text-[#0f294a]" strokeWidth={2.4} />
+              <span className="text-[9px] font-black tracking-widest uppercase leading-none mt-0.5 text-[#1e3a8a]">
+                TIL
+              </span>
             </div>
             <div className="truncate">
-              <span className="font-black text-stone-900 text-base block leading-none truncate">
+              <span
+                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                className="font-bold text-white text-lg sm:text-xl tracking-tight block leading-tight truncate"
+              >
                 {TALLER.nombre}
               </span>
-              <span className="text-[11px] font-bold text-stone-500 block">
-                Portal a medida · {TALLER.dueno}
+              <span className="text-[11px] font-semibold text-sky-200 tracking-wide block truncate">
+                {TALLER.lema} · {TALLER.dueno}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 shrink-0">
             <a
               href="#pedir-turno"
-              className="bg-stone-900 hover:bg-stone-800 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition"
+              className="bg-white hover:bg-sky-50 text-[#0b1d36] font-bold text-xs sm:text-sm px-4 py-2.5 rounded-lg transition shadow-xs"
             >
-              Pedir turno
+              Reservar turno
             </a>
             <Link
               to="/login"
-              className="hidden sm:inline-flex items-center px-3 py-2 rounded-xl border-2 border-stone-300 bg-stone-100 hover:bg-stone-200 text-xs font-extrabold text-stone-800 transition"
+              className="hidden sm:inline-flex items-center px-3 py-2.5 rounded-lg border border-sky-300/40 text-sky-100 hover:bg-[#132d52] text-xs font-semibold transition"
             >
-              Panel
+              Acceso taller
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* Hero + Consulta de patente */}
-        <section className="bg-white border-2 border-stone-300 rounded-2xl p-6 sm:p-8 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 space-y-4">
-            <div className="inline-flex items-center gap-2 bg-amber-100 border border-amber-400 text-stone-900 px-3 py-1 rounded-full text-xs font-extrabold">
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-              Atención personalizada y seguimiento por patente
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-12">
+        {/* Hero Azul Marino Profundo con Tarjeta Blanca de Patente */}
+        <section className="bg-[#0b1d36] text-white rounded-2xl p-6 sm:p-10 shadow-xl border border-[#1d3b66] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="inline-flex items-center gap-2 bg-white/10 border border-sky-300/30 text-sky-100 px-3.5 py-1 rounded-full text-xs font-semibold tracking-wide">
+              <ShieldCheck className="w-4 h-4 text-sky-300" />
+              Portal exclusivo de {TALLER.nombre}
             </div>
 
-            <h1 className="text-3xl sm:text-4xl font-black text-stone-900 tracking-tight leading-tight">
-              Mecánica clara, presupuesto ordenado y aviso cuando tu auto está
-              listo
+            <h1
+              style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              className="text-3xl sm:text-5xl font-bold text-white leading-[1.12] tracking-tight"
+            >
+              Tu auto en buenas manos, con trato directo y estado al día
             </h1>
 
-            <p className="text-sm sm:text-base font-semibold text-stone-600 leading-relaxed">
-              Consultá el estado de tu vehículo con la patente o reservá un
-              turno directo con el taller en {TALLER.direccion}.
+            <p className="text-sm sm:text-base text-sky-100/90 leading-relaxed max-w-xl">
+              Consultá cómo viene la reparación con tu patente o coordiná un
+              turno en {TALLER.direccion}. Trabajamos con presupuestos claros y
+              aviso antes de retirar.
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs font-bold text-stone-700">
-              <div className="bg-stone-100 border border-stone-300 rounded-xl p-3 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs text-sky-100">
+              <div className="bg-[#11294d] border border-sky-300/20 rounded-xl p-3.5 flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-sky-300 shrink-0" />
                 <span>{TALLER.horarios}</span>
               </div>
-              <div className="bg-stone-100 border border-stone-300 rounded-xl p-3 flex items-center gap-2">
-                <Phone className="w-4 h-4 text-amber-600 shrink-0" />
+              <div className="bg-[#11294d] border border-sky-300/20 rounded-xl p-3.5 flex items-center gap-2.5">
+                <Phone className="w-4 h-4 text-sky-300 shrink-0" />
                 <span>WhatsApp: {TALLER.telefonoDisplay}</span>
               </div>
             </div>
           </div>
 
-          {/* Buscador de patente pedido a medida */}
-          <div className="lg:col-span-5 bg-stone-100 border-2 border-stone-300 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Gauge className="w-5 h-5 text-amber-600" />
-              <h2 className="text-base font-black text-stone-900">
-                ¿Cómo viene tu vehículo?
-              </h2>
+          {/* Buscador por patente en blanco sobre azul */}
+          <div className="lg:col-span-5 bg-white text-[#0b1d36] rounded-2xl p-6 shadow-2xl border-2 border-sky-200 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-[#0b1d36] text-white flex items-center justify-center">
+                <Gauge className="w-5 h-5" />
+              </div>
+              <div>
+                <h2
+                  style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                  className="text-lg font-bold text-[#0b1d36] leading-tight"
+                >
+                  Seguimiento por patente
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Verificá el avance de tu vehículo
+                </p>
+              </div>
             </div>
-            <p className="text-xs font-semibold text-stone-600">
-              Ingresá la patente para abrir el seguimiento del taller.
-            </p>
 
             <form onSubmit={handleConsultarPatente} className="space-y-3">
               <div className="relative">
@@ -177,82 +228,163 @@ export default function TallerLitoral() {
                   onChange={(e) =>
                     setPatenteConsulta(e.target.value.toUpperCase())
                   }
-                  placeholder="Ej: AB318CD"
+                  placeholder="EJ: AB318CD"
                   maxLength={10}
-                  className="w-full bg-white border-2 border-stone-300 rounded-xl px-4 py-3 pl-11 text-sm font-mono font-black uppercase focus:outline-none focus:border-amber-600"
+                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  className="w-full bg-[#f4f7fb] border-2 border-[#0b1d36]/25 rounded-xl px-4 py-3 pl-11 text-sm font-bold uppercase text-[#0b1d36] focus:outline-none focus:border-[#0b1d36]"
                 />
-                <Search className="w-4 h-4 text-stone-500 absolute left-4 top-3.5" />
+                <Search className="w-4 h-4 text-[#0b1d36]/60 absolute left-4 top-3.5" />
               </div>
               <button
                 type="submit"
-                className="w-full bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs sm:text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full bg-[#0b1d36] hover:bg-[#132f57] text-white font-bold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
               >
-                Consultar patente
-                <ArrowUpRight className="w-4 h-4 text-amber-400" />
+                Consultar estado del auto
+                <ArrowUpRight className="w-4 h-4 text-sky-300" />
               </button>
             </form>
           </div>
         </section>
 
-        {/* Servicios pedidos a medida */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {SERVICIOS_PUNTUALES.map((s) => (
-            <div
-              key={s.titulo}
-              className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm space-y-2.5"
-            >
-              <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center">
-                <Wrench className="w-5 h-5 text-stone-950" />
-              </div>
-              <h2 className="text-base font-black text-stone-900">
-                {s.titulo}
+        {/* Fotos del Taller (Galería Azul + Blanco) */}
+        <section className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1e3a8a]">
+                <Camera className="w-4 h-4" />
+                Nuestro espacio de trabajo
+              </span>
+              <h2
+                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                className="text-2xl sm:text-3xl font-bold text-[#0b1d36] mt-0.5"
+              >
+                Fotos del taller
               </h2>
-              <p className="text-xs sm:text-sm font-medium text-stone-600 leading-relaxed">
-                {s.detalle}
-              </p>
             </div>
-          ))}
+            <p className="text-xs sm:text-sm text-slate-600">
+              Instalaciones y puesta a punto en Nogoyá
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {GALERIA_TALLER.map((foto) => (
+              <article
+                key={foto.titulo}
+                className="bg-white border border-[#0b1d36]/15 rounded-2xl overflow-hidden shadow-sm flex flex-col"
+              >
+                <div className="relative h-48 bg-[#0b1d36] overflow-hidden">
+                  <img
+                    src={foto.imagenUrl}
+                    alt={foto.titulo}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                  <span className="absolute top-3 left-3 bg-[#0b1d36]/90 text-white border border-white/20 text-[11px] font-bold px-2.5 py-1 rounded-md">
+                    {foto.badge}
+                  </span>
+                </div>
+                <div className="p-4 space-y-1">
+                  <h3
+                    style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                    className="font-bold text-base text-[#0b1d36]"
+                  >
+                    {foto.titulo}
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {foto.epigrafe}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
         </section>
 
-        {/* Pedido de turno a medida */}
+        {/* Servicios destacados */}
+        <section className="space-y-5">
+          <div>
+            <h2
+              style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              className="text-2xl sm:text-3xl font-bold text-[#0b1d36]"
+            >
+              Servicios principales
+            </h2>
+            <p className="text-sm text-slate-600 mt-0.5">
+              Trabajos que realizamos con frecuencia en el taller
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {SERVICIOS_PUNTUALES.map((s) => (
+              <div
+                key={s.codigo}
+                className="bg-white border-t-4 border-[#0b1d36] border-x border-b border-slate-200 rounded-2xl p-6 shadow-xs space-y-3"
+              >
+                <span
+                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  className="inline-block text-xs font-bold text-[#0b1d36] bg-[#e8eef7] px-2.5 py-1 rounded-md"
+                >
+                  SERVICIO {s.codigo}
+                </span>
+                <h3
+                  style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+                  className="text-lg font-bold text-[#0b1d36]"
+                >
+                  {s.titulo}
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  {s.detalle}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Reserva de turno por WhatsApp */}
         <section
           id="pedir-turno"
-          className="bg-white border-2 border-stone-300 rounded-2xl p-6 sm:p-8 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-8"
+          className="bg-white border border-[#0b1d36]/15 rounded-2xl p-6 sm:p-8 shadow-md grid grid-cols-1 lg:grid-cols-12 gap-8"
         >
           <div className="lg:col-span-5 space-y-4">
-            <div className="w-11 h-11 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center">
-              <Calendar className="w-5 h-5 text-stone-950" />
+            <div className="w-11 h-11 rounded-xl bg-[#0b1d36] text-white flex items-center justify-center">
+              <Calendar className="w-5 h-5" />
             </div>
-            <h2 className="text-2xl font-black text-stone-900 tracking-tight">
-              Reservá tu turno por WhatsApp
+            <h2
+              style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              className="text-2xl sm:text-3xl font-bold text-[#0b1d36] leading-tight"
+            >
+              Pedí tu turno de forma rápida
             </h2>
-            <p className="text-sm font-semibold text-stone-600 leading-relaxed">
-              Completá los datos del auto y el horario que te quede cómodo para
-              coordinar el ingreso al taller.
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Dejá tus datos y qué necesita el auto; te armamos el mensaje listo
+              para enviar al WhatsApp del taller.
             </p>
-            <div className="bg-stone-100 border border-stone-300 rounded-xl p-4 text-xs font-bold text-stone-700 space-y-1.5">
-              <p className="flex items-center gap-2 text-stone-900 font-black">
-                <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
+
+            <div className="bg-[#f4f7fb] border border-[#0b1d36]/15 rounded-xl p-4 space-y-2 text-xs text-[#0b1d36]">
+              <p className="flex items-center gap-2 font-bold">
+                <MapPin className="w-4 h-4 text-[#1e3a8a] shrink-0" />
                 {TALLER.direccion}
               </p>
-              <p>{TALLER.horarios}</p>
+              <p className="flex items-center gap-2 font-semibold text-slate-700">
+                <CheckCircle2 className="w-4 h-4 text-[#1e3a8a] shrink-0" />
+                {TALLER.horarios}
+              </p>
             </div>
           </div>
 
           <form
             onSubmit={handlePedirTurno}
-            className="lg:col-span-7 bg-stone-100 border-2 border-stone-300 rounded-2xl p-5 space-y-3.5 text-sm"
+            className="lg:col-span-7 bg-[#f4f7fb] border border-[#0b1d36]/15 rounded-2xl p-5 sm:p-6 space-y-4 text-sm"
           >
             {avisoTurno && (
-              <div className="bg-amber-100 border border-amber-400 text-stone-900 px-3.5 py-2.5 rounded-xl text-xs font-extrabold">
+              <div className="bg-[#0b1d36] text-white px-4 py-2.5 rounded-xl text-xs font-semibold">
                 {avisoTurno}
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-extrabold uppercase text-stone-700 mb-1">
-                  Tu nombre *
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#0b1d36] mb-1">
+                  Nombre y apellido *
                 </label>
                 <input
                   type="text"
@@ -262,11 +394,11 @@ export default function TallerLitoral() {
                     setTurno({ ...turno, cliente: e.target.value })
                   }
                   placeholder="Ej: Lucas Fernández"
-                  className="w-full bg-white border-2 border-stone-300 rounded-xl px-3.5 py-2 font-semibold focus:outline-none focus:border-amber-600"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-[#0b1d36] focus:outline-none focus:border-[#0b1d36]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-extrabold uppercase text-stone-700 mb-1">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#0b1d36] mb-1">
                   Patente *
                 </label>
                 <input
@@ -281,14 +413,15 @@ export default function TallerLitoral() {
                   }
                   placeholder="Ej: AE412KL"
                   maxLength={10}
-                  className="w-full bg-white border-2 border-stone-300 rounded-xl px-3.5 py-2 font-mono font-bold uppercase focus:outline-none focus:border-amber-600"
+                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 font-bold uppercase text-[#0b1d36] focus:outline-none focus:border-[#0b1d36]"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-extrabold uppercase text-stone-700 mb-1">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#0b1d36] mb-1">
                   Servicio
                 </label>
                 <select
@@ -296,25 +429,25 @@ export default function TallerLitoral() {
                   onChange={(e) =>
                     setTurno({ ...turno, servicio: e.target.value })
                   }
-                  className="w-full bg-white border-2 border-stone-300 rounded-xl px-3.5 py-2 font-bold focus:outline-none focus:border-amber-600"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 font-semibold text-[#0b1d36] focus:outline-none focus:border-[#0b1d36]"
                 >
                   {SERVICIOS_PUNTUALES.map((s) => (
-                    <option key={s.titulo} value={s.titulo}>
+                    <option key={s.codigo} value={s.titulo}>
                       {s.titulo}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold uppercase text-stone-700 mb-1">
-                  Franja horaria
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#0b1d36] mb-1">
+                  Horario preferido
                 </label>
                 <select
                   value={turno.franja}
                   onChange={(e) =>
                     setTurno({ ...turno, franja: e.target.value })
                   }
-                  className="w-full bg-white border-2 border-stone-300 rounded-xl px-3.5 py-2 font-bold focus:outline-none focus:border-amber-600"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 font-semibold text-[#0b1d36] focus:outline-none focus:border-[#0b1d36]"
                 >
                   <option value="Mañana (8:00 a 12:30)">
                     Mañana (8:00 a 12:30)
@@ -327,43 +460,51 @@ export default function TallerLitoral() {
             </div>
 
             <div>
-              <label className="block text-xs font-extrabold uppercase text-stone-700 mb-1">
-                Observaciones del vehículo
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#0b1d36] mb-1">
+                Comentario sobre el vehículo
               </label>
               <textarea
                 rows={2}
                 value={turno.notas}
                 onChange={(e) => setTurno({ ...turno, notas: e.target.value })}
-                placeholder="Ej: hace ruido adelante al doblar o toca cambio de aceite..."
-                className="w-full bg-white border-2 border-stone-300 rounded-xl px-3.5 py-2 font-semibold focus:outline-none focus:border-amber-600"
+                placeholder="Ej: toca cambio de aceite y filtros, o ruido en suspensión delantera..."
+                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-[#0b1d36] focus:outline-none focus:border-[#0b1d36]"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full bg-[#0b1d36] hover:bg-[#132f57] text-white font-bold text-sm py-3.5 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Send className="w-4 h-4" />
-              Enviar pedido de turno por WhatsApp
+              <Send className="w-4 h-4 text-sky-300" />
+              Enviar solicitud por WhatsApp
             </button>
           </form>
         </section>
       </main>
 
-      <footer className="bg-stone-900 text-stone-300 border-t-2 border-stone-800 py-6 px-4 sm:px-6 text-xs">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      {/* Pie en azul marino y blanco */}
+      <footer className="bg-[#0b1d36] text-sky-100 border-t-4 border-[#1e40af] py-7 px-4 sm:px-6 text-xs">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <span className="font-black text-white">{TALLER.nombre}</span> ·{" "}
-            {TALLER.direccion}
+            <p
+              style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              className="font-bold text-white text-base"
+            >
+              {TALLER.nombre}
+            </p>
+            <p className="text-sky-200/80 mt-0.5">
+              {TALLER.direccion} · {TALLER.horarios}
+            </p>
           </div>
           <a
             href={`https://wa.me/${TALLER.whatsappNum}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-amber-400 hover:underline font-extrabold"
+            className="inline-flex items-center gap-2 bg-white text-[#0b1d36] hover:bg-sky-50 font-bold px-4 py-2 rounded-lg transition"
           >
             <MessageCircle className="w-4 h-4" />
-            WhatsApp {TALLER.telefonoDisplay}
+            {TALLER.telefonoDisplay}
           </a>
         </div>
       </footer>
