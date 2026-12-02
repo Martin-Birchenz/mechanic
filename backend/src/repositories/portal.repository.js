@@ -6,8 +6,8 @@ class PortalRepository {
       SELECT id, nombre, telefono, direccion, slug, horarios, logo_url, descripcion_servicios
       FROM talleres
       WHERE LOWER(TRIM(slug)) = LOWER(TRIM(?))
-        AND (activo = 1 OR is_active = 1)
-        AND tiene_portal_publico = 1
+        AND (activo = 1 OR is_active = 1 OR activo IS NULL)
+        AND (tiene_portal_publico = 1 OR tiene_portal_publico IS NULL)
         AND deleted_at IS NULL
       LIMIT 1
     `;
@@ -54,13 +54,23 @@ class PortalRepository {
       INNER JOIN vehiculos v ON ot.vehiculo_id = v.id
       INNER JOIN clientes c ON v.cliente_id = c.id
       WHERE ot.taller_id = ? 
-        AND TRIM(UPPER(v.patente)) = TRIM(UPPER(?))
+        AND REPLACE(UPPER(TRIM(v.patente)), ' ', '') = REPLACE(UPPER(TRIM(?)), ' ', '')
         AND ot.deleted_at IS NULL
+        AND v.deleted_at IS NULL
       ORDER BY ot.fecha_ingreso DESC
       LIMIT 1
     `;
     const [rows] = await pool.execute(query, [tallerId, patente]);
-    return rows[0] || null;
+    const row = rows[0];
+    if (!row) return null;
+
+    return {
+      ...row,
+      trabajos_realizados:
+        typeof row.trabajos_realizados === "string"
+          ? JSON.parse(row.trabajos_realizados)
+          : row.trabajos_realizados || [],
+    };
   }
 }
 
