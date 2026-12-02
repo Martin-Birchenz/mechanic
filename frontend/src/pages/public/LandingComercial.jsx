@@ -24,7 +24,7 @@ const WHATSAPP_DISPLAY = "+54 9 11 7685-0348";
 const EMAIL_CONTACTO = "birchenzmartin@gmail.com";
 const IG_USUARIO = "@birchenz_martin_";
 const MARCA_DEV = "MB Software";
-const VIDEO_DEMO_URL = "../../public/gestocar.mp4";
+const VIDEO_DEMO_URL = "/gestocar.mp4";
 
 const buildWaLink = (texto) =>
   `https://wa.me/${WHATSAPP_NUM}?text=${encodeURIComponent(texto)}`;
@@ -79,7 +79,7 @@ const FUNCIONALIDADES = [
   {
     icon: CalendarClock,
     nombre: "Próximo Service y Portal Público",
-    desc: "Agenda de mantenimientos futuros con aviso por WhatsApp y página pública `/p/:slug` configurada por el taller.",
+    desc: "Agenda de mantenimientos futuros con aviso por WhatsApp y página pública configurada por el taller.",
     beneficio:
       "Fidelizá clientes y mostrá horarios, ubicación y servicios en un link.",
   },
