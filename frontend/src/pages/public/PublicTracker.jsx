@@ -20,10 +20,6 @@ import {
   HelpCircle,
 } from "lucide-react";
 
-const PAGINAS_A_MEDIDA_POR_SLUG = {
-  "taller-integral-litoral": TallerLitoral,
-};
-
 const ESTADOS_ORDEN = [
   { key: "INGRESADO", label: "Recibido" },
   { key: "EN_DIAGNOSTICO", label: "Diagnóstico" },
@@ -32,11 +28,20 @@ const ESTADOS_ORDEN = [
   { key: "LISTO", label: "Listo" },
 ];
 
+function resolverPaginaMedida(slug) {
+  if (!slug) return null;
+  const s = slug.toLowerCase();
+  if (s.includes("litoral") || s.includes("diego")) {
+    return TallerLitoral;
+  }
+  return null;
+}
+
 export default function PublicTracker() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
 
-  const PaginaEspecializada = slug ? PAGINAS_A_MEDIDA_POR_SLUG[slug] : null;
+  const PaginaEspecializada = resolverPaginaMedida(slug);
   if (PaginaEspecializada) {
     return <PaginaEspecializada />;
   }
@@ -52,7 +57,6 @@ export default function PublicTracker() {
   const [resultado, setResultado] = useState(null);
   const [errorBusqueda, setErrorBusqueda] = useState(null);
 
-  // Asistente Virtual Flotante
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessage, setChatMessage] = useState("");
   const [chatHistory, setChatHistory] = useState([
