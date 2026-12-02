@@ -7,6 +7,15 @@ class PortalRepository {
       database: process.env.DB_NAME,
       host: process.env.DB_HOST,
     });
+    const [info] = await pool.query(`
+  SELECT
+    DATABASE() AS base,
+    @@hostname AS servidor,
+    @@port AS puerto,
+    @@server_uuid AS server_uuid
+`);
+
+    console.log("IDENTIDAD MYSQL:", info[0]);
     const query = `
       SELECT id, nombre, telefono, direccion, slug, horarios, logo_url, descripcion_servicios
       FROM talleres
