@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import {
   Anchor,
@@ -22,7 +22,7 @@ const TALLER = {
   nombre: "Taller Integral del Litoral",
   lema: "Mecánica integral · Precisión y confianza",
   dueno: "Diego Albornoz",
-  slug: "taller-integral-litoral",
+  slug: "taller-integral-del-litoral",
   direccion: "Bv. Sarmiento 640, Nogoyá, Entre Ríos",
   horarios: "Lun a Vie 8:00 a 12:30 y 15:30 a 19:30",
   telefonoDisplay: "3435 478-920",
@@ -84,6 +84,9 @@ const GALERIA_TALLER = [
 ];
 
 export default function TallerLitoral() {
+  const { slug } = useParams();
+  const activeSlug = (slug || TALLER.slug).trim().toLowerCase();
+
   const [patenteConsulta, setPatenteConsulta] = useState("");
   const [buscandoPatente, setBuscandoPatente] = useState(false);
   const [resultadoPatente, setResultadoPatente] = useState(null);
@@ -109,7 +112,7 @@ export default function TallerLitoral() {
 
     try {
       const res = await apiFetch(
-        `/public/${TALLER.slug}/patente/${encodeURIComponent(limpia)}`,
+        `/public/${encodeURIComponent(activeSlug)}/patente/${encodeURIComponent(limpia)}`,
       );
       const raw = res.data || {};
       const vehiculo = raw.vehiculo || {
