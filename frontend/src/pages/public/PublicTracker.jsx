@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import TallerLitoral from "../clientes/TallerLitoral";
 import {
   Wrench,
   Search,
@@ -19,6 +20,10 @@ import {
   HelpCircle,
 } from "lucide-react";
 
+const PAGINAS_A_MEDIDA_POR_SLUG = {
+  "taller-integral-litoral": TallerLitoral,
+};
+
 const ESTADOS_ORDEN = [
   { key: "INGRESADO", label: "Recibido" },
   { key: "EN_DIAGNOSTICO", label: "Diagnóstico" },
@@ -29,11 +34,20 @@ const ESTADOS_ORDEN = [
 
 export default function PublicTracker() {
   const { slug } = useParams();
+  const [searchParams] = useSearchParams();
+
+  const PaginaEspecializada = slug ? PAGINAS_A_MEDIDA_POR_SLUG[slug] : null;
+  if (PaginaEspecializada) {
+    return <PaginaEspecializada />;
+  }
+
   const [taller, setTaller] = useState(null);
   const [loadingTaller, setLoadingTaller] = useState(true);
   const [errorTaller, setErrorTaller] = useState(null);
 
-  const [patente, setPatente] = useState("");
+  const [patente, setPatente] = useState(() =>
+    (searchParams.get("patente") || "").toUpperCase(),
+  );
   const [buscando, setBuscando] = useState(false);
   const [resultado, setResultado] = useState(null);
   const [errorBusqueda, setErrorBusqueda] = useState(null);
@@ -79,7 +93,6 @@ export default function PublicTracker() {
     try {
       const res = await apiFetch(`/public/${slug}/patente/${cleanPatente}`);
       const raw = res.data || {};
-      // Normalizamos tanto si viene anidado { vehiculo, orden } como plano
       const vehiculo = raw.vehiculo || {
         patente: raw.patente || cleanPatente,
         marca: raw.marca || "",
@@ -154,13 +167,13 @@ export default function PublicTracker() {
     return (
       <div
         style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-        className="min-h-screen bg-slate-50 flex items-center justify-center p-6"
+        className="min-h-screen bg-stone-200 flex items-center justify-center p-6"
       >
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center mx-auto animate-pulse">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500 border-2 border-stone-900 text-stone-950 flex items-center justify-center mx-auto animate-pulse">
             <Wrench className="w-6 h-6" />
           </div>
-          <p className="text-sm font-semibold text-slate-600">
+          <p className="text-sm font-bold text-stone-700">
             Cargando portal del taller...
           </p>
         </div>
@@ -172,14 +185,14 @@ export default function PublicTracker() {
     return (
       <div
         style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-        className="min-h-screen bg-slate-50 flex items-center justify-center p-6"
+        className="min-h-screen bg-stone-200 flex items-center justify-center p-6"
       >
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm">
-          <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
-          <h1 className="text-xl font-extrabold text-slate-900 mb-2">
+        <div className="max-w-md w-full bg-white border-2 border-stone-300 rounded-2xl p-8 text-center shadow-sm">
+          <AlertCircle className="w-12 h-12 text-red-600 mx-auto mb-3" />
+          <h1 className="text-xl font-black text-stone-900 mb-2">
             Portal no disponible
           </h1>
-          <p className="text-sm text-slate-600">{errorTaller}</p>
+          <p className="text-sm font-semibold text-stone-600">{errorTaller}</p>
         </div>
       </div>
     );
@@ -217,28 +230,27 @@ export default function PublicTracker() {
   return (
     <div
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-      className="min-h-screen bg-slate-50 text-slate-800 flex flex-col"
+      className="min-h-screen bg-stone-200 text-stone-900 flex flex-col"
     >
-      {/* Top Bar */}
-      <header className="bg-slate-950 text-white border-b border-slate-800">
+      <header className="bg-white border-b-2 border-stone-300">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {taller.logo_url ? (
               <img
                 src={taller.logo_url}
                 alt={taller.nombre}
-                className="w-11 h-11 rounded-xl object-cover border border-slate-700 bg-white"
+                className="w-11 h-11 rounded-xl object-cover border-2 border-stone-900 bg-white"
               />
             ) : (
-              <div className="w-11 h-11 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black shadow-sm">
+              <div className="w-11 h-11 rounded-xl bg-amber-500 border-2 border-stone-900 text-stone-950 flex items-center justify-center font-black shadow-xs">
                 <Wrench className="w-6 h-6" />
               </div>
             )}
             <div>
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-tight">
+              <h1 className="text-lg sm:text-xl font-black tracking-tight text-stone-900 leading-tight">
                 {taller.nombre}
               </h1>
-              <span className="text-xs text-slate-400 font-medium">
+              <span className="text-xs text-stone-600 font-bold">
                 Portal Oficial de Atención y Seguimiento
               </span>
             </div>
@@ -249,91 +261,89 @@ export default function PublicTracker() {
               href={waTurnoUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors shadow-sm"
+              className="inline-flex items-center gap-2 bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors shadow-xs"
             >
-              <MessageCircle className="w-4 h-4" />
+              <MessageCircle className="w-4 h-4 text-amber-400" />
               Pedir Turno por WhatsApp
             </a>
           )}
         </div>
       </header>
 
-      {/* Hero + Buscador */}
-      <section className="bg-gradient-to-b from-slate-900 to-slate-800 text-white pt-10 pb-16 px-4 sm:px-6">
+      <section className="bg-stone-100 border-b-2 border-stone-300 pt-10 pb-14 px-4 sm:px-6">
         <div className="max-w-3xl mx-auto text-center">
-          <span className="inline-flex items-center gap-1.5 bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold px-3 py-1 rounded-full mb-4">
-            <Sparkles className="w-3.5 h-3.5" />
+          <span className="inline-flex items-center gap-1.5 bg-amber-100 border border-amber-400 text-stone-900 text-xs font-extrabold px-3 py-1 rounded-full mb-4">
+            <Sparkles className="w-3.5 h-3.5 text-amber-700" />
             Seguimiento en Tiempo Real
           </span>
-          <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight mb-3">
+          <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-stone-900 leading-tight mb-3">
             Consultá el estado de tu vehículo al instante
           </h2>
-          <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto mb-8 leading-relaxed">
+          <p className="text-sm sm:text-base text-stone-600 font-semibold max-w-xl mx-auto mb-8 leading-relaxed">
             Ingresá la patente de tu auto para ver en qué etapa se encuentra el
             trabajo, el detalle de repuestos y el presupuesto actualizado.
           </p>
 
           <form
             onSubmit={handleBuscarPatente}
-            className="max-w-xl mx-auto bg-white p-2 rounded-2xl shadow-xl flex flex-col sm:flex-row gap-2"
+            className="max-w-xl mx-auto bg-white border-2 border-stone-300 p-2 rounded-2xl shadow-lg flex flex-col sm:flex-row gap-2"
           >
             <div className="relative flex-1 flex items-center">
-              <Car className="w-5 h-5 text-slate-400 ml-3.5 flex-shrink-0" />
+              <Car className="w-5 h-5 text-stone-400 ml-3.5 flex-shrink-0" />
               <input
                 type="text"
                 value={patente}
                 onChange={(e) => setPatente(e.target.value.toUpperCase())}
                 placeholder="INGRESÁ TU PATENTE (EJ: AA123BB)"
                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                className="w-full px-3 py-3 text-base sm:text-lg font-extrabold tracking-widest text-slate-900 placeholder:text-slate-400 placeholder:font-sans placeholder:text-xs placeholder:tracking-normal outline-none uppercase"
+                className="w-full px-3 py-3 text-base sm:text-lg font-extrabold tracking-widest text-stone-900 placeholder:text-stone-400 placeholder:font-sans placeholder:text-xs placeholder:tracking-normal outline-none uppercase"
               />
             </div>
             <button
               type="submit"
               disabled={buscando}
-              className="bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm px-6 py-3.5 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="bg-stone-900 hover:bg-stone-800 disabled:opacity-60 text-white font-extrabold text-sm px-6 py-3.5 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-4 h-4 text-amber-400" />
               {buscando ? "Buscando..." : "Consultar Estado"}
             </button>
           </form>
 
           {errorBusqueda && (
-            <div className="max-w-xl mx-auto mt-4 bg-red-500/15 border border-red-400/40 text-red-200 px-4 py-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-300" />
+            <div className="max-w-xl mx-auto mt-4 bg-red-100 border border-red-400 text-red-900 font-bold px-4 py-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{errorBusqueda}</span>
             </div>
           )}
         </div>
       </section>
 
-      {/* Resultado de la Orden Encontrada */}
       {resultado && (
-        <section className="max-w-3xl mx-auto w-full px-4 sm:px-6 -mt-8 mb-10">
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-lg overflow-hidden">
-            <div className="bg-slate-900 text-white px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="max-w-3xl mx-auto w-full px-4 sm:px-6 mt-8 mb-6">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl shadow-lg overflow-hidden">
+            <div className="bg-stone-900 text-white px-6 py-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2.5 mb-1">
                   <span
                     style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                    className="bg-amber-500 text-slate-950 font-extrabold text-sm px-3 py-1 rounded-lg tracking-wider"
+                    className="bg-amber-500 border border-stone-950 text-stone-950 font-black text-sm px-3 py-1 rounded-lg tracking-wider"
                   >
                     {resultado.vehiculo.patente}
                   </span>
-                  <span className="text-xs font-semibold text-slate-400">
+                  <span className="text-xs font-bold text-stone-400">
                     Orden #{resultado.orden.id}
                   </span>
                 </div>
-                <h3 className="text-lg sm:text-xl font-extrabold text-white">
+                <h3 className="text-lg sm:text-xl font-black text-white">
                   {resultado.vehiculo.marca} {resultado.vehiculo.modelo}
                 </h3>
               </div>
 
               <div className="text-left sm:text-right">
-                <span className="text-[11px] uppercase tracking-wider text-slate-400 block font-bold">
+                <span className="text-[11px] uppercase tracking-wider text-stone-400 block font-bold">
                   Estado Actual
                 </span>
-                <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-bold text-xs px-3 py-1.5 rounded-lg mt-1">
+                <span className="inline-flex items-center gap-1.5 bg-amber-500/20 border border-amber-400/40 text-amber-300 font-extrabold text-xs px-3 py-1.5 rounded-lg mt-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   {resultado.orden.estado.replace(/_/g, " ")}
                 </span>
@@ -343,7 +353,7 @@ export default function PublicTracker() {
             <div className="p-6 space-y-6">
               {resultado.orden.estado !== "ENTREGADO" && estadoIndex >= 0 && (
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-3">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-stone-500 block mb-3">
                     Progreso de la reparación
                   </span>
                   <div className="grid grid-cols-5 gap-1.5">
@@ -353,12 +363,12 @@ export default function PublicTracker() {
                         <div key={step.key} className="space-y-1.5">
                           <div
                             className={`h-2 rounded-full transition-all ${
-                              completado ? "bg-amber-500" : "bg-slate-200"
+                              completado ? "bg-amber-500" : "bg-stone-200"
                             }`}
                           />
                           <span
                             className={`block text-[10px] sm:text-xs font-bold text-center ${
-                              completado ? "text-slate-900" : "text-slate-400"
+                              completado ? "text-stone-900" : "text-stone-400"
                             }`}
                           >
                             {step.label}
@@ -370,33 +380,33 @@ export default function PublicTracker() {
                 </div>
               )}
 
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mb-1">
-                  <FileText className="w-3.5 h-3.5 text-amber-600" />
+              <div className="bg-stone-100 border border-stone-300 rounded-xl p-4">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-stone-600 flex items-center gap-1.5 mb-1">
+                  <FileText className="w-3.5 h-3.5 text-amber-700" />
                   Trabajo Solicitado
                 </span>
-                <p className="text-sm font-medium text-slate-800 leading-relaxed">
+                <p className="text-sm font-semibold text-stone-800 leading-relaxed">
                   {resultado.orden.falla_declarada}
                 </p>
               </div>
 
               {resultado.orden.trabajos?.length > 0 && (
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2.5">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-stone-600 block mb-2.5">
                     Detalle de Repuestos e Insumos
                   </span>
-                  <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
+                  <div className="border border-stone-300 rounded-xl divide-y divide-stone-200">
                     {resultado.orden.trabajos.map((item, i) => (
                       <div
                         key={i}
                         className="px-4 py-2.5 flex items-center justify-between text-xs sm:text-sm"
                       >
-                        <span className="font-medium text-slate-700">
+                        <span className="font-semibold text-stone-800">
                           {item.cantidad}x {item.descripcion}
                         </span>
                         <span
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                          className="font-bold text-slate-900"
+                          className="font-bold text-stone-900"
                         >
                           ${Number(item.subtotal || 0).toLocaleString("es-AR")}
                         </span>
@@ -407,24 +417,24 @@ export default function PublicTracker() {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                  <span className="text-[11px] font-bold uppercase text-slate-500 block">
+                <div className="bg-stone-100 border border-stone-300 rounded-xl p-3.5">
+                  <span className="text-[11px] font-extrabold uppercase text-stone-600 block">
                     Total del Trabajo
                   </span>
                   <span
                     style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                    className="text-lg font-extrabold text-slate-900"
+                    className="text-lg font-black text-stone-900"
                   >
                     ${resultado.orden.total.toLocaleString("es-AR")}
                   </span>
                 </div>
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5">
-                  <span className="text-[11px] font-bold uppercase text-amber-800 block">
+                <div className="bg-amber-100 border border-amber-400 rounded-xl p-3.5">
+                  <span className="text-[11px] font-extrabold uppercase text-stone-800 block">
                     Saldo Pendiente
                   </span>
                   <span
                     style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                    className="text-lg font-extrabold text-amber-950"
+                    className="text-lg font-black text-stone-950"
                   >
                     ${resultado.orden.saldo_pendiente.toLocaleString("es-AR")}
                   </span>
@@ -439,9 +449,9 @@ export default function PublicTracker() {
                     )}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-xl transition-colors"
+                    className="inline-flex items-center gap-2 bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs sm:text-sm px-5 py-3 rounded-xl transition-colors"
                   >
-                    <MessageCircle className="w-4 h-4 text-emerald-400" />
+                    <MessageCircle className="w-4 h-4 text-amber-400" />
                     Consultar sobre esta orden por WhatsApp
                   </a>
                 </div>
@@ -451,17 +461,16 @@ export default function PublicTracker() {
         </section>
       )}
 
-      {/* Información del Taller y Servicios */}
       <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-10 space-y-10 flex-1">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center mb-3">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 border-2 border-stone-900 text-stone-950 flex items-center justify-center mb-3">
               <MapPin className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-extrabold text-slate-900 mb-1">
+            <h3 className="text-sm font-black text-stone-900 mb-1">
               Dónde Estamos
             </h3>
-            <p className="text-sm text-slate-600 mb-3">
+            <p className="text-sm font-medium text-stone-600 mb-3">
               {taller.direccion || "Consultanos nuestra dirección por WhatsApp"}
             </p>
             {mapsUrl && (
@@ -469,34 +478,34 @@ export default function PublicTracker() {
                 href={mapsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 hover:text-amber-800"
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-700 hover:text-amber-800"
               >
                 Abrir en Google Maps <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-3">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 border-2 border-stone-900 text-stone-950 flex items-center justify-center mb-3">
               <Clock className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-extrabold text-slate-900 mb-1">
+            <h3 className="text-sm font-black text-stone-900 mb-1">
               Horarios de Atención
             </h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm font-medium text-stone-600 leading-relaxed">
               {taller.horarios ||
                 "Lunes a Viernes de 8:00 a 12:30 y 15:30 a 19:30 hs."}
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 border-2 border-stone-900 text-stone-950 flex items-center justify-center mb-3">
               <Phone className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-extrabold text-slate-900 mb-1">
+            <h3 className="text-sm font-black text-stone-900 mb-1">
               Turnos y Presupuestos
             </h3>
-            <p className="text-sm text-slate-600 mb-3">
+            <p className="text-sm font-medium text-stone-600 mb-3">
               {taller.telefono || "Atención directa con el taller"}
             </p>
             {waTurnoUrl && (
@@ -504,7 +513,7 @@ export default function PublicTracker() {
                 href={waTurnoUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800"
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-700 hover:text-amber-800"
               >
                 Escribir por WhatsApp <ExternalLink className="w-3.5 h-3.5" />
               </a>
@@ -513,10 +522,10 @@ export default function PublicTracker() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-xs">
             <div className="flex items-center gap-2.5 mb-4">
-              <ShieldCheck className="w-5 h-5 text-amber-600" />
-              <h3 className="text-base font-extrabold text-slate-900">
+              <ShieldCheck className="w-5 h-5 text-amber-700" />
+              <h3 className="text-base font-black text-stone-900">
                 Servicios y Especialidades
               </h3>
             </div>
@@ -524,10 +533,10 @@ export default function PublicTracker() {
               {serviciosLista.map((srv, index) => (
                 <div
                   key={index}
-                  className="flex items-start gap-2.5 bg-slate-50 border border-slate-200/80 rounded-xl p-3"
+                  className="flex items-start gap-2.5 bg-stone-100 border border-stone-300 rounded-xl p-3"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                  <span className="text-xs sm:text-sm font-semibold text-slate-700">
+                  <CheckCircle2 className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5" />
+                  <span className="text-xs sm:text-sm font-bold text-stone-800">
                     {srv}
                   </span>
                 </div>
@@ -535,29 +544,29 @@ export default function PublicTracker() {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-xs">
             <div className="flex items-center gap-2.5 mb-4">
-              <HelpCircle className="w-5 h-5 text-amber-600" />
-              <h3 className="text-base font-extrabold text-slate-900">
+              <HelpCircle className="w-5 h-5 text-amber-700" />
+              <h3 className="text-base font-black text-stone-900">
                 Preguntas Frecuentes
               </h3>
             </div>
             <div className="space-y-3.5 text-sm">
               <div>
-                <h4 className="font-bold text-slate-900">
+                <h4 className="font-extrabold text-stone-900">
                   ¿Cómo sé cuándo está listo mi vehículo?
                 </h4>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                <p className="text-xs sm:text-sm font-medium text-stone-600 mt-0.5">
                   Podés consultar tu patente en esta misma página las 24 hs o
                   recibir nuestro aviso directo por WhatsApp apenas finalice el
                   trabajo.
                 </p>
               </div>
-              <div className="border-t border-slate-100 pt-3">
-                <h4 className="font-bold text-slate-900">
+              <div className="border-t border-stone-200 pt-3">
+                <h4 className="font-extrabold text-stone-900">
                   ¿Se realizan presupuestos previos?
                 </h4>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                <p className="text-xs sm:text-sm font-medium text-stone-600 mt-0.5">
                   Sí, revisamos la falla, detallamos mano de obra y repuestos en
                   tu orden digital y avanzamos con tu confirmación.
                 </p>
@@ -567,54 +576,53 @@ export default function PublicTracker() {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="bg-slate-950 text-slate-400 py-6 px-4 text-center text-xs border-t border-slate-800">
-        <p className="font-semibold text-slate-300">
+      <footer className="bg-stone-900 text-stone-400 py-6 px-4 text-center text-xs border-t-2 border-stone-800">
+        <p className="font-bold text-stone-200">
           {taller.nombre} · Todos los derechos reservados
         </p>
-        <p className="mt-1 text-slate-500">
+        <p className="mt-1 text-stone-400">
           Gestión y seguimiento digital impulsado por{" "}
-          <span className="text-amber-500 font-bold">GestorCar</span>
+          <span className="text-amber-400 font-extrabold">GestorCar</span>
         </p>
       </footer>
 
-      {/* Widget / Chatbot Flotante de WhatsApp */}
       <div className="fixed bottom-5 right-5 z-50">
         {chatOpen ? (
-          <div className="bg-white border-2 border-slate-300 rounded-2xl shadow-2xl w-80 sm:w-96 flex flex-col overflow-hidden mb-2">
-            <div className="bg-emerald-700 p-3.5 text-white flex justify-between items-center">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl shadow-2xl w-80 sm:w-96 flex flex-col overflow-hidden mb-2">
+            <div className="bg-stone-900 p-3.5 text-white flex justify-between items-center">
               <div>
-                <h4 className="font-extrabold text-sm leading-tight">
+                <h4 className="font-black text-sm leading-tight">
                   Asistente Virtual del Taller
                 </h4>
-                <span className="text-[11px] text-emerald-100 flex items-center gap-1 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
+                <span className="text-[11px] text-amber-300 flex items-center gap-1 mt-0.5 font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
                   En línea las 24 hs
                 </span>
               </div>
               <button
+                type="button"
                 onClick={() => setChatOpen(false)}
-                className="text-white/80 hover:text-white text-sm font-bold px-2 py-1"
+                className="text-stone-300 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-3.5 h-60 overflow-y-auto space-y-2.5 bg-slate-100 text-xs font-medium">
+            <div className="p-3.5 h-60 overflow-y-auto space-y-2.5 bg-stone-100 text-xs font-medium">
               {chatHistory.map((msg, i) => (
                 <div
                   key={i}
                   className={`p-3 rounded-xl max-w-[85%] leading-relaxed whitespace-pre-line ${
                     msg.from === "bot"
-                      ? "bg-white border border-slate-200 text-slate-800 mr-auto"
-                      : "bg-emerald-700 text-white ml-auto"
+                      ? "bg-white border border-stone-300 text-stone-800 mr-auto"
+                      : "bg-stone-900 text-white ml-auto"
                   }`}
                 >
                   {msg.text}
                 </div>
               ))}
               {botLoading && (
-                <div className="bg-white border border-slate-200 text-slate-500 p-2.5 rounded-xl text-xs w-28">
+                <div className="bg-white border border-stone-300 text-stone-600 p-2.5 rounded-xl text-xs w-28">
                   Consultando...
                 </div>
               )}
@@ -622,19 +630,19 @@ export default function PublicTracker() {
 
             <form
               onSubmit={handleSendChat}
-              className="p-2 border-t border-slate-200 bg-white flex gap-2"
+              className="p-2 border-t border-stone-200 bg-white flex gap-2"
             >
               <input
                 type="text"
                 value={chatMessage}
                 onChange={(e) => setChatMessage(e.target.value)}
                 placeholder="Escribí tu patente..."
-                className="flex-1 bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 outline-none focus:border-emerald-600"
+                className="flex-1 bg-stone-100 border border-stone-300 rounded-xl px-3 py-2 text-xs font-bold text-stone-900 outline-none focus:border-amber-600"
               />
               <button
                 type="submit"
                 disabled={botLoading}
-                className="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold"
+                className="bg-stone-900 hover:bg-stone-800 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer"
               >
                 Enviar
               </button>
@@ -642,11 +650,12 @@ export default function PublicTracker() {
           </div>
         ) : (
           <button
+            type="button"
             onClick={() => setChatOpen(true)}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-4 py-3.5 rounded-full shadow-lg flex items-center gap-2 transition-transform hover:scale-105 cursor-pointer"
+            className="bg-stone-900 hover:bg-stone-800 text-white border-2 border-amber-500 font-extrabold px-4 py-3.5 rounded-full shadow-lg flex items-center gap-2 transition-transform hover:scale-105 cursor-pointer"
             title="Consultar por Asistente Virtual"
           >
-            <MessageSquare className="w-5 h-5 fill-current" />
+            <MessageSquare className="w-5 h-5 text-amber-400" />
             <span className="text-xs">Consultar Estado</span>
           </button>
         )}
