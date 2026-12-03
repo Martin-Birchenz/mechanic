@@ -618,16 +618,16 @@ export default function StockRepuestos() {
                           </span>
                         </td>
                         <td className="py-2 px-3 font-extrabold text-stone-900">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2.5">
                             {it.foto_url ? (
                               <img
                                 src={it.foto_url}
                                 alt={it.nombre}
-                                className="w-7 h-7 rounded object-cover border border-stone-300 shrink-0"
+                                className="w-12 h-12 rounded-lg object-cover border border-stone-300 bg-stone-100 shrink-0"
                               />
                             ) : (
-                              <span className="w-7 h-7 rounded bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400 shrink-0">
-                                <ImageIcon className="w-3.5 h-3.5" />
+                              <span className="w-12 h-12 rounded-lg bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400 shrink-0">
+                                <ImageIcon className="w-4 h-4" />
                               </span>
                             )}
                             <span>{it.nombre}</span>
