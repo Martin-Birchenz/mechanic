@@ -703,14 +703,6 @@ export default function ClientesVehiculos() {
                         >
                           Ver →
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => abrirModalEdicion(v)}
-                          className="text-stone-700 hover:text-stone-950 hover:underline font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Editar
-                        </button>
                       </td>
                     </tr>
                   ))}
@@ -844,7 +836,7 @@ export default function ClientesVehiculos() {
                     className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
-                    Editar / Foto
+                    Editar cliente
                   </button>
                   <button
                     type="button"
