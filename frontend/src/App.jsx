@@ -14,6 +14,8 @@ import RecordatoriosService from "./pages/admin/RecordatoriosService";
 import MiTallerConfig from "./pages/admin/MiTallerConfig";
 import PublicHistorial from "./pages/public/PublicHistorial";
 import Presupuestos from "./pages/admin/Presupuestos";
+import CalendarioOperativo from "./pages/admin/CalendarioOperativo";
+import ComprasVentasCtaCte from "./pages/admin/ComprasVentasCtaCte";
 
 function RequireSuperAdmin({ children }) {
   const { user, isAuthenticated, loading } = useAuth();
@@ -63,6 +65,11 @@ export default function App() {
             <Route
               path="/admin/recordatorios"
               element={<RecordatoriosService />}
+            />
+            <Route path="/admin/calendario" element={<CalendarioOperativo />} />
+            <Route
+              path="/admin/compras-ventas"
+              element={<ComprasVentasCtaCte />}
             />
             <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
             <Route

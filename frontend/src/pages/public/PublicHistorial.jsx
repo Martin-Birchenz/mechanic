@@ -33,7 +33,7 @@ export default function PublicHistorial() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-stone-200 flex items-center justify-center font-bold text-stone-700">
+      <div className="min-h-screen bg-stone-200 flex items-center justify-center font-bold text-stone-700 text-xs">
         Cargando libreta de mantenimiento...
       </div>
     );
@@ -42,43 +42,52 @@ export default function PublicHistorial() {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-stone-200 flex items-center justify-center p-6">
-        <div className="bg-white border-2 border-stone-300 rounded-2xl p-8 max-w-md text-center">
+        <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 max-w-md text-center">
           <AlertCircle className="w-10 h-10 text-red-600 mx-auto mb-2" />
-          <h2 className="font-black text-lg text-stone-900">
+          <h2 className="font-black text-base text-stone-900">
             Historial no disponible
           </h2>
-          <p className="text-sm font-semibold text-stone-600 mt-1">{error}</p>
+          <p className="text-xs font-semibold text-stone-600 mt-1">{error}</p>
         </div>
       </div>
     );
   }
 
-  const { taller, vehiculo, historial } = data;
+  const { taller, vehiculo, historial = [] } = data;
 
   return (
     <div
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-      className="min-h-screen bg-stone-200 text-stone-900 pb-12"
+      className="min-h-screen bg-stone-200 text-stone-900 pb-10 print:bg-white"
     >
-      <header className="bg-white border-b-2 border-stone-300 py-4 px-4">
+      <header className="bg-white border-b-2 border-stone-300 py-3.5 px-4">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 text-stone-950 rounded-xl flex items-center justify-center">
-              <Wrench className="w-5 h-5" />
-            </div>
+            {taller?.logo_url ? (
+              <img
+                src={taller.logo_url}
+                alt={taller.nombre}
+                className="w-10 h-10 rounded-xl object-contain border border-stone-300 bg-white p-1"
+              />
+            ) : (
+              <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 text-stone-950 rounded-xl flex items-center justify-center">
+                <Wrench className="w-5 h-5" />
+              </div>
+            )}
             <div>
-              <h1 className="font-black text-lg leading-tight text-stone-900">
-                {taller.nombre}
+              <h1 className="font-black text-base sm:text-lg leading-tight text-stone-900">
+                {taller?.nombre}
               </h1>
               <span className="text-xs font-bold text-stone-600">
                 Libreta Digital de Mantenimiento Verificada
+                {taller?.cuit ? ` · CUIT ${taller.cuit}` : ""}
               </span>
             </div>
           </div>
           <button
             type="button"
             onClick={() => window.print()}
-            className="bg-stone-900 text-white hover:bg-stone-800 font-extrabold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 print:hidden cursor-pointer"
+            className="bg-stone-900 text-white hover:bg-stone-800 font-extrabold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 print:hidden cursor-pointer"
           >
             <Printer className="w-4 h-4 text-amber-400" />
             Guardar / Imprimir PDF
@@ -86,12 +95,12 @@ export default function PublicHistorial() {
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 pt-8 space-y-6">
-        <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <main className="max-w-4xl mx-auto px-4 pt-6 space-y-4 text-xs sm:text-sm">
+        <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Car className="w-8 h-8 text-amber-600" />
+            <Car className="w-7 h-7 text-amber-600" />
             <div>
-              <h2 className="text-xl font-black text-stone-900">
+              <h2 className="text-lg sm:text-xl font-black text-stone-900">
                 {vehiculo.marca} {vehiculo.modelo}{" "}
                 {vehiculo.anio ? `(${vehiculo.anio})` : ""}
               </h2>
@@ -103,28 +112,28 @@ export default function PublicHistorial() {
           </div>
           <span
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
-            className="bg-stone-900 text-white font-extrabold text-base px-4 py-1.5 rounded-xl tracking-widest"
+            className="bg-stone-900 text-white font-extrabold text-sm sm:text-base px-3.5 py-1.5 rounded-xl tracking-widest"
           >
             {vehiculo.patente}
           </span>
         </div>
 
-        <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-xs">
-          <h3 className="text-base font-black text-stone-900 mb-4 flex items-center gap-2">
-            <History className="w-5 h-5 text-amber-600" />
+        <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-xs">
+          <h3 className="text-sm sm:text-base font-black text-stone-900 mb-3.5 flex items-center gap-2">
+            <History className="w-4 h-4 text-amber-600" />
             Services y Reparaciones Realizadas ({historial.length})
           </h3>
 
           {historial.length === 0 ? (
-            <p className="text-sm font-semibold text-stone-500 py-6 text-center">
+            <p className="text-xs font-semibold text-stone-500 py-6 text-center">
               Sin servicios registrados aún.
             </p>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {historial.map((h) => (
                 <div
                   key={h.orden_id}
-                  className="border border-stone-300 rounded-xl p-4 bg-stone-100"
+                  className="border border-stone-300 rounded-xl p-3.5 bg-stone-100 break-inside-avoid"
                 >
                   <div className="flex flex-wrap justify-between items-center gap-2 border-b border-stone-200 pb-2 mb-2">
                     <div className="flex items-center gap-2 text-xs font-bold">
@@ -144,7 +153,7 @@ export default function PublicHistorial() {
                       {h.estado.replace(/_/g, " ")}
                     </span>
                   </div>
-                  <p className="text-sm font-semibold text-stone-800 mb-2">
+                  <p className="font-semibold text-stone-800 mb-2">
                     {h.falla_declarada}
                   </p>
                   {h.repuestos?.length > 0 && (
@@ -152,7 +161,7 @@ export default function PublicHistorial() {
                       {h.repuestos.map((r, i) => (
                         <span
                           key={i}
-                          className="bg-white border border-stone-300 text-xs font-semibold px-2.5 py-1 rounded-lg"
+                          className="bg-white border border-stone-300 text-xs font-semibold px-2.5 py-0.5 rounded-lg"
                         >
                           {r.cantidad}x {r.descripcion}
                         </span>

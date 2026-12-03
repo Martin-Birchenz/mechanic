@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
@@ -13,6 +13,10 @@ import {
   CheckCircle2,
   X,
   BarChart3,
+  ArrowLeftRight,
+  Landmark,
+  Smartphone,
+  Calculator,
 } from "lucide-react";
 
 function limpiarNumero(valor) {
@@ -23,6 +27,21 @@ function limpiarNumero(valor) {
   return Number.isNaN(n) ? 0 : n;
 }
 
+function normalizarBilletera(metodo) {
+  const m = String(metodo || "").toUpperCase();
+  if (m.includes("MERCADO") || m === "MP") return "MERCADO_PAGO";
+  if (
+    m.includes("BANCO") ||
+    m.includes("TRANSF") ||
+    m.includes("DEBITO") ||
+    m.includes("CREDITO") ||
+    m.includes("TARJETA")
+  ) {
+    return "BANCO";
+  }
+  return "EFECTIVO";
+}
+
 export default function CajaDiaria() {
   const hoy = new Date().toISOString().split("T")[0];
   const [fecha, setFecha] = useState(hoy);
@@ -31,7 +50,25 @@ export default function CajaDiaria() {
   const [metricasMes, setMetricasMes] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [notif, setNotif] = useState(null);
 
+  // Transferencias entre billeteras (persistidas en localStorage por fecha + taller)
+  const [transferencias, setTransferencias] = useState([]);
+  const [modalTransfOpen, setModalTransfOpen] = useState(false);
+  const [transfForm, setTransfForm] = useState({
+    origen: "EFECTIVO",
+    destino: "BANCO",
+    monto: "",
+    nota: "",
+  });
+
+  // Arqueo de caja contado
+  const [arqueoAbierto, setArqueoAbierto] = useState(false);
+  const [contadoEfectivo, setContadoEfectivo] = useState("");
+  const [contadoBanco, setContadoBanco] = useState("");
+  const [contadoMP, setContadoMP] = useState("");
+
+  // Modal de gasto
   const [modalGastoOpen, setModalGastoOpen] = useState(false);
   const [savingGasto, setSavingGasto] = useState(false);
   const [gastoForm, setGastoForm] = useState({
@@ -40,6 +77,31 @@ export default function CajaDiaria() {
     monto: "",
     metodo_pago: "EFECTIVO",
   });
+
+  const storageKeyTransf = `gestorcar_transf_${fecha}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKeyTransf);
+      setTransferencias(raw ? JSON.parse(raw) : []);
+    } catch {
+      setTransferencias([]);
+    }
+  }, [storageKeyTransf]);
+
+  const guardarTransferencias = (lista) => {
+    setTransferencias(lista);
+    try {
+      localStorage.setItem(storageKeyTransf, JSON.stringify(lista));
+    } catch {
+      // Ignora si el navegador bloquea storage
+    }
+  };
+
+  const mostrarAviso = (texto) => {
+    setNotif(texto);
+    setTimeout(() => setNotif(null), 3500);
+  };
 
   const cargarCaja = useCallback(async () => {
     try {
@@ -98,6 +160,7 @@ export default function CajaDiaria() {
         monto: "",
         metodo_pago: "EFECTIVO",
       });
+      mostrarAviso("Gasto registrado en caja");
       cargarCaja();
     } catch (err) {
       setErrorMsg(
@@ -114,10 +177,44 @@ export default function CajaDiaria() {
     if (!window.confirm("¿Eliminar este gasto registrado?")) return;
     try {
       await apiFetch(`/gestion/egresos/${id}`, { method: "DELETE" });
+      mostrarAviso("Gasto eliminado");
       cargarCaja();
     } catch (err) {
       setErrorMsg(err.message || "No se pudo eliminar el gasto.");
     }
+  };
+
+  const handleCrearTransferencia = (e) => {
+    e.preventDefault();
+    const montoNum = limpiarNumero(transfForm.monto);
+    if (montoNum <= 0 || transfForm.origen === transfForm.destino) {
+      setErrorMsg(
+        "Seleccioná billeteras distintas e ingresá un monto mayor a cero.",
+      );
+      return;
+    }
+
+    const nueva = {
+      id: Date.now(),
+      origen: transfForm.origen,
+      destino: transfForm.destino,
+      monto: montoNum,
+      nota: transfForm.nota.trim(),
+    };
+
+    guardarTransferencias([nueva, ...transferencias]);
+    setModalTransfOpen(false);
+    setTransfForm({
+      origen: "EFECTIVO",
+      destino: "BANCO",
+      monto: "",
+      nota: "",
+    });
+    mostrarAviso("Transferencia entre billeteras registrada");
+  };
+
+  const handleEliminarTransferencia = (id) => {
+    guardarTransferencias(transferencias.filter((t) => t.id !== id));
   };
 
   const totalIngresosDia = ingresos.reduce(
@@ -130,134 +227,350 @@ export default function CajaDiaria() {
   );
   const balanceNetoDia = totalIngresosDia - totalEgresosDia;
 
-  const ingresosEfectivo = ingresos
-    .filter((p) => p.metodo_pago === "EFECTIVO")
-    .reduce((acc, p) => acc + Number(p.monto || 0), 0);
-  const egresosEfectivo = egresos
-    .filter((g) => g.metodo_pago === "EFECTIVO")
-    .reduce((acc, g) => acc + Number(g.monto || 0), 0);
-  const efectivoEnCaja = ingresosEfectivo - egresosEfectivo;
+  // Saldos calculados por billetera (ingresos - egresos + transferencias)
+  const saldosBilleteras = useMemo(() => {
+    const base = {
+      EFECTIVO: 0,
+      BANCO: 0,
+      MERCADO_PAGO: 0,
+    };
+
+    for (const p of ingresos) {
+      const b = normalizarBilletera(p.metodo_pago);
+      base[b] += Number(p.monto || 0);
+    }
+
+    for (const g of egresos) {
+      const b = normalizarBilletera(g.metodo_pago);
+      base[b] -= Number(g.monto || 0);
+    }
+
+    for (const t of transferencias) {
+      const m = Number(t.monto || 0);
+      if (base[t.origen] !== undefined) base[t.origen] -= m;
+      if (base[t.destino] !== undefined) base[t.destino] += m;
+    }
+
+    return base;
+  }, [ingresos, egresos, transferencias]);
+
+  const diffEfectivo =
+    contadoEfectivo !== ""
+      ? limpiarNumero(contadoEfectivo) - saldosBilleteras.EFECTIVO
+      : null;
+  const diffBanco =
+    contadoBanco !== ""
+      ? limpiarNumero(contadoBanco) - saldosBilleteras.BANCO
+      : null;
+  const diffMP =
+    contadoMP !== ""
+      ? limpiarNumero(contadoMP) - saldosBilleteras.MERCADO_PAGO
+      : null;
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
+        {notif && (
+          <div className="bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-4 py-2.5 rounded-r-lg flex items-center justify-between text-xs font-extrabold">
+            <span>{notif}</span>
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          </div>
+        )}
+
         {errorMsg && (
-          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold">
-            <AlertCircle className="w-5 h-5 shrink-0" />
+          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 px-4 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-extrabold">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Cabecera y barra de acciones compacta */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-extrabold text-stone-900 tracking-tight">
-              Caja Diaria y Balance del Taller
+            <h2 className="text-xl font-black text-stone-900 tracking-tight">
+              Caja Diaria, Billeteras y Arqueo
             </h2>
-            <p className="text-sm text-stone-600">
-              Control de señas, cobros de órdenes, gastos de caja chica y
-              rentabilidad mensual.
+            <p className="text-xs text-stone-600 font-medium">
+              Efectivo, Banco y Mercado Pago al día, transferencias internas y
+              cierre con arqueo.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 bg-white border-2 border-stone-300 rounded-xl px-3 py-2">
-              <Calendar className="w-4 h-4 text-stone-500" />
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex items-center gap-1.5 bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-1.5">
+              <Calendar className="w-3.5 h-3.5 text-stone-500" />
               <input
                 type="date"
                 value={fecha}
                 onChange={(e) => setFecha(e.target.value)}
-                className="text-sm font-mono font-bold text-stone-900 focus:outline-none"
+                className="font-mono font-bold text-stone-900 bg-transparent focus:outline-none"
               />
             </div>
 
             <button
-              onClick={() => setModalGastoOpen(true)}
-              className="bg-red-600 hover:bg-red-500 text-white font-extrabold text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-md cursor-pointer"
+              type="button"
+              onClick={() => setModalTransfOpen(true)}
+              className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold px-3 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              REGISTRAR GASTO
+              <ArrowLeftRight className="w-3.5 h-3.5 text-amber-400" />
+              TRANSFERIR
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setArqueoAbierto((v) => !v)}
+              className="bg-amber-500 hover:bg-amber-400 border border-stone-900 text-stone-950 font-extrabold px-3 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              ARQUEO
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setModalGastoOpen(true)}
+              className="bg-red-600 hover:bg-red-500 text-white font-extrabold px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              GASTO
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-sm">
+        {/* Saldos por billetera: Efectivo, Banco y Mercado Pago */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="bg-stone-900 text-white border border-stone-800 rounded-xl p-4 flex items-center justify-between shadow-xs">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase text-amber-400 block">
+                Billetera · Efectivo
+              </span>
+              <p className="text-xl font-mono font-black mt-0.5">
+                ${saldosBilleteras.EFECTIVO.toLocaleString("es-AR")}
+              </p>
+            </div>
+            <Wallet className="w-6 h-6 text-amber-400 shrink-0" />
+          </div>
+
+          <div className="bg-white border border-stone-300 rounded-xl p-4 flex items-center justify-between shadow-xs">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Billetera · Banco / Transferencia
+              </span>
+              <p className="text-xl font-mono font-black text-stone-900 mt-0.5">
+                ${saldosBilleteras.BANCO.toLocaleString("es-AR")}
+              </p>
+            </div>
+            <Landmark className="w-6 h-6 text-stone-700 shrink-0" />
+          </div>
+
+          <div className="bg-white border border-stone-300 rounded-xl p-4 flex items-center justify-between shadow-xs">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Billetera · Mercado Pago
+              </span>
+              <p className="text-xl font-mono font-black text-stone-900 mt-0.5">
+                ${saldosBilleteras.MERCADO_PAGO.toLocaleString("es-AR")}
+              </p>
+            </div>
+            <Smartphone className="w-6 h-6 text-sky-700 shrink-0" />
+          </div>
+        </div>
+
+        {/* Resumen del día */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
             <div className="flex items-center justify-between text-emerald-700 mb-1">
-              <span className="text-xs font-extrabold uppercase">
+              <span className="text-[11px] font-black uppercase">
                 Ingresos del Día
               </span>
-              <TrendingUp className="w-5 h-5" />
+              <TrendingUp className="w-4 h-4" />
             </div>
-            <p className="text-2xl font-black text-emerald-700 font-mono">
+            <p className="text-xl font-black text-emerald-700 font-mono">
               ${totalIngresosDia.toLocaleString("es-AR")}
             </p>
-            <p className="text-xs text-stone-500 mt-1">
+            <p className="text-[11px] text-stone-500 mt-0.5">
               {ingresos.length} cobro(s) / seña(s)
             </p>
           </div>
 
-          <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-sm">
+          <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
             <div className="flex items-center justify-between text-red-600 mb-1">
-              <span className="text-xs font-extrabold uppercase">
+              <span className="text-[11px] font-black uppercase">
                 Gastos del Día
               </span>
-              <TrendingDown className="w-5 h-5" />
+              <TrendingDown className="w-4 h-4" />
             </div>
-            <p className="text-2xl font-black text-red-600 font-mono">
+            <p className="text-xl font-black text-red-600 font-mono">
               -${totalEgresosDia.toLocaleString("es-AR")}
             </p>
-            <p className="text-xs text-stone-500 mt-1">
-              {egresos.length} egreso(s) de caja
+            <p className="text-[11px] text-stone-500 mt-0.5">
+              {egresos.length} egreso(s) registrado(s)
             </p>
           </div>
 
-          <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-sm">
+          <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
             <div className="flex items-center justify-between text-stone-800 mb-1">
-              <span className="text-xs font-extrabold uppercase">
+              <span className="text-[11px] font-black uppercase">
                 Balance Neto Día
               </span>
-              <DollarSign className="w-5 h-5" />
+              <DollarSign className="w-4 h-4" />
             </div>
             <p
-              className={`text-2xl font-black font-mono ${
+              className={`text-xl font-black font-mono ${
                 balanceNetoDia >= 0 ? "text-stone-900" : "text-red-600"
               }`}
             >
               ${balanceNetoDia.toLocaleString("es-AR")}
             </p>
-            <p className="text-xs text-stone-500 mt-1">Ingresos menos gastos</p>
-          </div>
-
-          <div className="bg-stone-900 text-white rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-amber-400 mb-1">
-              <span className="text-xs font-extrabold uppercase">
-                Efectivo Físico en Caja
-              </span>
-              <Wallet className="w-5 h-5" />
-            </div>
-            <p className="text-2xl font-black font-mono text-white">
-              ${efectivoEnCaja.toLocaleString("es-AR")}
-            </p>
-            <p className="text-xs text-stone-400 mt-1">
-              Arqueo billetes del día
+            <p className="text-[11px] text-stone-500 mt-0.5">
+              Ingresos menos gastos
             </p>
           </div>
         </div>
 
+        {/* Panel de Arqueo de Caja */}
+        {arqueoAbierto && (
+          <div className="bg-white border-2 border-stone-900 rounded-xl p-4 shadow-sm space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-stone-900 uppercase">
+                Arqueo de Caja · {fecha}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setArqueoAbierto(false)}
+                className="text-stone-500 hover:text-stone-900 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-1.5">
+                <span className="font-black text-stone-800 block">
+                  Efectivo (Sistema: $
+                  {saldosBilleteras.EFECTIVO.toLocaleString("es-AR")})
+                </span>
+                <input
+                  type="text"
+                  value={contadoEfectivo}
+                  onChange={(e) => setContadoEfectivo(e.target.value)}
+                  placeholder="Monto contado..."
+                  className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 font-mono font-bold"
+                />
+                {diffEfectivo !== null && (
+                  <p
+                    className={`font-mono font-black ${
+                      diffEfectivo === 0 ? "text-emerald-700" : "text-amber-800"
+                    }`}
+                  >
+                    Diferencia: ${diffEfectivo.toLocaleString("es-AR")}
+                  </p>
+                )}
+              </div>
+
+              <div className="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-1.5">
+                <span className="font-black text-stone-800 block">
+                  Banco (Sistema: $
+                  {saldosBilleteras.BANCO.toLocaleString("es-AR")})
+                </span>
+                <input
+                  type="text"
+                  value={contadoBanco}
+                  onChange={(e) => setContadoBanco(e.target.value)}
+                  placeholder="Saldo bancario..."
+                  className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 font-mono font-bold"
+                />
+                {diffBanco !== null && (
+                  <p
+                    className={`font-mono font-black ${
+                      diffBanco === 0 ? "text-emerald-700" : "text-amber-800"
+                    }`}
+                  >
+                    Diferencia: ${diffBanco.toLocaleString("es-AR")}
+                  </p>
+                )}
+              </div>
+
+              <div className="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-1.5">
+                <span className="font-black text-stone-800 block">
+                  Mercado Pago (Sistema: $
+                  {saldosBilleteras.MERCADO_PAGO.toLocaleString("es-AR")})
+                </span>
+                <input
+                  type="text"
+                  value={contadoMP}
+                  onChange={(e) => setContadoMP(e.target.value)}
+                  placeholder="Saldo en MP..."
+                  className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 font-mono font-bold"
+                />
+                {diffMP !== null && (
+                  <p
+                    className={`font-mono font-black ${
+                      diffMP === 0 ? "text-emerald-700" : "text-amber-800"
+                    }`}
+                  >
+                    Diferencia: ${diffMP.toLocaleString("es-AR")}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Transferencias del día (si hay) */}
+        {transferencias.length > 0 && (
+          <div className="bg-white border border-stone-300 rounded-xl p-3.5 shadow-xs text-xs space-y-2">
+            <h3 className="font-black text-stone-800 uppercase text-[11px]">
+              Transferencias entre billeteras ({transferencias.length})
+            </h3>
+            <div className="divide-y divide-stone-200">
+              {transferencias.map((t) => (
+                <div
+                  key={t.id}
+                  className="py-2 flex items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="font-extrabold text-stone-900">
+                      {t.origen.replace(/_/g, " ")} →{" "}
+                      {t.destino.replace(/_/g, " ")}
+                    </span>
+                    {t.nota && (
+                      <span className="text-stone-500 ml-2">· {t.nota}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono font-black text-stone-900">
+                      ${Number(t.monto || 0).toLocaleString("es-AR")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleEliminarTransferencia(t.id)}
+                      className="text-stone-400 hover:text-red-600 cursor-pointer"
+                      title="Quitar transferencia"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Métricas mensuales */}
         {metricasMes && (
-          <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-5">
-            <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm uppercase mb-3">
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 text-xs">
+            <div className="flex items-center gap-2 text-amber-900 font-black uppercase mb-2.5">
               <BarChart3 className="w-4 h-4" />
               <span>Acumulado del Mes ({metricasMes.mes})</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               <div>
-                <span className="text-xs text-stone-600 block">
-                  Facturado / Cobrado Mes
+                <span className="text-[11px] text-stone-600 block">
+                  Cobrado Mes
                 </span>
-                <strong className="text-base font-mono font-black text-emerald-800">
+                <strong className="text-sm font-mono font-black text-emerald-800">
                   $
                   {Number(metricasMes.total_ingresos || 0).toLocaleString(
                     "es-AR",
@@ -265,8 +578,10 @@ export default function CajaDiaria() {
                 </strong>
               </div>
               <div>
-                <span className="text-xs text-stone-600 block">Gastos Mes</span>
-                <strong className="text-base font-mono font-black text-red-700">
+                <span className="text-[11px] text-stone-600 block">
+                  Gastos Mes
+                </span>
+                <strong className="text-sm font-mono font-black text-red-700">
                   -$
                   {Number(metricasMes.total_egresos || 0).toLocaleString(
                     "es-AR",
@@ -274,10 +589,10 @@ export default function CajaDiaria() {
                 </strong>
               </div>
               <div>
-                <span className="text-xs text-stone-600 block">
-                  Ganancia Neta Mes
+                <span className="text-[11px] text-stone-600 block">
+                  Balance Neto Mes
                 </span>
-                <strong className="text-base font-mono font-black text-stone-900">
+                <strong className="text-sm font-mono font-black text-stone-900">
                   $
                   {Number(metricasMes.balance_neto || 0).toLocaleString(
                     "es-AR",
@@ -285,18 +600,18 @@ export default function CajaDiaria() {
                 </strong>
               </div>
               <div>
-                <span className="text-xs text-stone-600 block">
-                  Autos Atendidos
+                <span className="text-[11px] text-stone-600 block">
+                  Órdenes Mes
                 </span>
-                <strong className="text-base font-mono font-black text-stone-900">
+                <strong className="text-sm font-mono font-black text-stone-900">
                   {metricasMes.cant_ordenes || 0}
                 </strong>
               </div>
               <div>
-                <span className="text-xs text-stone-600 block">
+                <span className="text-[11px] text-stone-600 block">
                   Ticket Promedio
                 </span>
-                <strong className="text-base font-mono font-black text-stone-900">
+                <strong className="text-sm font-mono font-black text-stone-900">
                   $
                   {Number(metricasMes.ticket_promedio || 0).toLocaleString(
                     "es-AR",
@@ -307,23 +622,24 @@ export default function CajaDiaria() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl overflow-hidden shadow-sm">
-            <div className="bg-emerald-50 border-b-2 border-stone-300 px-5 py-3.5 flex justify-between items-center">
-              <h3 className="font-extrabold text-emerald-950 text-sm uppercase">
+        {/* Listados de ingresos y egresos */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="bg-white border border-stone-300 rounded-xl overflow-hidden shadow-xs">
+            <div className="bg-emerald-50 border-b border-stone-300 px-4 py-2.5 flex justify-between items-center">
+              <h3 className="font-black text-emerald-950 uppercase">
                 Ingresos / Señas y Cobros del Día
               </h3>
-              <span className="font-mono font-black text-sm text-emerald-800">
+              <span className="font-mono font-black text-emerald-800">
                 ${totalIngresosDia.toLocaleString("es-AR")}
               </span>
             </div>
 
             {loading ? (
-              <div className="p-6 text-center text-sm font-bold text-stone-500">
+              <div className="p-6 text-center font-bold text-stone-500">
                 Cargando...
               </div>
             ) : ingresos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-stone-500">
+              <div className="p-6 text-center text-stone-500">
                 No se registraron cobros o señas en esta fecha.
               </div>
             ) : (
@@ -331,7 +647,7 @@ export default function CajaDiaria() {
                 {ingresos.map((pago) => (
                   <div
                     key={pago.id}
-                    className="p-4 flex items-center justify-between text-sm"
+                    className="px-4 py-2.5 flex items-center justify-between"
                   >
                     <div>
                       <p className="font-extrabold text-stone-900">
@@ -340,9 +656,9 @@ export default function CajaDiaria() {
                           : `Orden #${pago.orden_id}`}
                         {pago.cliente_nombre ? ` — ${pago.cliente_nombre}` : ""}
                       </p>
-                      <p className="text-xs text-stone-500 font-semibold">
-                        Medio: {pago.metodo_pago}
-                        {pago.notas ? ` • ${pago.notas}` : ""}
+                      <p className="text-[11px] text-stone-500 font-semibold">
+                        {pago.metodo_pago}
+                        {pago.notas ? ` · ${pago.notas}` : ""}
                       </p>
                     </div>
                     <span className="font-mono font-black text-emerald-700">
@@ -354,22 +670,22 @@ export default function CajaDiaria() {
             )}
           </div>
 
-          <div className="bg-white border-2 border-stone-300 rounded-2xl overflow-hidden shadow-sm">
-            <div className="bg-red-50 border-b-2 border-stone-300 px-5 py-3.5 flex justify-between items-center">
-              <h3 className="font-extrabold text-red-950 text-sm uppercase">
-                Egresos / Gastos de Caja Chica
+          <div className="bg-white border border-stone-300 rounded-xl overflow-hidden shadow-xs">
+            <div className="bg-red-50 border-b border-stone-300 px-4 py-2.5 flex justify-between items-center">
+              <h3 className="font-black text-red-950 uppercase">
+                Egresos / Gastos del Día
               </h3>
-              <span className="font-mono font-black text-sm text-red-700">
+              <span className="font-mono font-black text-red-700">
                 -${totalEgresosDia.toLocaleString("es-AR")}
               </span>
             </div>
 
             {loading ? (
-              <div className="p-6 text-center text-sm font-bold text-stone-500">
+              <div className="p-6 text-center font-bold text-stone-500">
                 Cargando...
               </div>
             ) : egresos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-stone-500">
+              <div className="p-6 text-center text-stone-500">
                 No se registraron gastos en esta fecha.
               </div>
             ) : (
@@ -377,22 +693,22 @@ export default function CajaDiaria() {
                 {egresos.map((gasto) => (
                   <div
                     key={gasto.id}
-                    className="p-4 flex items-center justify-between text-sm"
+                    className="px-4 py-2.5 flex items-center justify-between"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-stone-200 text-stone-800">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-stone-200 text-stone-800">
                           {gasto.categoria}
                         </span>
                         <p className="font-extrabold text-stone-900">
                           {gasto.concepto}
                         </p>
                       </div>
-                      <p className="text-xs text-stone-500 font-semibold mt-0.5">
-                        Pago: {gasto.metodo_pago}
+                      <p className="text-[11px] text-stone-500 font-semibold mt-0.5">
+                        {gasto.metodo_pago}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
                       <span className="font-mono font-black text-red-600">
                         -${Number(gasto.monto || 0).toLocaleString("es-AR")}
                       </span>
@@ -401,7 +717,7 @@ export default function CajaDiaria() {
                         title="Eliminar gasto"
                         className="text-stone-400 hover:text-red-600 p-1 cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -412,6 +728,110 @@ export default function CajaDiaria() {
         </div>
       </main>
 
+      {/* Modal Transferencia entre billeteras */}
+      {modalTransfOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
+            <button
+              onClick={() => setModalTransfOpen(false)}
+              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <h3 className="text-base font-black text-stone-900 mb-3">
+              Transferencia entre Billeteras
+            </h3>
+            <form
+              onSubmit={handleCrearTransferencia}
+              className="space-y-3 text-xs"
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Origen
+                  </label>
+                  <select
+                    value={transfForm.origen}
+                    onChange={(e) =>
+                      setTransfForm({ ...transfForm, origen: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-bold bg-white"
+                  >
+                    <option value="EFECTIVO">Efectivo</option>
+                    <option value="BANCO">Banco</option>
+                    <option value="MERCADO_PAGO">Mercado Pago</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Destino
+                  </label>
+                  <select
+                    value={transfForm.destino}
+                    onChange={(e) =>
+                      setTransfForm({ ...transfForm, destino: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-bold bg-white"
+                  >
+                    <option value="BANCO">Banco</option>
+                    <option value="EFECTIVO">Efectivo</option>
+                    <option value="MERCADO_PAGO">Mercado Pago</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Monto ($) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej: 25000"
+                  value={transfForm.monto}
+                  onChange={(e) =>
+                    setTransfForm({ ...transfForm, monto: e.target.value })
+                  }
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono font-bold text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Nota (opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: Depósito bancario / Retiro MP"
+                  value={transfForm.nota}
+                  onChange={(e) =>
+                    setTransfForm({ ...transfForm, nota: e.target.value })
+                  }
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalTransfOpen(false)}
+                  className="px-3.5 py-2 rounded-lg border border-stone-300 font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold px-4 py-2 rounded-lg cursor-pointer"
+                >
+                  Registrar Transferencia
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Gasto */}
       {modalGastoOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
@@ -464,7 +884,7 @@ export default function CajaDiaria() {
 
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">
-                    Medio de Pago
+                    Billetera / Medio
                   </label>
                   <select
                     value={gastoForm.metodo_pago}
@@ -477,7 +897,8 @@ export default function CajaDiaria() {
                     className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
                   >
                     <option value="EFECTIVO">Efectivo</option>
-                    <option value="TRANSFERENCIA">Transferencia</option>
+                    <option value="TRANSFERENCIA">Banco / Transferencia</option>
+                    <option value="MERCADO_PAGO">Mercado Pago</option>
                     <option value="TARJETA">Tarjeta</option>
                   </select>
                 </div>

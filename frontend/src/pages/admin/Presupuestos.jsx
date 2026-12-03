@@ -23,9 +23,14 @@ export default function Presupuestos() {
 
   const [presupuestos, setPresupuestos] = useState([]);
   const [vehiculos, setVehiculos] = useState([]);
+  const [tallerInfo, setTallerInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notif, setNotif] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
+
+  // Filtros y búsqueda de alta densidad
+  const [filtroEstado, setFiltroEstado] = useState("TODOS");
+  const [busquedaLista, setBusquedaLista] = useState("");
 
   // Modal Nuevo Presupuesto
   const [modalOpen, setModalOpen] = useState(false);
@@ -48,12 +53,25 @@ export default function Presupuestos() {
   const cargarTodo = async () => {
     try {
       setLoading(true);
-      const [resPres, resVeh] = await Promise.all([
+      const [resPres, resVeh, resTaller] = await Promise.allSettled([
         apiFetch("/presupuestos"),
         apiFetch("/gestion/vehiculos-lista"),
+        apiFetch("/gestion/mi-taller"),
       ]);
-      setPresupuestos(resPres.data || []);
-      setVehiculos(resVeh.data || []);
+
+      if (resPres.status === "fulfilled") {
+        setPresupuestos(resPres.value.data || []);
+      } else {
+        throw resPres.reason;
+      }
+
+      if (resVeh.status === "fulfilled") {
+        setVehiculos(resVeh.value.data || []);
+      }
+
+      if (resTaller.status === "fulfilled" && resTaller.value?.data) {
+        setTallerInfo(resTaller.value.data);
+      }
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -64,6 +82,11 @@ export default function Presupuestos() {
   useEffect(() => {
     cargarTodo();
   }, []);
+
+  const mostrarAviso = (texto) => {
+    setNotif(texto);
+    setTimeout(() => setNotif(null), 4000);
+  };
 
   const vehiculosFiltrados = useMemo(() => {
     const q = busquedaAuto.trim().toLowerCase();
@@ -78,12 +101,45 @@ export default function Presupuestos() {
       .slice(0, 10);
   }, [vehiculos, busquedaAuto]);
 
+  const presupuestosFiltrados = useMemo(() => {
+    const q = busquedaLista.trim().toLowerCase();
+    return presupuestos.filter((p) => {
+      if (filtroEstado !== "TODOS" && p.estado !== filtroEstado) return false;
+      if (!q) return true;
+      return (
+        String(p.id || "").includes(q) ||
+        String(p.patente || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(p.cliente_nombre || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(p.marca || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(p.modelo || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(p.falla_declarada || "")
+          .toLowerCase()
+          .includes(q)
+      );
+    });
+  }, [presupuestos, filtroEstado, busquedaLista]);
+
   const totalRepuestos = items.reduce(
     (acc, it) =>
       acc + (Number(it.cantidad) || 0) * (Number(it.precio_unitario) || 0),
     0,
   );
   const totalPresupuesto = (Number(form.total_mano_obra) || 0) + totalRepuestos;
+
+  const montoPendiente = presupuestos
+    .filter((p) => p.estado === "PENDIENTE")
+    .reduce((acc, p) => acc + Number(p.total_final || 0), 0);
+  const montoAprobado = presupuestos
+    .filter((p) => p.estado === "APROBADO")
+    .reduce((acc, p) => acc + Number(p.total_final || 0), 0);
 
   const handleCrear = async (e) => {
     e.preventDefault();
@@ -108,10 +164,9 @@ export default function Presupuestos() {
         total_mano_obra: "",
       });
       setItems([{ descripcion: "", cantidad: 1, precio_unitario: "" }]);
-      setNotif(
+      mostrarAviso(
         "Presupuesto guardado. Ya podés enviarlo por WhatsApp o imprimirlo.",
       );
-      setTimeout(() => setNotif(null), 4000);
       cargarTodo();
     } catch (err) {
       setErrorMsg(err.message);
@@ -126,7 +181,7 @@ export default function Presupuestos() {
       const res = await apiFetch(`/presupuestos/${pres.id}/convertir`, {
         method: "POST",
       });
-      setNotif(res.message || "Convertido a Orden de Trabajo");
+      mostrarAviso(res.message || "Convertido a Orden de Trabajo");
       setTimeout(() => navigate("/admin/ordenes"), 1200);
     } catch (err) {
       setErrorMsg(err.message);
@@ -145,7 +200,7 @@ export default function Presupuestos() {
   const enviarPresupuestoWhatsApp = (p) => {
     const tel = String(p.cliente_telefono || "").replace(/\D/g, "");
     const telAR = tel.startsWith("54") ? tel : `549${tel}`;
-    const taller = user?.taller_nombre || "el taller";
+    const taller = tallerInfo?.nombre || user?.taller_nombre || "el taller";
 
     const detalleItems =
       p.items?.length > 0
@@ -157,7 +212,11 @@ export default function Presupuestos() {
             .join("\n")
         : "• Sin repuestos detallados";
 
-    const msg = `Hola ${p.cliente_nombre}, te pasamos el presupuesto desde *${taller}* para tu *${p.marca} ${p.modelo} (${p.patente})*:\n\n*Trabajo:* ${p.falla_declarada}\n\n*Repuestos estimados:*\n${detalleItems}\n\n*Mano de obra:* $${Number(p.total_mano_obra).toLocaleString("es-AR")}\n*TOTAL ESTIMADO:* $${Number(p.total_final).toLocaleString("es-AR")}\n_(Validez: ${p.validez_dias} días)_\n\n¿Confirmás para que avancemos con el trabajo?`;
+    const notaExtra = tallerInfo?.mensaje_presupuesto_wa
+      ? `\n\n_${tallerInfo.mensaje_presupuesto_wa}_`
+      : "";
+
+    const msg = `Hola ${p.cliente_nombre}, te pasamos el presupuesto desde *${taller}* para tu *${p.marca} ${p.modelo} (${p.patente})*:\n\n*Trabajo:* ${p.falla_declarada}\n\n*Repuestos estimados:*\n${detalleItems}\n\n*Mano de obra:* $${Number(p.total_mano_obra).toLocaleString("es-AR")}\n*TOTAL ESTIMADO:* $${Number(p.total_final).toLocaleString("es-AR")}\n_(Validez: ${p.validez_dias} días)_${notaExtra}\n\n¿Confirmás para que avancemos con el trabajo?`;
 
     window.open(
       `https://wa.me/${telAR}?text=${encodeURIComponent(msg)}`,
@@ -166,7 +225,15 @@ export default function Presupuestos() {
   };
 
   const imprimirPresupuestoPDF = (p) => {
-    const taller = user?.taller_nombre || "GestorCar Taller Mecánico";
+    const taller =
+      tallerInfo?.nombre || user?.taller_nombre || "GestorCar Taller Mecánico";
+    const cuit = tallerInfo?.cuit ? `CUIT: ${tallerInfo.cuit}` : "";
+    const direccion = tallerInfo?.direccion || "";
+    const telefono = tallerInfo?.telefono || "";
+    const logoHtml = tallerInfo?.logo_url
+      ? `<img src="${tallerInfo.logo_url}" alt="${taller}" style="max-height:50px; max-width:130px; object-fit:contain; margin-bottom:5px; display:block;" />`
+      : "";
+
     const win = window.open("", "_blank", "width=800,height=900");
     if (!win) return;
 
@@ -174,10 +241,10 @@ export default function Presupuestos() {
       .map(
         (it) => `
         <tr>
-          <td style="padding:8px; border-bottom:1px solid #ddd;">${it.descripcion}</td>
-          <td style="padding:8px; border-bottom:1px solid #ddd; text-align:center;">${it.cantidad}</td>
-          <td style="padding:8px; border-bottom:1px solid #ddd; text-align:right;">$${Number(it.precio_unitario).toLocaleString("es-AR")}</td>
-          <td style="padding:8px; border-bottom:1px solid #ddd; text-align:right; font-weight:bold;">$${Number(it.subtotal).toLocaleString("es-AR")}</td>
+          <td style="padding:7px 8px; border-bottom:1px solid #ddd;">${it.descripcion}</td>
+          <td style="padding:7px 8px; border-bottom:1px solid #ddd; text-align:center;">${it.cantidad}</td>
+          <td style="padding:7px 8px; border-bottom:1px solid #ddd; text-align:right;">$${Number(it.precio_unitario).toLocaleString("es-AR")}</td>
+          <td style="padding:7px 8px; border-bottom:1px solid #ddd; text-align:right; font-weight:bold;">$${Number(it.subtotal).toLocaleString("es-AR")}</td>
         </tr>`,
       )
       .join("");
@@ -187,24 +254,30 @@ export default function Presupuestos() {
         <head>
           <title>Presupuesto #${p.id} - ${p.patente}</title>
           <style>
-            body { font-family: Arial, sans-serif; padding: 30px; color: #111; max-width: 740px; margin: auto; }
-            .top { display: flex; justify-content: space-between; border-bottom: 3px solid #111; padding-bottom: 12px; margin-bottom: 20px; }
-            .patente { font-size: 20px; font-weight: bold; border: 2px solid #111; padding: 4px 12px; letter-spacing: 2px; }
-            table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
-            th { background: #f3f4f6; text-align: left; padding: 8px; border-bottom: 2px solid #111; }
-            .totales { text-align: right; margin-top: 16px; font-size: 15px; }
-            .final { font-size: 20px; font-weight: bold; margin-top: 8px; }
+            @page { size: A4; margin: 14mm; }
+            body { font-family: Arial, sans-serif; color: #111; margin: 0; font-size: 13px; }
+            .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #111; padding-bottom: 10px; margin-bottom: 16px; }
+            .patente { font-size: 18px; font-weight: bold; border: 2px solid #111; padding: 3px 10px; letter-spacing: 2px; display: inline-block; margin-top: 4px; }
+            table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 12px; }
+            th { background: #f3f4f6; text-align: left; padding: 7px 8px; border-bottom: 2px solid #111; }
+            .totales { text-align: right; margin-top: 12px; font-size: 14px; }
+            .final { font-size: 18px; font-weight: bold; margin-top: 6px; }
+            @media print { button { display: none; } }
           </style>
         </head>
         <body>
           <div class="top">
             <div>
-              <h2 style="margin:0;">${taller}</h2>
-              <p style="margin:4px 0 0; font-size:13px; color:#555;">PRESUPUESTO PREVIO DE REPARACIÓN</p>
+              ${logoHtml}
+              <h2 style="margin:0; font-size:18px;">${taller}</h2>
+              <p style="margin:3px 0 0; font-size:11px; color:#4b5563;">
+                ${[cuit, direccion, telefono].filter(Boolean).join(" · ")}
+              </p>
+              <p style="margin:3px 0 0; font-size:11px; font-weight:bold; color:#374151;">PRESUPUESTO PREVIO DE REPARACIÓN</p>
             </div>
             <div style="text-align:right;">
               <div style="font-weight:bold;">Presupuesto #${p.id}</div>
-              <div class="patente" style="margin-top:6px;">${p.patente}</div>
+              <div class="patente">${p.patente}</div>
             </div>
           </div>
           <p><strong>Cliente:</strong> ${p.cliente_nombre} (${p.cliente_telefono || "-"})</p>
@@ -229,7 +302,7 @@ export default function Presupuestos() {
             <div>Repuestos estimados: <strong>$${Number(p.total_repuestos).toLocaleString("es-AR")}</strong></div>
             <div>Mano de obra: <strong>$${Number(p.total_mano_obra).toLocaleString("es-AR")}</strong></div>
             <div class="final">TOTAL PRESUPUESTADO: $${Number(p.total_final).toLocaleString("es-AR")}</div>
-            <p style="font-size:12px; color:#555;">Validez del presupuesto: ${p.validez_dias} días corridos.</p>
+            <p style="font-size:11px; color:#555;">Validez del presupuesto: ${p.validez_dias} días corridos.</p>
           </div>
           <script>window.onload = () => window.print();</script>
         </body>
@@ -239,82 +312,165 @@ export default function Presupuestos() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
         {notif && (
-          <div className="mb-5 bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 p-4 rounded-r-xl flex items-center justify-between text-sm font-bold shadow-sm">
+          <div className="bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-4 py-2.5 rounded-r-lg flex items-center justify-between text-xs font-extrabold shadow-xs">
             <span>{notif}</span>
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
           </div>
         )}
 
         {errorMsg && (
-          <div className="mb-5 bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold shadow-sm">
-            <AlertCircle className="w-5 h-5 shrink-0" />
+          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 px-4 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-extrabold shadow-xs">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="text-2xl font-extrabold text-stone-900 tracking-tight">
-              Presupuestos Previos
-            </h2>
-            <p className="text-sm text-stone-600">
-              Cotizá trabajos antes de arrancar, mandalos por WhatsApp y pasalos
-              a Orden de Trabajo en 1 clic.
-            </p>
+        {/* Cabecera + KPIs compactos */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black text-stone-900 tracking-tight">
+                Presupuestos Previos
+              </h2>
+              <p className="text-xs text-stone-600 font-medium">
+                Cotizá sin descontar stock, compartí por WhatsApp o A4 y
+                convertí a Orden de Trabajo en 1 clic.
+              </p>
+            </div>
+
+            <button
+              onClick={() => setModalOpen(true)}
+              className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              NUEVO PRESUPUESTO
+            </button>
           </div>
 
-          <button
-            onClick={() => setModalOpen(true)}
-            className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm px-5 py-3 rounded-xl flex items-center gap-2 shadow-md self-start"
-          >
-            <Plus className="w-5 h-5" />
-            Nuevo Presupuesto
-          </button>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Total presupuestos
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {presupuestos.length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Pendientes
+              </span>
+              <span className="font-mono font-black text-sm text-amber-900">
+                {presupuestos.filter((p) => p.estado === "PENDIENTE").length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Monto pendiente
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                ${montoPendiente.toLocaleString("es-AR")}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Monto aprobado
+              </span>
+              <span className="font-mono font-black text-sm text-emerald-800">
+                ${montoAprobado.toLocaleString("es-AR")}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Barra de filtros y búsqueda */}
+        <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: "TODOS", label: `Todos (${presupuestos.length})` },
+              {
+                id: "PENDIENTE",
+                label: `Pendientes (${presupuestos.filter((p) => p.estado === "PENDIENTE").length})`,
+              },
+              {
+                id: "APROBADO",
+                label: `Aprobados (${presupuestos.filter((p) => p.estado === "APROBADO").length})`,
+              },
+              {
+                id: "RECHAZADO",
+                label: `Rechazados (${presupuestos.filter((p) => p.estado === "RECHAZADO").length})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFiltroEstado(tab.id)}
+                className={`px-3 py-1.5 rounded-lg font-extrabold border transition cursor-pointer ${
+                  filtroEstado === tab.id
+                    ? "bg-stone-900 text-white border-stone-900"
+                    : "bg-stone-50 text-stone-700 border-stone-300 hover:bg-stone-100"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative sm:w-64">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" />
+            <input
+              type="text"
+              value={busquedaLista}
+              onChange={(e) => setBusquedaLista(e.target.value)}
+              placeholder="Buscar patente, cliente o trabajo..."
+              className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold text-stone-900 focus:outline-none focus:border-stone-900"
+            />
+          </div>
         </div>
 
         {loading ? (
-          <p className="font-bold text-stone-600 py-8 text-center">
+          <p className="font-bold text-stone-600 py-8 text-center text-xs">
             Cargando presupuestos...
           </p>
-        ) : presupuestos.length === 0 ? (
-          <div className="bg-white border-2 border-dashed border-stone-300 rounded-2xl p-12 text-center">
-            <FileText className="w-12 h-12 text-stone-400 mx-auto mb-3" />
-            <h3 className="text-lg font-extrabold text-stone-900">
-              Sin presupuestos previos
+        ) : presupuestosFiltrados.length === 0 ? (
+          <div className="bg-white border-2 border-dashed border-stone-300 rounded-xl p-10 text-center">
+            <FileText className="w-10 h-10 text-stone-400 mx-auto mb-2" />
+            <h3 className="text-sm font-black text-stone-900">
+              Sin presupuestos en esta vista
             </h3>
-            <p className="text-sm text-stone-600 mt-1">
+            <p className="text-xs text-stone-600 mt-1">
               Creá una cotización sin descontar stock ni abrir orden hasta que
               el cliente te dé el OK.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {presupuestos.map((p) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {presupuestosFiltrados.map((p) => (
               <div
                 key={p.id}
-                className="bg-white border-2 border-stone-300 rounded-2xl p-5 flex flex-col justify-between shadow-sm"
+                className="bg-white border border-stone-300 rounded-xl p-4 flex flex-col justify-between shadow-xs"
               >
                 <div>
-                  <div className="flex justify-between items-center mb-3">
-                    <span className="text-xs font-extrabold bg-stone-200 text-stone-800 px-2.5 py-1 rounded-lg">
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="text-[11px] font-extrabold bg-stone-200 text-stone-800 px-2 py-0.5 rounded">
                       Presup. #{p.id}
                     </span>
-                    <span className="font-mono font-black text-xs bg-stone-900 text-white px-3 py-1 rounded-lg">
+                    <span className="font-mono font-black text-xs bg-stone-900 text-white px-2.5 py-0.5 rounded">
                       {p.patente}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-base font-extrabold text-stone-900">
+                  <div className="flex items-center justify-between mb-0.5">
+                    <h3 className="text-sm font-extrabold text-stone-900">
                       {p.marca} {p.modelo}
                     </h3>
                     <span
-                      className={`text-[11px] font-black px-2 py-0.5 rounded uppercase ${
+                      className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
                         p.estado === "APROBADO"
                           ? "bg-emerald-100 text-emerald-800"
                           : p.estado === "RECHAZADO"
@@ -325,61 +481,60 @@ export default function Presupuestos() {
                       {p.estado}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-stone-600 mb-3">
-                    {p.cliente_nombre} • {p.cliente_telefono}
+                  <p className="text-xs font-semibold text-stone-600 mb-2.5">
+                    {p.cliente_nombre} · {p.cliente_telefono}
                   </p>
 
-                  <div className="bg-stone-100 p-3 rounded-xl border border-stone-200 mb-4">
-                    <p className="text-sm text-stone-800 font-medium line-clamp-2">
+                  <div className="bg-stone-100 p-2.5 rounded-lg border border-stone-200 mb-3">
+                    <p className="text-xs text-stone-800 font-medium line-clamp-2">
                       {p.falla_declarada}
                     </p>
                   </div>
                 </div>
 
-                <div className="border-t-2 border-stone-200 pt-3 space-y-3">
+                <div className="border-t border-stone-200 pt-2.5 space-y-2.5 text-xs">
                   <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold text-stone-500 uppercase">
+                    <span className="text-[11px] font-bold text-stone-500 uppercase">
                       Total Cotizado:
                     </span>
-                    <span className="font-mono text-lg font-black text-stone-900">
+                    <span className="font-mono text-base font-black text-stone-900">
                       ${Number(p.total_final).toLocaleString("es-AR")}
                     </span>
                   </div>
 
-                  {/* Acciones */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
                       onClick={() => enviarPresupuestoWhatsApp(p)}
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5"
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 px-2.5 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <MessageCircle className="w-4 h-4" />
-                      Enviar WhatsApp
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      WhatsApp
                     </button>
                     <button
                       type="button"
                       onClick={() => imprimirPresupuestoPDF(p)}
-                      className="bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5"
+                      className="bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs py-2 px-2.5 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <Printer className="w-4 h-4" />
-                      Imprimir PDF
+                      <Printer className="w-3.5 h-3.5" />
+                      A4 / PDF
                     </button>
                   </div>
 
                   {p.estado === "PENDIENTE" && (
-                    <div className="flex gap-2 pt-1">
+                    <div className="flex gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleConvertirAOrden(p)}
-                        className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-xs"
+                        className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-2 px-2.5 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
                       >
-                        <ArrowRightCircle className="w-4 h-4" />
-                        Aprobar → Pasar a O.T.
+                        <ArrowRightCircle className="w-3.5 h-3.5" />
+                        Aprobar → O.T.
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRechazar(p.id)}
-                        className="bg-stone-200 hover:bg-red-100 text-stone-700 hover:text-red-700 p-2.5 rounded-xl"
+                        className="bg-stone-200 hover:bg-red-100 text-stone-700 hover:text-red-700 px-2.5 rounded-lg cursor-pointer"
                         title="Marcar como rechazado"
                       >
                         <XCircle className="w-4 h-4" />
@@ -388,7 +543,7 @@ export default function Presupuestos() {
                   )}
 
                   {p.estado === "APROBADO" && p.orden_generada_id && (
-                    <div className="text-center text-xs font-extrabold text-emerald-700 bg-emerald-50 py-2 rounded-lg border border-emerald-200">
+                    <div className="text-center text-[11px] font-extrabold text-emerald-700 bg-emerald-50 py-1.5 rounded-lg border border-emerald-200">
                       Convertido a Orden #{p.orden_generada_id}
                     </div>
                   )}
@@ -402,25 +557,25 @@ export default function Presupuestos() {
       {/* Modal Nuevo Presupuesto */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-2xl w-full p-6 my-8 shadow-2xl relative">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-2xl w-full p-5 my-8 shadow-2xl relative">
             <button
               onClick={() => setModalOpen(false)}
-              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900"
+              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
-            <h3 className="text-lg font-extrabold text-stone-900 mb-4">
+            <h3 className="text-base font-black text-stone-900 mb-3">
               Armar Presupuesto Previo
             </h3>
 
-            <form onSubmit={handleCrear} className="space-y-4 text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <form onSubmit={handleCrear} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="sm:col-span-2 relative">
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Vehículo (Patente o Cliente) *
                   </label>
                   <div className="relative">
-                    <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
+                    <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5" />
                     <input
                       type="text"
                       placeholder="Buscar patente o dueño..."
@@ -431,11 +586,11 @@ export default function Presupuestos() {
                         setForm({ ...form, vehiculo_id: "" });
                         setMostrarLista(true);
                       }}
-                      className="w-full border-2 border-stone-300 rounded-xl pl-9 pr-3 py-2 font-semibold"
+                      className="w-full border border-stone-300 rounded-lg pl-8 pr-3 py-2 font-semibold"
                     />
                   </div>
                   {mostrarLista && (
-                    <div className="absolute z-20 mt-1 w-full bg-white border-2 border-stone-300 rounded-xl shadow-xl max-h-48 overflow-y-auto">
+                    <div className="absolute z-20 mt-1 w-full bg-white border border-stone-300 rounded-xl shadow-xl max-h-48 overflow-y-auto">
                       {vehiculosFiltrados.map((v) => (
                         <button
                           key={v.id}
@@ -447,7 +602,7 @@ export default function Presupuestos() {
                             );
                             setMostrarLista(false);
                           }}
-                          className="w-full text-left px-3 py-2 hover:bg-amber-50 border-b border-stone-100 flex justify-between text-xs"
+                          className="w-full text-left px-3 py-2 hover:bg-amber-50 border-b border-stone-100 flex justify-between text-xs cursor-pointer"
                         >
                           <span>
                             <strong>{v.patente}</strong> · {v.marca} {v.modelo}{" "}
@@ -460,7 +615,7 @@ export default function Presupuestos() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Validez (días)
                   </label>
                   <input
@@ -469,13 +624,13 @@ export default function Presupuestos() {
                     onChange={(e) =>
                       setForm({ ...form, validez_dias: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-stone-700 mb-1">
+                <label className="block font-extrabold text-stone-700 mb-1">
                   Detalle del Trabajo a Cotizar *
                 </label>
                 <textarea
@@ -486,13 +641,13 @@ export default function Presupuestos() {
                   onChange={(e) =>
                     setForm({ ...form, falla_declarada: e.target.value })
                   }
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2"
                 />
               </div>
 
               <div>
-                <div className="flex justify-between items-center mb-2">
-                  <span className="font-bold text-stone-700">
+                <div className="flex justify-between items-center mb-1.5">
+                  <span className="font-extrabold text-stone-700">
                     Repuestos Estimados
                   </span>
                   <button
@@ -503,7 +658,7 @@ export default function Presupuestos() {
                         { descripcion: "", cantidad: 1, precio_unitario: "" },
                       ])
                     }
-                    className="text-xs bg-stone-200 hover:bg-stone-300 px-2.5 py-1 rounded-lg font-bold"
+                    className="text-[11px] bg-stone-200 hover:bg-stone-300 px-2.5 py-1 rounded-lg font-bold cursor-pointer"
                   >
                     + Agregar Repuesto
                   </button>
@@ -520,7 +675,7 @@ export default function Presupuestos() {
                           copy[idx].descripcion = e.target.value;
                           setItems(copy);
                         }}
-                        className="flex-1 border-2 border-stone-300 rounded-lg px-2.5 py-1.5 text-xs"
+                        className="flex-1 border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs"
                       />
                       <input
                         type="number"
@@ -531,7 +686,7 @@ export default function Presupuestos() {
                           copy[idx].cantidad = e.target.value;
                           setItems(copy);
                         }}
-                        className="w-16 border-2 border-stone-300 rounded-lg px-2 py-1.5 text-xs text-center font-mono"
+                        className="w-16 border border-stone-300 rounded-lg px-2 py-1.5 text-xs text-center font-mono"
                       />
                       <input
                         type="number"
@@ -542,7 +697,7 @@ export default function Presupuestos() {
                           copy[idx].precio_unitario = e.target.value;
                           setItems(copy);
                         }}
-                        className="w-28 border-2 border-stone-300 rounded-lg px-2.5 py-1.5 text-xs text-right font-mono"
+                        className="w-28 border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs text-right font-mono"
                       />
                       {items.length > 1 && (
                         <button
@@ -550,7 +705,7 @@ export default function Presupuestos() {
                           onClick={() =>
                             setItems(items.filter((_, i) => i !== idx))
                           }
-                          className="text-stone-400 hover:text-red-600"
+                          className="text-stone-400 hover:text-red-600 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -561,7 +716,7 @@ export default function Presupuestos() {
               </div>
 
               <div>
-                <label className="block font-bold text-stone-700 mb-1">
+                <label className="block font-extrabold text-stone-700 mb-1">
                   Mano de Obra ($)
                 </label>
                 <input
@@ -571,31 +726,31 @@ export default function Presupuestos() {
                   onChange={(e) =>
                     setForm({ ...form, total_mano_obra: e.target.value })
                   }
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono font-bold"
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono font-bold"
                 />
               </div>
 
-              <div className="bg-stone-100 p-4 rounded-xl border border-stone-200 flex justify-between items-center">
+              <div className="bg-stone-100 p-3.5 rounded-xl border border-stone-200 flex justify-between items-center">
                 <span className="font-bold text-stone-700">
                   Total Presupuesto:
                 </span>
-                <span className="text-2xl font-black font-mono text-stone-900">
+                <span className="text-xl font-black font-mono text-stone-900">
                   ${totalPresupuesto.toLocaleString("es-AR")}
                 </span>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-stone-300 font-bold"
+                  className="px-4 py-2 rounded-lg border border-stone-300 font-bold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-5 py-2.5 rounded-xl"
+                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-5 py-2 rounded-lg cursor-pointer"
                 >
                   {submitting ? "Guardando..." : "Guardar Presupuesto"}
                 </button>

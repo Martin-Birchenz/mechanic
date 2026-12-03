@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
@@ -8,15 +8,36 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  Search,
+  Percent,
+  Image as ImageIcon,
 } from "lucide-react";
+
+const TIPOS_CATALOGO = [
+  { value: "REPUESTO", label: "Repuesto" },
+  { value: "LUBRICANTE", label: "Lubricante" },
+  { value: "MANO_DE_OBRA", label: "Mano de obra" },
+];
 
 export default function StockRepuestos() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [notif, setNotif] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
 
+  // Filtros y densidad ERP
+  const [busqueda, setBusqueda] = useState("");
+  const [filtroTipo, setFiltroTipo] = useState("TODOS");
+  const [soloBajos, setSoloBajos] = useState(false);
+  const [seleccionados, setSeleccionados] = useState([]);
+
+  // Actualización masiva de precios
+  const [porcentajeMasivo, setPorcentajeMasivo] = useState("");
+  const [aplicandoMasivo, setAplicandoMasivo] = useState(false);
+
   const [form, setForm] = useState({
+    tipo: "REPUESTO",
     codigo: "",
     nombre: "",
     marca: "",
@@ -24,11 +45,13 @@ export default function StockRepuestos() {
     stock_minimo: 2,
     precio_costo: 0,
     precio_venta: 0,
+    foto_url: "",
   });
 
   const cargarStock = async () => {
     try {
       setLoading(true);
+      setErrorMsg(null);
       const res = await apiFetch("/gestion/stock");
       setItems(res.data || []);
     } catch (err) {
@@ -42,16 +65,32 @@ export default function StockRepuestos() {
     cargarStock();
   }, []);
 
+  const mostrarAviso = (texto) => {
+    setNotif(texto);
+    setTimeout(() => setNotif(null), 3500);
+  };
+
   const handleCrear = async (e) => {
     e.preventDefault();
     try {
       setErrorMsg(null);
+      const payload = {
+        ...form,
+        stock_actual:
+          form.tipo === "MANO_DE_OBRA" ? 0 : Number(form.stock_actual || 0),
+        stock_minimo:
+          form.tipo === "MANO_DE_OBRA" ? 0 : Number(form.stock_minimo || 0),
+        precio_costo: Number(form.precio_costo || 0),
+        precio_venta: Number(form.precio_venta || 0),
+        foto_url: form.foto_url.trim() || null,
+      };
       await apiFetch("/gestion/stock", {
         method: "POST",
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       setModalOpen(false);
       setForm({
+        tipo: "REPUESTO",
         codigo: "",
         nombre: "",
         marca: "",
@@ -59,7 +98,9 @@ export default function StockRepuestos() {
         stock_minimo: 2,
         precio_costo: 0,
         precio_venta: 0,
+        foto_url: "",
       });
+      mostrarAviso("Ítem agregado al catálogo");
       cargarStock();
     } catch (err) {
       setErrorMsg(err.message);
@@ -75,7 +116,10 @@ export default function StockRepuestos() {
       setItems((prev) =>
         prev.map((it) =>
           it.id === id
-            ? { ...it, stock_actual: Math.max(0, it.stock_actual + delta) }
+            ? {
+                ...it,
+                stock_actual: Math.max(0, Number(it.stock_actual || 0) + delta),
+              }
             : it,
         ),
       );
@@ -84,119 +128,428 @@ export default function StockRepuestos() {
     }
   };
 
-  const bajosDeStock = items.filter((i) => i.stock_actual <= i.stock_minimo);
+  const itemsFiltrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return items.filter((it) => {
+      const tipoItem = (it.tipo || "REPUESTO").toUpperCase();
+      if (filtroTipo !== "TODOS" && tipoItem !== filtroTipo) return false;
+      const esBajo =
+        tipoItem !== "MANO_DE_OBRA" &&
+        Number(it.stock_actual) <= Number(it.stock_minimo);
+      if (soloBajos && !esBajo) return false;
+      if (!q) return true;
+      return (
+        String(it.nombre || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(it.marca || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(it.codigo || "")
+          .toLowerCase()
+          .includes(q)
+      );
+    });
+  }, [items, busqueda, filtroTipo, soloBajos]);
+
+  const toggleSeleccion = (id) => {
+    setSeleccionados((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const toggleTodosFiltrados = () => {
+    const idsVisibles = itemsFiltrados.map((i) => i.id);
+    const todosMarcados =
+      idsVisibles.length > 0 &&
+      idsVisibles.every((id) => seleccionados.includes(id));
+    if (todosMarcados) {
+      setSeleccionados((prev) =>
+        prev.filter((id) => !idsVisibles.includes(id)),
+      );
+    } else {
+      setSeleccionados((prev) =>
+        Array.from(new Set([...prev, ...idsVisibles])),
+      );
+    }
+  };
+
+  // Actualización masiva de precios sobre seleccionados (o todos los filtrados si no hay selección)
+  const handleActualizarPreciosMasivo = async (e) => {
+    e.preventDefault();
+    const pct = Number(porcentajeMasivo);
+    if (!pct || Number.isNaN(pct)) return;
+
+    const objetivoIds =
+      seleccionados.length > 0
+        ? seleccionados
+        : itemsFiltrados.map((i) => i.id);
+
+    if (objetivoIds.length === 0) return;
+
+    try {
+      setAplicandoMasivo(true);
+      setErrorMsg(null);
+      const factor = 1 + pct / 100;
+
+      const actualizados = items.filter((i) => objetivoIds.includes(i.id));
+      await Promise.all(
+        actualizados.map((it) => {
+          const nuevoCosto = Math.max(
+            0,
+            Math.round(Number(it.precio_costo || 0) * factor),
+          );
+          const nuevaVenta = Math.max(
+            0,
+            Math.round(Number(it.precio_venta || 0) * factor),
+          );
+          return apiFetch(`/gestion/stock/${it.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              precio_costo: nuevoCosto,
+              precio_venta: nuevaVenta,
+            }),
+          });
+        }),
+      );
+
+      setItems((prev) =>
+        prev.map((it) => {
+          if (!objetivoIds.includes(it.id)) return it;
+          return {
+            ...it,
+            precio_costo: Math.max(
+              0,
+              Math.round(Number(it.precio_costo || 0) * factor),
+            ),
+            precio_venta: Math.max(
+              0,
+              Math.round(Number(it.precio_venta || 0) * factor),
+            ),
+          };
+        }),
+      );
+
+      setPorcentajeMasivo("");
+      mostrarAviso(
+        `Precios actualizados (${pct > 0 ? `+${pct}%` : `${pct}%`}) en ${actualizados.length} ítem(s)`,
+      );
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setAplicandoMasivo(false);
+    }
+  };
+
+  const bajosDeStock = items.filter(
+    (i) =>
+      (i.tipo || "REPUESTO").toUpperCase() !== "MANO_DE_OBRA" &&
+      Number(i.stock_actual) <= Number(i.stock_minimo),
+  );
+
+  const valorInventarioCosto = items.reduce(
+    (acc, i) => acc + Number(i.precio_costo || 0) * Number(i.stock_actual || 0),
+    0,
+  );
+  const valorInventarioVenta = items.reduce(
+    (acc, i) => acc + Number(i.precio_venta || 0) * Number(i.stock_actual || 0),
+    0,
+  );
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
+        {notif && (
+          <div className="bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex items-center justify-between">
+            <span>{notif}</span>
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          </div>
+        )}
+
         {errorMsg && (
-          <div className="mb-5 bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold">
-            <AlertCircle className="w-5 h-5 shrink-0" />
+          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {bajosDeStock.length > 0 && (
-          <div className="mb-5 bg-amber-100 border-l-4 border-amber-600 text-amber-950 p-4 rounded-r-xl flex items-center gap-2.5 text-sm font-bold">
-            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0" />
+          <div className="bg-amber-100 border-l-4 border-amber-600 text-amber-950 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
-              Atención: Tenés {bajosDeStock.length} repuesto(s) en stock mínimo
-              o sin unidades ({bajosDeStock.map((b) => b.nombre).join(", ")}).
+              Stock bajo ({bajosDeStock.length}):{" "}
+              {bajosDeStock.map((b) => b.nombre).join(", ")}
             </span>
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="text-2xl font-extrabold text-stone-900 tracking-tight">
-              Stock de Repuestos y Lubricantes
-            </h2>
-            <p className="text-sm text-stone-600">
-              Controlá aceites, filtros y repuestos propios de la estantería.
-            </p>
+        {/* Cabecera + KPIs compactos de alta densidad */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black text-stone-900 tracking-tight">
+                Catálogo Unificado: Repuestos, Lubricantes y Mano de Obra
+              </h2>
+              <p className="text-xs text-stone-600 font-medium">
+                Inventario, ajuste masivo de precios por lote y control rápido
+                de unidades.
+              </p>
+            </div>
+
+            <button
+              onClick={() => setModalOpen(true)}
+              className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> NUEVO ÍTEM
+            </button>
           </div>
 
-          <button
-            onClick={() => setModalOpen(true)}
-            className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm px-5 py-3 rounded-xl flex items-center gap-2 shadow-md self-start"
-          >
-            <Plus className="w-5 h-5" /> AGREGAR REPUESTO
-          </button>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Ítems catálogo
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {items.length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Stock bajo/crítico
+              </span>
+              <span className="font-mono font-black text-sm text-red-700">
+                {bajosDeStock.length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Valor stock (Costo)
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                ${valorInventarioCosto.toLocaleString("es-AR")}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Valor stock (Venta)
+              </span>
+              <span className="font-mono font-black text-sm text-emerald-800">
+                ${valorInventarioVenta.toLocaleString("es-AR")}
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div className="bg-white border-2 border-stone-300 rounded-2xl shadow-sm overflow-hidden">
-          {loading ? (
-            <div className="p-8 text-center font-bold text-stone-500">
-              Cargando inventario...
+        {/* Barra de filtros + Actualización masiva de precios */}
+        <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="relative min-w-[200px] flex-1 max-w-xs">
+              <input
+                type="text"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar nombre, marca o código..."
+                className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold text-stone-900 focus:outline-none focus:border-stone-900"
+              />
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" />
             </div>
-          ) : items.length === 0 ? (
-            <div className="p-12 text-center">
-              <Package className="w-12 h-12 text-stone-400 mx-auto mb-3" />
-              <h3 className="text-lg font-extrabold text-stone-900">
-                Estantería vacía
+
+            <select
+              value={filtroTipo}
+              onChange={(e) => setFiltroTipo(e.target.value)}
+              className="bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-1.5 font-bold text-stone-800"
+            >
+              <option value="TODOS">Todos los rubros</option>
+              {TIPOS_CATALOGO.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setSoloBajos((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg font-extrabold border transition cursor-pointer ${
+                soloBajos
+                  ? "bg-amber-500 text-stone-950 border-stone-900"
+                  : "bg-stone-50 text-stone-700 border-stone-300 hover:bg-stone-100"
+              }`}
+            >
+              Solo stock bajo
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleActualizarPreciosMasivo}
+            className="flex items-center gap-2 shrink-0"
+          >
+            <span className="text-[11px] font-bold text-stone-600">
+              {seleccionados.length > 0
+                ? `${seleccionados.length} sel.`
+                : `${itemsFiltrados.length} filtrados`}
+            </span>
+            <div className="relative w-24">
+              <input
+                type="number"
+                step="0.1"
+                value={porcentajeMasivo}
+                onChange={(e) => setPorcentajeMasivo(e.target.value)}
+                placeholder="+15"
+                className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-2.5 pr-6 py-1.5 font-mono font-bold text-stone-900"
+              />
+              <Percent className="w-3 h-3 text-stone-400 absolute right-2 top-2.5" />
+            </div>
+            <button
+              type="submit"
+              disabled={aplicandoMasivo || !porcentajeMasivo}
+              className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold px-3 py-1.5 rounded-lg transition cursor-pointer"
+            >
+              {aplicandoMasivo ? "Aplicando..." : "Aplicar %"}
+            </button>
+          </form>
+        </div>
+
+        {/* Tabla densa de catálogo */}
+        <div className="bg-white border border-stone-300 rounded-xl shadow-xs overflow-hidden">
+          {loading ? (
+            <div className="p-8 text-center text-xs font-bold text-stone-500">
+              Cargando catálogo...
+            </div>
+          ) : itemsFiltrados.length === 0 ? (
+            <div className="p-10 text-center">
+              <Package className="w-10 h-10 text-stone-400 mx-auto mb-2" />
+              <h3 className="text-sm font-black text-stone-900">
+                Sin ítems para mostrar
               </h3>
-              <p className="text-sm text-stone-600 mt-1">
-                Cargá tus aceites, filtros o repuestos frecuentes para controlar
-                el stock.
+              <p className="text-xs text-stone-600 mt-0.5">
+                Agregá repuestos, lubricantes o mano de obra, o ajustá los
+                filtros.
               </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-stone-200 text-stone-800 text-xs uppercase font-extrabold border-b-2 border-stone-300">
-                    <th className="p-4">Repuesto / Insumo</th>
-                    <th className="p-4">Marca / Cód.</th>
-                    <th className="p-4">Precio Venta</th>
-                    <th className="p-4">Stock Actual</th>
-                    <th className="p-4 text-right">Ajustar</th>
+                  <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                    <th className="py-2.5 px-3 w-8">
+                      <input
+                        type="checkbox"
+                        checked={
+                          itemsFiltrados.length > 0 &&
+                          itemsFiltrados.every((i) =>
+                            seleccionados.includes(i.id),
+                          )
+                        }
+                        onChange={toggleTodosFiltrados}
+                        className="rounded border-stone-400 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3">Rubro</th>
+                    <th className="py-2.5 px-3">Ítem</th>
+                    <th className="py-2.5 px-3">Marca / Cód.</th>
+                    <th className="py-2.5 px-3 text-right">Costo</th>
+                    <th className="py-2.5 px-3 text-right">Venta</th>
+                    <th className="py-2.5 px-3">Stock</th>
+                    <th className="py-2.5 px-3 text-right">Ajuste rápido</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-200 text-sm">
-                  {items.map((it) => {
-                    const alerta = it.stock_actual <= it.stock_minimo;
+                <tbody className="divide-y divide-stone-200">
+                  {itemsFiltrados.map((it) => {
+                    const tipoItem = (it.tipo || "REPUESTO").toUpperCase();
+                    const esServicio = tipoItem === "MANO_DE_OBRA";
+                    const alerta =
+                      !esServicio &&
+                      Number(it.stock_actual) <= Number(it.stock_minimo);
+                    const isChecked = seleccionados.includes(it.id);
+
                     return (
                       <tr
                         key={it.id}
                         className={
-                          alerta ? "bg-amber-50/70" : "hover:bg-stone-50"
+                          alerta
+                            ? "bg-amber-50/80"
+                            : isChecked
+                              ? "bg-stone-100/80"
+                              : "hover:bg-stone-50"
                         }
                       >
-                        <td className="p-4 font-extrabold text-stone-900">
-                          {it.nombre}
+                        <td className="py-2 px-3">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSeleccion(it.id)}
+                            className="rounded border-stone-400 cursor-pointer"
+                          />
                         </td>
-                        <td className="p-4 text-xs font-semibold text-stone-600">
-                          {it.marca || "-"} {it.codigo ? `(${it.codigo})` : ""}
-                        </td>
-                        <td className="p-4 font-mono font-extrabold text-stone-900">
-                          ${Number(it.precio_venta).toLocaleString("es-AR")}
-                        </td>
-                        <td className="p-4">
-                          <span
-                            className={`px-3 py-1 rounded-lg text-xs font-black ${
-                              alerta
-                                ? "bg-red-100 text-red-900 border border-red-300"
-                                : "bg-emerald-100 text-emerald-900 border border-emerald-300"
-                            }`}
-                          >
-                            {it.stock_actual} unid. {alerta ? "(BAJO)" : ""}
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded bg-stone-200 text-stone-800 text-[10px] font-black uppercase">
+                            {tipoItem.replace(/_/g, " ")}
                           </span>
                         </td>
-                        <td className="p-4 text-right space-x-1.5">
-                          <button
-                            onClick={() => handleAjustar(it.id, -1)}
-                            className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-black px-3 py-1.5 rounded-lg text-xs"
-                          >
-                            -1
-                          </button>
-                          <button
-                            onClick={() => handleAjustar(it.id, 1)}
-                            className="bg-stone-900 hover:bg-stone-700 text-white font-black px-3 py-1.5 rounded-lg text-xs"
-                          >
-                            +1
-                          </button>
+                        <td className="py-2 px-3 font-extrabold text-stone-900">
+                          <div className="flex items-center gap-2">
+                            {it.foto_url ? (
+                              <img
+                                src={it.foto_url}
+                                alt={it.nombre}
+                                className="w-7 h-7 rounded object-cover border border-stone-300 shrink-0"
+                              />
+                            ) : (
+                              <span className="w-7 h-7 rounded bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400 shrink-0">
+                                <ImageIcon className="w-3.5 h-3.5" />
+                              </span>
+                            )}
+                            <span>{it.nombre}</span>
+                          </div>
+                        </td>
+                        <td className="py-2 px-3 text-stone-600 font-medium whitespace-nowrap">
+                          {it.marca || "-"} {it.codigo ? `· ${it.codigo}` : ""}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono text-stone-700 whitespace-nowrap">
+                          $
+                          {Number(it.precio_costo || 0).toLocaleString("es-AR")}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-black text-stone-900 whitespace-nowrap">
+                          $
+                          {Number(it.precio_venta || 0).toLocaleString("es-AR")}
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          {esServicio ? (
+                            <span className="text-[11px] font-bold text-stone-500">
+                              Servicio
+                            </span>
+                          ) : (
+                            <span
+                              className={`px-2 py-0.5 rounded text-[11px] font-mono font-black ${
+                                alerta
+                                  ? "bg-red-100 text-red-900 border border-red-300"
+                                  : "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                              }`}
+                            >
+                              {it.stock_actual} / mín {it.stock_minimo}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap space-x-1">
+                          {!esServicio && (
+                            <>
+                              <button
+                                onClick={() => handleAjustar(it.id, -1)}
+                                className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-black px-2.5 py-1 rounded text-[11px] cursor-pointer"
+                              >
+                                -1
+                              </button>
+                              <button
+                                onClick={() => handleAjustar(it.id, 1)}
+                                className="bg-stone-900 hover:bg-stone-700 text-white font-black px-2.5 py-1 rounded text-[11px] cursor-pointer"
+                              >
+                                +1
+                              </button>
+                            </>
+                          )}
                         </td>
                       </tr>
                     );
@@ -210,47 +563,36 @@ export default function StockRepuestos() {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
             <button
               onClick={() => setModalOpen(false)}
-              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900"
+              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
-            <h3 className="text-lg font-extrabold text-stone-900 mb-4">
-              Cargar Repuesto al Stock
+            <h3 className="text-base font-black text-stone-900 mb-3">
+              Cargar Ítem al Catálogo
             </h3>
-            <form onSubmit={handleCrear} className="space-y-3 text-sm">
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">
-                  Nombre del Repuesto *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: Aceite Elaion F50 10W40 4L"
-                  value={form.nombre}
-                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleCrear} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Marca
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Rubro
                   </label>
-                  <input
-                    type="text"
-                    placeholder="YPF / Bosch / Fram"
-                    value={form.marca}
-                    onChange={(e) =>
-                      setForm({ ...form, marca: e.target.value })
-                    }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
-                  />
+                  <select
+                    value={form.tipo}
+                    onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-bold bg-white"
+                  >
+                    {TIPOS_CATALOGO.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Código
                   </label>
                   <input
@@ -260,41 +602,90 @@ export default function StockRepuestos() {
                     onChange={(e) =>
                       setForm({ ...form, codigo: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Nombre *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej: Aceite Elaion F50 10W40 4L o Cambio correa"
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-semibold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Cantidad Inicial
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Marca / Categoría
                   </label>
                   <input
-                    type="number"
-                    value={form.stock_actual}
+                    type="text"
+                    placeholder="YPF / Bosch / Taller"
+                    value={form.marca}
                     onChange={(e) =>
-                      setForm({ ...form, stock_actual: e.target.value })
+                      setForm({ ...form, marca: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono font-bold"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Alerta Stock Mínimo
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    URL de Foto (opcional)
                   </label>
                   <input
-                    type="number"
-                    value={form.stock_minimo}
+                    type="text"
+                    placeholder="https://... o /img.jpg"
+                    value={form.foto_url}
                     onChange={(e) =>
-                      setForm({ ...form, stock_minimo: e.target.value })
+                      setForm({ ...form, foto_url: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+
+              {form.tipo !== "MANO_DE_OBRA" && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-extrabold text-stone-700 mb-1">
+                      Cantidad Inicial
+                    </label>
+                    <input
+                      type="number"
+                      value={form.stock_actual}
+                      onChange={(e) =>
+                        setForm({ ...form, stock_actual: e.target.value })
+                      }
+                      className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold text-stone-700 mb-1">
+                      Alerta Stock Mínimo
+                    </label>
+                    <input
+                      type="number"
+                      value={form.stock_minimo}
+                      onChange={(e) =>
+                        setForm({ ...form, stock_minimo: e.target.value })
+                      }
+                      className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Precio Costo ($)
                   </label>
                   <input
@@ -303,11 +694,11 @@ export default function StockRepuestos() {
                     onChange={(e) =>
                       setForm({ ...form, precio_costo: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Precio Venta ($)
                   </label>
                   <input
@@ -316,21 +707,22 @@ export default function StockRepuestos() {
                     onChange={(e) =>
                       setForm({ ...form, precio_venta: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono font-bold"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
                   />
                 </div>
               </div>
-              <div className="pt-3 flex justify-end gap-2">
+
+              <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-stone-300 font-bold"
+                  className="px-3.5 py-2 rounded-lg border border-stone-300 font-bold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-5 py-2.5 rounded-xl flex items-center gap-1.5"
+                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-4 py-2 rounded-lg flex items-center gap-1 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Guardar

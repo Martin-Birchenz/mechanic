@@ -53,6 +53,7 @@ export default function ClientesVehiculos() {
   const [loadingFicha, setLoadingFicha] = useState(false);
   const [error, setError] = useState(null);
   const [copiadoOk, setCopiadoOk] = useState(false);
+  const [vistaTabla, setVistaTabla] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -374,39 +375,82 @@ export default function ClientesVehiculos() {
     win.document.close();
   };
 
+  const clientesUnicos = useMemo(() => {
+    const nombres = new Set(
+      listaVehiculos
+        .map((v) =>
+          String(v.cliente_nombre || "")
+            .trim()
+            .toLowerCase(),
+        )
+        .filter(Boolean),
+    );
+    return nombres.size;
+  }, [listaVehiculos]);
+
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="text-2xl font-extrabold text-stone-900 tracking-tight">
-              Clientes y Fichas de Vehículos
-            </h2>
-            <p className="text-sm text-stone-600">
-              Seleccioná un vehículo de la lista o buscá por patente para ver su
-              historial completo.
-            </p>
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
+        {/* Cabecera + KPIs compactos */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black text-stone-900 tracking-tight">
+                Clientes y Fichas de Vehículos
+              </h2>
+              <p className="text-xs text-stone-600 font-medium">
+                Seleccioná un vehículo o buscá por patente para abrir historial,
+                comprobante A4 o enlace público.
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                setModalError(null);
+                setModalOpen(true);
+              }}
+              className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg transition flex items-center gap-1.5 self-start sm:self-auto shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              INGRESAR AUTO
+            </button>
           </div>
 
-          <button
-            onClick={() => {
-              setModalError(null);
-              setModalOpen(true);
-            }}
-            className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm px-5 py-3 rounded-xl transition flex items-center gap-2 self-start sm:self-auto shadow-md cursor-pointer"
-          >
-            <Plus className="w-5 h-5" />
-            Ingresar Auto
-          </button>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Vehículos registrados
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {listaVehiculos.length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Clientes
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {clientesUnicos}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2 col-span-2 sm:col-span-1">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Coincidencias filtro
+              </span>
+              <span className="font-mono font-black text-sm text-amber-900">
+                {vehiculosFiltrados.length}
+              </span>
+            </div>
+          </div>
         </div>
 
         {/* Buscador */}
-        <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 mb-6 shadow-sm">
+        <div className="bg-white border border-stone-300 rounded-xl p-3.5 shadow-xs text-xs">
           <form
             onSubmit={handleSearchSubmit}
-            className="flex flex-col sm:flex-row gap-3"
+            className="flex flex-col sm:flex-row gap-2.5"
           >
             <div className="relative flex-1">
               <input
@@ -419,66 +463,121 @@ export default function ClientesVehiculos() {
                     setError(null);
                   }
                 }}
-                placeholder="Filtrar por cliente o escribí la patente (ej: AA123BB)..."
-                className="w-full bg-stone-100 border-2 border-stone-300 rounded-xl px-4 py-3 pl-12 text-base font-bold text-stone-900 focus:outline-none focus:border-amber-600"
+                placeholder="Filtrar por cliente, marca o escribí la patente (ej: AA123BB)..."
+                className="w-full bg-stone-50 border border-stone-300 rounded-lg px-3.5 py-2 pl-9 text-xs font-bold text-stone-900 focus:outline-none focus:border-stone-900"
               />
-              <Search className="w-5 h-5 text-stone-500 absolute left-4 top-3.5" />
+              <Search className="w-4 h-4 text-stone-500 absolute left-3 top-2.5" />
             </div>
             <button
               type="submit"
               disabled={loadingFicha}
-              className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold px-7 py-3 rounded-xl transition text-sm cursor-pointer"
+              className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold px-5 py-2 rounded-lg transition text-xs cursor-pointer"
             >
               {loadingFicha ? "Buscando..." : "ABRIR FICHA"}
             </button>
           </form>
 
           {error && (
-            <div className="mt-4 bg-red-100 border-l-4 border-red-600 text-red-900 p-3.5 rounded-r-xl flex items-center gap-2 text-sm font-bold">
-              <AlertCircle className="w-5 h-5 shrink-0" />
+            <div className="mt-3 bg-red-100 border-l-4 border-red-600 text-red-900 px-3.5 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-bold">
+              <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {copiadoOk && (
-            <div className="mt-4 bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 p-3.5 rounded-r-xl flex items-center gap-2 text-sm font-bold">
-              <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <div className="mt-3 bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-3.5 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-bold">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Enlace público del historial copiado al portapapeles.</span>
             </div>
           )}
         </div>
 
-        {/* Lista de todos los clientes y vehículos */}
-        <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 mb-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-extrabold text-stone-900 flex items-center gap-2">
-              <Users className="w-5 h-5 text-amber-600" />
-              Todos los Clientes y Vehículos ({vehiculosFiltrados.length})
+        {/* Lista de clientes y vehículos */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-black text-stone-900 flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-amber-600" />
+              Clientes y Vehículos ({vehiculosFiltrados.length})
             </h3>
-            {ficha && (
+            <div className="flex items-center gap-3">
               <button
-                onClick={() => {
-                  setFicha(null);
-                  setPatenteInput("");
-                  setError(null);
-                }}
-                className="text-xs font-extrabold text-amber-700 hover:underline cursor-pointer"
+                type="button"
+                onClick={() => setVistaTabla((v) => !v)}
+                className="px-2.5 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 font-extrabold text-[11px] text-stone-800 cursor-pointer"
               >
-                Limpiar selección
+                {vistaTabla ? "Grilla" : "Tabla densa"}
               </button>
-            )}
+              {ficha && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFicha(null);
+                    setPatenteInput("");
+                    setError(null);
+                  }}
+                  className="text-[11px] font-extrabold text-amber-700 hover:underline cursor-pointer"
+                >
+                  Limpiar selección
+                </button>
+              )}
+            </div>
           </div>
 
           {loadingLista ? (
-            <p className="text-sm text-stone-500 py-4">Cargando clientes...</p>
+            <p className="text-stone-500 py-4 font-bold">
+              Cargando clientes...
+            </p>
           ) : vehiculosFiltrados.length === 0 ? (
-            <div className="text-center py-8 text-stone-500 text-sm">
+            <div className="text-center py-6 text-stone-500">
               Todavía no hay clientes cargados en este taller. Tocá{" "}
               <strong className="text-stone-900">"Ingresar Auto"</strong> para
               registrar el primero.
             </div>
+          ) : vistaTabla ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                    <th className="py-2 px-3">Patente</th>
+                    <th className="py-2 px-3">Vehículo</th>
+                    <th className="py-2 px-3">Cliente</th>
+                    <th className="py-2 px-3">Teléfono</th>
+                    <th className="py-2 px-3 text-right">Ficha</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-200">
+                  {vehiculosFiltrados.map((v) => (
+                    <tr key={v.id} className="hover:bg-stone-50">
+                      <td className="py-2 px-3 font-mono font-black">
+                        <span className="bg-stone-900 text-white px-2 py-0.5 rounded text-[11px]">
+                          {v.patente}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-extrabold text-stone-900">
+                        {v.marca} {v.modelo}
+                      </td>
+                      <td className="py-2 px-3 font-semibold text-stone-700">
+                        {v.cliente_nombre}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-stone-600">
+                        {v.telefono || "-"}
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => buscarFicha(v.patente)}
+                          className="text-amber-800 hover:underline font-extrabold cursor-pointer"
+                        >
+                          Abrir →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {vehiculosFiltrados.map((v) => {
                 const seleccionado = ficha?.vehiculo?.patente === v.patente;
                 return (
@@ -486,27 +585,27 @@ export default function ClientesVehiculos() {
                     key={v.id}
                     type="button"
                     onClick={() => buscarFicha(v.patente)}
-                    className={`text-left p-4 rounded-xl border-2 transition flex items-center justify-between gap-3 cursor-pointer ${
+                    className={`text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${
                       seleccionado
-                        ? "bg-amber-50 border-amber-500 shadow-sm"
+                        ? "bg-amber-50 border-amber-500 shadow-xs"
                         : "bg-stone-50 border-stone-200 hover:border-stone-400"
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-mono font-black text-xs bg-stone-900 text-white px-2.5 py-0.5 rounded">
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className="font-mono font-black text-[11px] bg-stone-900 text-white px-2 py-0.5 rounded">
                           {v.patente}
                         </span>
                         <span className="text-xs font-extrabold text-stone-900 truncate">
                           {v.marca} {v.modelo}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-stone-600 truncate">
+                      <p className="text-[11px] font-semibold text-stone-600 truncate">
                         {v.cliente_nombre} · {v.telefono}
                       </p>
                     </div>
                     <span className="text-[11px] font-extrabold text-amber-700 shrink-0">
-                      Ver ficha →
+                      Ver →
                     </span>
                   </button>
                 );
@@ -517,38 +616,38 @@ export default function ClientesVehiculos() {
 
         {/* Ficha del vehículo seleccionado */}
         {ficha && ficha.vehiculo && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="md:col-span-2 bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm">
-                <div className="flex justify-between items-center mb-4">
-                  <span className="text-xs font-extrabold uppercase text-amber-800 bg-amber-100 border border-amber-300 px-3 py-1 rounded-lg">
-                    Ficha Unidad #{ficha.vehiculo.vehiculo_id}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div className="md:col-span-2 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
+                <div className="flex justify-between items-center mb-3">
+                  <span className="text-[11px] font-extrabold uppercase text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded">
+                    Unidad #{ficha.vehiculo.vehiculo_id}
                   </span>
-                  <span className="text-base font-mono font-black tracking-widest bg-stone-900 text-white px-3.5 py-1 rounded-lg">
+                  <span className="text-sm font-mono font-black tracking-widest bg-stone-900 text-white px-3 py-0.5 rounded">
                     {ficha.vehiculo.patente}
                   </span>
                 </div>
 
-                <h3 className="text-2xl font-extrabold text-stone-900 flex items-center gap-2.5">
-                  <Car className="w-7 h-7 text-amber-600" />
+                <h3 className="text-lg font-black text-stone-900 flex items-center gap-2">
+                  <Car className="w-5 h-5 text-amber-600" />
                   {ficha.vehiculo.marca} {ficha.vehiculo.modelo}
                 </h3>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-5">
-                  <div className="bg-stone-100 p-3.5 rounded-xl border border-stone-200">
-                    <span className="text-xs font-bold text-stone-500 uppercase flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5" /> Año
+                <div className="grid grid-cols-3 gap-2.5 mt-4">
+                  <div className="bg-stone-100 p-2.5 rounded-lg border border-stone-200">
+                    <span className="text-[10px] font-bold text-stone-500 uppercase flex items-center gap-1">
+                      <Calendar className="w-3 h-3" /> Año
                     </span>
-                    <span className="text-base font-extrabold text-stone-900 mt-1 block">
+                    <span className="text-sm font-extrabold text-stone-900 mt-0.5 block">
                       {ficha.vehiculo.anio || "-"}
                     </span>
                   </div>
 
-                  <div className="bg-stone-100 p-3.5 rounded-xl border border-stone-200">
-                    <span className="text-xs font-bold text-stone-500 uppercase flex items-center gap-1">
-                      <Gauge className="w-3.5 h-3.5" /> Kilometraje
+                  <div className="bg-stone-100 p-2.5 rounded-lg border border-stone-200">
+                    <span className="text-[10px] font-bold text-stone-500 uppercase flex items-center gap-1">
+                      <Gauge className="w-3 h-3" /> Kilometraje
                     </span>
-                    <span className="text-base font-extrabold text-emerald-700 mt-1 block font-mono">
+                    <span className="text-sm font-extrabold text-emerald-700 mt-0.5 block font-mono">
                       {Number(ficha.vehiculo.kilometraje || 0).toLocaleString(
                         "es-AR",
                       )}{" "}
@@ -556,64 +655,63 @@ export default function ClientesVehiculos() {
                     </span>
                   </div>
 
-                  <div className="bg-stone-100 p-3.5 rounded-xl border border-stone-200 col-span-2 sm:col-span-1">
-                    <span className="text-xs font-bold text-stone-500 uppercase flex items-center gap-1">
-                      <History className="w-3.5 h-3.5" /> Visitas
+                  <div className="bg-stone-100 p-2.5 rounded-lg border border-stone-200">
+                    <span className="text-[10px] font-bold text-stone-500 uppercase flex items-center gap-1">
+                      <History className="w-3 h-3" /> Visitas
                     </span>
-                    <span className="text-base font-extrabold text-stone-900 mt-1 block">
-                      {(ficha.historial || []).length} ingresos
+                    <span className="text-sm font-extrabold text-stone-900 mt-0.5 block">
+                      {(ficha.historial || []).length}
                     </span>
                   </div>
                 </div>
 
-                {/* Acciones de historial en la ficha existente */}
-                <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-stone-200">
+                <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-stone-200">
                   <button
                     type="button"
                     onClick={imprimirHistorialPDF}
-                    className="bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                    className="bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Printer className="w-4 h-4" />
-                    Imprimir / PDF Historial
+                    <Printer className="w-3.5 h-3.5" />
+                    A4 / PDF Historial
                   </button>
                   <button
                     type="button"
                     onClick={handleCopiarLinkHistorial}
-                    className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-extrabold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                    className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-extrabold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Link2 className="w-4 h-4" />
-                    Copiar Link Público de Historial
+                    <Link2 className="w-3.5 h-3.5" />
+                    Copiar Link Público
                   </button>
                 </div>
               </div>
 
-              <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+              <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs flex flex-col justify-between">
                 <div>
-                  <span className="text-xs font-extrabold uppercase text-stone-500 mb-3 block">
+                  <span className="text-[10px] font-extrabold uppercase text-stone-500 mb-2 block">
                     Datos del Cliente
                   </span>
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-11 h-11 rounded-xl bg-stone-200 flex items-center justify-center text-stone-800">
-                      <User className="w-6 h-6" />
+                  <div className="flex items-center gap-2.5 mb-3">
+                    <div className="w-9 h-9 rounded-lg bg-stone-200 flex items-center justify-center text-stone-800">
+                      <User className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-base font-extrabold text-stone-900">
+                      <h4 className="text-sm font-extrabold text-stone-900">
                         {ficha.vehiculo.cliente_nombre}
                       </h4>
-                      <span className="text-xs font-semibold text-stone-500">
+                      <span className="text-[11px] font-semibold text-stone-500">
                         Cliente #{ficha.vehiculo.cliente_id}
                       </span>
                     </div>
                   </div>
 
-                  <div className="space-y-2 text-sm font-semibold text-stone-700">
+                  <div className="space-y-1.5 text-xs font-semibold text-stone-700">
                     <div className="flex items-center gap-2">
-                      <Phone className="w-4 h-4 text-stone-500" />
+                      <Phone className="w-3.5 h-3.5 text-stone-500" />
                       <span>{ficha.vehiculo.cliente_telefono}</span>
                     </div>
                     {ficha.vehiculo.cliente_email && (
                       <div className="flex items-center gap-2">
-                        <Mail className="w-4 h-4 text-stone-500" />
+                        <Mail className="w-3.5 h-3.5 text-stone-500" />
                         <span className="truncate">
                           {ficha.vehiculo.cliente_email}
                         </span>
@@ -626,45 +724,45 @@ export default function ClientesVehiculos() {
                   href={`https://wa.me/549${String(ficha.vehiculo.cliente_telefono || "").replace(/\D/g, "")}?text=Hola%20${encodeURIComponent(ficha.vehiculo.cliente_nombre)},%20te%20escribimos%20desde%20el%20taller`}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-5 w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition"
+                  className="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  ESCRIBIR POR WHATSAPP
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WHATSAPP
                 </a>
               </div>
             </div>
 
             {/* Historial */}
-            <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm">
-              <h3 className="text-lg font-extrabold text-stone-900 mb-4 flex items-center gap-2">
-                <History className="w-5 h-5 text-amber-600" />
+            <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs text-xs">
+              <h3 className="text-sm font-black text-stone-900 mb-3 flex items-center gap-1.5">
+                <History className="w-4 h-4 text-amber-600" />
                 Trabajos y Repuestos Anteriores
               </h3>
 
               {(ficha.historial || []).length === 0 ? (
-                <p className="text-sm text-stone-500 py-8 text-center font-medium">
+                <p className="text-stone-500 py-6 text-center font-medium">
                   Este vehículo todavía no tiene trabajos anteriores
                   registrados.
                 </p>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-2.5">
                   {ficha.historial.map((ot) => (
                     <div
                       key={ot.ot_id}
-                      className="bg-stone-50 border-2 border-stone-200 rounded-xl p-4"
+                      className="bg-stone-50 border border-stone-200 rounded-lg p-3"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-2.5 mb-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-2 mb-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-extrabold bg-stone-900 text-white px-2.5 py-0.5 rounded">
+                          <span className="text-[11px] font-extrabold bg-stone-900 text-white px-2 py-0.5 rounded">
                             O.T. #{ot.ot_id}
                           </span>
-                          <span className="text-xs font-bold text-stone-700">
+                          <span className="font-bold text-stone-700">
                             {new Date(ot.fecha_ingreso).toLocaleDateString(
                               "es-AR",
                             )}
                           </span>
-                          <span className="text-xs font-mono font-bold text-stone-500">
-                            •{" "}
+                          <span className="font-mono font-bold text-stone-500">
+                            ·{" "}
                             {Number(ot.kilometraje_ingreso || 0).toLocaleString(
                               "es-AR",
                             )}{" "}
@@ -672,10 +770,10 @@ export default function ClientesVehiculos() {
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-extrabold px-2.5 py-0.5 rounded bg-stone-200 text-stone-800">
+                          <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-stone-200 text-stone-800">
                             {ot.estado}
                           </span>
-                          <span className="text-sm font-mono font-extrabold text-stone-900">
+                          <span className="font-mono font-extrabold text-stone-900">
                             $
                             {Number(ot.total_final || 0).toLocaleString(
                               "es-AR",
@@ -684,7 +782,7 @@ export default function ClientesVehiculos() {
                         </div>
                       </div>
 
-                      <p className="text-sm text-stone-800 font-medium mb-2">
+                      <p className="text-stone-800 font-medium mb-1.5">
                         <strong className="text-stone-600">Trabajo: </strong>
                         {ot.falla_declarada}
                       </p>
@@ -694,7 +792,7 @@ export default function ClientesVehiculos() {
                           {ot.repuestos.map((rep, idx) => (
                             <span
                               key={idx}
-                              className="bg-white border border-stone-300 text-stone-800 px-2.5 py-1 rounded-lg text-xs font-bold"
+                              className="bg-white border border-stone-300 text-stone-800 px-2 py-0.5 rounded text-[11px] font-bold"
                             >
                               {rep.descripcion} (x{rep.cantidad}) — $
                               {Number(rep.subtotal || 0).toLocaleString(
@@ -716,7 +814,7 @@ export default function ClientesVehiculos() {
       {/* Modal Nuevo Cliente + Vehículo */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-lg w-full p-6 my-8 text-stone-900 shadow-2xl relative">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-lg w-full p-5 my-8 text-stone-900 shadow-2xl relative">
             <button
               onClick={() => setModalOpen(false)}
               className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
@@ -724,23 +822,23 @@ export default function ClientesVehiculos() {
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-lg font-extrabold text-stone-900 mb-1">
+            <h3 className="text-base font-black text-stone-900 mb-0.5">
               Anotar Cliente y Vehículo Nuevo
             </h3>
-            <p className="text-xs text-stone-600 mb-4">
+            <p className="text-xs text-stone-600 mb-3">
               Creá la ficha del auto para abrirle órdenes de trabajo.
             </p>
 
             {modalError && (
-              <div className="bg-red-100 border-l-4 border-red-600 text-red-900 p-3 rounded-r-xl flex items-center gap-2 mb-4 text-xs font-bold">
+              <div className="bg-red-100 border-l-4 border-red-600 text-red-900 p-2.5 rounded-r-lg flex items-center gap-2 mb-3 text-xs font-bold">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{modalError}</span>
               </div>
             )}
 
-            <form onSubmit={handleCreateSubmit} className="space-y-4 text-sm">
+            <form onSubmit={handleCreateSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-stone-700 mb-1">
+                <label className="block font-extrabold text-stone-700 mb-1">
                   Nombre y Apellido del Cliente *
                 </label>
                 <input
@@ -754,13 +852,13 @@ export default function ClientesVehiculos() {
                       nombre_completo: e.target.value,
                     })
                   }
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-medium"
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-medium"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Teléfono WhatsApp *
                   </label>
                   <input
@@ -771,11 +869,11 @@ export default function ClientesVehiculos() {
                     onChange={(e) =>
                       setFormData({ ...formData, telefono: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Email (Opcional)
                   </label>
                   <input
@@ -785,14 +883,14 @@ export default function ClientesVehiculos() {
                     onChange={(e) =>
                       setFormData({ ...formData, email: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Patente *
                   </label>
                   <input
@@ -807,11 +905,11 @@ export default function ClientesVehiculos() {
                         patente: e.target.value.toUpperCase(),
                       })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono font-bold uppercase"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Marca *
                   </label>
                   <input
@@ -822,11 +920,11 @@ export default function ClientesVehiculos() {
                     onChange={(e) =>
                       setFormData({ ...formData, marca: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Modelo *
                   </label>
                   <input
@@ -837,14 +935,14 @@ export default function ClientesVehiculos() {
                     onChange={(e) =>
                       setFormData({ ...formData, modelo: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Año
                   </label>
                   <input
@@ -854,37 +952,37 @@ export default function ClientesVehiculos() {
                     onChange={(e) =>
                       setFormData({ ...formData, anio: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Kilometraje Actual
                   </label>
                   <input
                     type="text"
-                    placeholder="Ej: 96.400 o 96,400"
+                    placeholder="Ej: 96.400"
                     value={formData.kilometraje}
                     onChange={(e) =>
                       setFormData({ ...formData, kilometraje: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
                   />
                 </div>
               </div>
 
-              <div className="pt-4 flex justify-end gap-2 border-t border-stone-200">
+              <div className="pt-3 flex justify-end gap-2 border-t border-stone-200">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-stone-300 font-bold text-stone-700 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-stone-300 font-bold text-stone-700 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm px-5 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   {submitting ? "Guardando..." : "Guardar Ficha"}

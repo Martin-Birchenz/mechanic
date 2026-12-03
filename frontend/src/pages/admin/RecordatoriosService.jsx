@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  Search,
 } from "lucide-react";
 
 function limpiarNumero(valor) {
@@ -25,6 +26,8 @@ export default function RecordatoriosService() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [filtroEstado, setFiltroEstado] = useState("PENDIENTES");
+  const [busqueda, setBusqueda] = useState("");
 
   const [form, setForm] = useState({
     patente: "",
@@ -106,74 +109,167 @@ export default function RecordatoriosService() {
     cargar();
   };
 
+  const listaFiltrada = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return lista.filter((r) => {
+      if (filtroEstado === "PENDIENTES" && r.contactado) return false;
+      if (filtroEstado === "AVISADOS" && !r.contactado) return false;
+      if (!q) return true;
+      return (
+        String(r.patente || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(r.cliente_nombre || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(r.marca || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(r.modelo || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(r.motivo || "")
+          .toLowerCase()
+          .includes(q)
+      );
+    });
+  }, [lista, filtroEstado, busqueda]);
+
+  const pendientesCount = lista.filter((r) => !r.contactado).length;
+  const avisadosCount = lista.filter((r) => Boolean(r.contactado)).length;
+
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
         {errorMsg && (
-          <div className="mb-5 bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold">
-            <AlertCircle className="w-5 h-5 shrink-0" />
+          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 px-4 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-bold">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="text-2xl font-extrabold text-stone-900 tracking-tight">
-              Recordatorios de Próximo Service
-            </h2>
-            <p className="text-sm text-stone-600">
-              Elegí un cliente de tu taller para agendar cuándo le toca volver y
-              avisarle por WhatsApp.
-            </p>
+        {/* Cabecera + KPIs compactos */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black text-stone-900 tracking-tight">
+                Recordatorios de Próximo Service
+              </h2>
+              <p className="text-xs text-stone-600 font-medium">
+                Agendá próximos mantenimientos por fecha o kilometraje y avisá
+                por WhatsApp.
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                setErrorMsg(null);
+                setModalOpen(true);
+              }}
+              className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              AGENDAR SERVICE
+            </button>
           </div>
 
-          <button
-            onClick={() => {
-              setErrorMsg(null);
-              setModalOpen(true);
-            }}
-            className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm px-5 py-3 rounded-xl flex items-center gap-2 shadow-md self-start cursor-pointer"
-          >
-            <Plus className="w-5 h-5" />
-            Agendar Service
-          </button>
+          <div className="grid grid-cols-3 gap-2.5 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Total agendados
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {lista.length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Pendientes de aviso
+              </span>
+              <span className="font-mono font-black text-sm text-amber-900">
+                {pendientesCount}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Avisados
+              </span>
+              <span className="font-mono font-black text-sm text-emerald-800">
+                {avisadosCount}
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {/* Barra de filtros y búsqueda */}
+        <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: "PENDIENTES", label: `Pendientes (${pendientesCount})` },
+              { id: "AVISADOS", label: `Avisados (${avisadosCount})` },
+              { id: "TODOS", label: `Todos (${lista.length})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFiltroEstado(tab.id)}
+                className={`px-3 py-1.5 rounded-lg font-extrabold border transition cursor-pointer ${
+                  filtroEstado === tab.id
+                    ? "bg-stone-900 text-white border-stone-900"
+                    : "bg-stone-50 text-stone-700 border-stone-300 hover:bg-stone-100"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative sm:w-64">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" />
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar patente, cliente o motivo..."
+              className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold text-stone-900 focus:outline-none focus:border-stone-900"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
           {loading ? (
             <p className="text-stone-600 font-bold">
               Cargando recordatorios...
             </p>
-          ) : lista.length === 0 ? (
-            <div className="col-span-full bg-white border-2 border-dashed border-stone-300 rounded-2xl p-10 text-center">
-              <Bell className="w-10 h-10 text-stone-400 mx-auto mb-2" />
-              <p className="font-extrabold text-stone-900">
-                Sin recordatorios agendados
+          ) : listaFiltrada.length === 0 ? (
+            <div className="col-span-full bg-white border-2 border-dashed border-stone-300 rounded-xl p-8 text-center">
+              <Bell className="w-9 h-9 text-stone-400 mx-auto mb-2" />
+              <p className="font-black text-stone-900">
+                Sin recordatorios en esta vista
               </p>
-              <p className="text-sm text-stone-600">
-                Cuando termines un cambio de aceite o distribución, agéndalo acá
-                para avisarle al cliente en 6 meses.
+              <p className="text-stone-600 mt-0.5">
+                Agendá un próximo service o cambiá el filtro.
               </p>
             </div>
           ) : (
-            lista.map((r) => (
+            listaFiltrada.map((r) => (
               <div
                 key={r.id}
-                className={`bg-white border-2 rounded-2xl p-5 flex flex-col justify-between shadow-sm ${
+                className={`bg-white border rounded-xl p-4 flex flex-col justify-between shadow-xs ${
                   r.contactado
-                    ? "border-stone-200 opacity-75"
+                    ? "border-stone-200 opacity-80"
                     : "border-amber-400"
                 }`}
               >
                 <div>
-                  <div className="flex justify-between items-center mb-3">
-                    <span className="font-mono font-black bg-stone-900 text-white px-2.5 py-1 rounded-lg text-xs">
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded text-[11px]">
                       {r.patente}
                     </span>
                     <span
-                      className={`text-xs font-extrabold px-2.5 py-1 rounded-lg ${
+                      className={`text-[11px] font-extrabold px-2 py-0.5 rounded ${
                         r.contactado
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-amber-100 text-amber-900"
@@ -184,25 +280,25 @@ export default function RecordatoriosService() {
                         : `Fecha: ${new Date(r.fecha_recordatorio).toLocaleDateString("es-AR")}`}
                     </span>
                   </div>
-                  <h3 className="font-extrabold text-base text-stone-900">
+                  <h3 className="font-extrabold text-sm text-stone-900">
                     {r.marca} {r.modelo}
                   </h3>
-                  <p className="text-xs font-semibold text-stone-600 mb-2">
-                    Cliente: {r.cliente_nombre} • {r.cliente_telefono}
+                  <p className="text-[11px] font-semibold text-stone-600 mb-2">
+                    Cliente: {r.cliente_nombre} · {r.cliente_telefono}
                   </p>
-                  <p className="text-sm font-medium text-stone-800 bg-stone-100 p-3 rounded-xl border border-stone-200">
+                  <p className="text-xs font-medium text-stone-800 bg-stone-100 p-2.5 rounded-lg border border-stone-200">
                     {r.motivo}
                     {r.km_proximo
-                      ? ` • A los ${Number(r.km_proximo).toLocaleString("es-AR")} km`
+                      ? ` · A los ${Number(r.km_proximo).toLocaleString("es-AR")} km`
                       : ""}
                   </p>
                 </div>
 
                 <button
                   onClick={() => enviarRecordatorioWhatsApp(r)}
-                  className="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs py-3 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer"
+                  className="mt-3 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs py-2 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <MessageCircle className="w-3.5 h-3.5" />
                   AVISAR POR WHATSAPP
                 </button>
               </div>
@@ -213,19 +309,19 @@ export default function RecordatoriosService() {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
             <button
               onClick={() => setModalOpen(false)}
               className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
-            <h3 className="text-lg font-extrabold text-stone-900 mb-4">
+            <h3 className="text-base font-black text-stone-900 mb-3">
               Agendar Próximo Service
             </h3>
-            <form onSubmit={handleCrear} className="space-y-3 text-sm">
+            <form onSubmit={handleCrear} className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-stone-700 mb-1">
+                <label className="block font-extrabold text-stone-700 mb-1">
                   Cliente y Vehículo *
                 </label>
                 <select
@@ -234,7 +330,7 @@ export default function RecordatoriosService() {
                   onChange={(e) =>
                     setForm({ ...form, patente: e.target.value })
                   }
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold bg-white"
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-semibold bg-white"
                 >
                   <option value="">Seleccioná un cliente y su auto...</option>
                   {vehiculos.map((v) => (
@@ -244,9 +340,9 @@ export default function RecordatoriosService() {
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Fecha Aviso *
                   </label>
                   <input
@@ -256,11 +352,11 @@ export default function RecordatoriosService() {
                     onChange={(e) =>
                       setForm({ ...form, fecha_recordatorio: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">
+                  <label className="block font-extrabold text-stone-700 mb-1">
                     Km Próximo Service
                   </label>
                   <input
@@ -270,12 +366,12 @@ export default function RecordatoriosService() {
                     onChange={(e) =>
                       setForm({ ...form, km_proximo: e.target.value })
                     }
-                    className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-bold text-stone-700 mb-1">
+                <label className="block font-extrabold text-stone-700 mb-1">
                   Trabajo a Recordar
                 </label>
                 <input
@@ -283,20 +379,20 @@ export default function RecordatoriosService() {
                   required
                   value={form.motivo}
                   onChange={(e) => setForm({ ...form, motivo: e.target.value })}
-                  className="w-full border-2 border-stone-300 rounded-xl px-3 py-2"
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2"
                 />
               </div>
-              <div className="pt-3 flex justify-end gap-2">
+              <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-stone-300 font-bold cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg border border-stone-300 font-bold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-5 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-4 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Agendar

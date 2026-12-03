@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { useState, useRef, useEffect } from "react";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   Wrench,
@@ -8,38 +8,69 @@ import {
   DollarSign,
   Package,
   CalendarClock,
+  CalendarDays,
+  Truck,
   Settings,
   LogOut,
   ShieldAlert,
   Menu,
   X,
   FileText,
+  ChevronDown,
 } from "lucide-react";
 
 export default function AdminNavbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const handleLogout = () => {
     setMobileOpen(false);
+    setMoreOpen(false);
     logout();
     navigate("/login");
   };
 
-  const navItems = [
+  const mainNavItems = [
     { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
     { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
-    { to: "/admin/clientes", label: "Clientes y Fichas", icon: Users },
-    { to: "/admin/caja", label: "Caja y Gastos", icon: DollarSign },
+    { to: "/admin/clientes", label: "Clientes", icon: Users },
+    { to: "/admin/caja", label: "Caja", icon: DollarSign },
     { to: "/admin/stock", label: "Stock", icon: Package },
     {
+      to: "/admin/compras-ventas",
+      label: "Compras / Cta. Cte.",
+      icon: Truck,
+    },
+    {
       to: "/admin/recordatorios",
-      label: "Próximo Service",
+      label: "Service",
       icon: CalendarClock,
     },
+  ];
+
+  const secondaryNavItems = [
+    { to: "/admin/calendario", label: "Calendario", icon: CalendarDays },
     { to: "/admin/mi-taller", label: "Mi Taller", icon: Settings },
   ];
+
+  const allNavItems = [...mainNavItems, ...secondaryNavItems];
+  const isSecondaryActive = secondaryNavItems.some((item) =>
+    location.pathname.startsWith(item.to),
+  );
 
   const desktopLinkClass = ({ isActive }) =>
     `flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider transition-all whitespace-nowrap ${
@@ -58,7 +89,7 @@ export default function AdminNavbar() {
   return (
     <header className="bg-white border-b-2 border-stone-300 sticky top-0 z-40 shadow-xs">
       <div className="w-full px-3 sm:px-5 h-16 flex items-center justify-between gap-3">
-        {/* Marca pegada a la izquierda para que siempre se vea completa */}
+        {/* Marca */}
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center text-stone-950 shrink-0 shadow-xs">
             <Wrench className="w-5 h-5" />
@@ -73,8 +104,9 @@ export default function AdminNavbar() {
           </div>
         </div>
 
-        <nav className="hidden lg:flex items-center gap-1 overflow-x-auto">
-          {navItems.map((item) => {
+        {/* Navegación escritorio */}
+        <nav className="hidden xl:flex items-center gap-1">
+          {allNavItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink key={item.to} to={item.to} className={desktopLinkClass}>
@@ -85,6 +117,60 @@ export default function AdminNavbar() {
           })}
         </nav>
 
+        {/* Navegación intermedia (lg a xl) con desplegable "Más" */}
+        <nav className="hidden lg:flex xl:hidden items-center gap-1">
+          {mainNavItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink key={item.to} to={item.to} className={desktopLinkClass}>
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                {item.label}
+              </NavLink>
+            );
+          })}
+
+          <div className="relative" ref={moreRef}>
+            <button
+              type="button"
+              onClick={() => setMoreOpen((prev) => !prev)}
+              className={`flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+                isSecondaryActive
+                  ? "bg-amber-500 text-stone-950 border border-stone-900 shadow-xs"
+                  : "text-stone-700 hover:bg-stone-200 hover:text-stone-950"
+              }`}
+            >
+              Más
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+
+            {moreOpen && (
+              <div className="absolute right-0 mt-1.5 w-48 bg-white border-2 border-stone-300 rounded-xl shadow-xl py-1.5 z-50">
+                {secondaryNavItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMoreOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2 px-3.5 py-2 text-xs font-extrabold ${
+                          isActive
+                            ? "bg-amber-100 text-stone-950"
+                            : "text-stone-700 hover:bg-stone-100"
+                        }`
+                      }
+                    >
+                      <Icon className="w-4 h-4 text-amber-700" />
+                      {item.label}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </nav>
+
+        {/* Acciones derecha escritorio */}
         <div className="hidden lg:flex items-center gap-2 shrink-0">
           {user?.rol === "SUPERADMIN" && (
             <button
@@ -106,6 +192,7 @@ export default function AdminNavbar() {
           </button>
         </div>
 
+        {/* Botón mobile */}
         <button
           type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
@@ -120,9 +207,10 @@ export default function AdminNavbar() {
         </button>
       </div>
 
+      {/* Menú mobile */}
       {mobileOpen && (
         <div className="lg:hidden bg-white border-t-2 border-stone-300 px-4 pt-3 pb-5 space-y-1.5 shadow-xl">
-          {navItems.map((item) => {
+          {allNavItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink

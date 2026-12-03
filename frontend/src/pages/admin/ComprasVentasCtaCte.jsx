@@ -1,0 +1,1184 @@
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { apiFetch } from "../../api/client";
+import AdminNavbar from "../../components/AdminNavbar";
+import {
+  Truck,
+  Users,
+  Wallet,
+  ShoppingBag,
+  Plus,
+  Search,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+} from "lucide-react";
+
+function limpiarNumero(val) {
+  if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+  if (!val) return 0;
+  const limpio = String(val)
+    .trim()
+    .replace(/\s+/g, "")
+    .replace(/\.(?=\d{3}(\D|$))/g, "")
+    .replace(",", ".");
+  const n = parseFloat(limpio);
+  return Number.isNaN(n) ? 0 : n;
+}
+
+export default function ComprasVentasCtaCte() {
+  const [tab, setTab] = useState("COMPRAS"); // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
+  const [busqueda, setBusqueda] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [notif, setNotif] = useState(null);
+  const [errorMsg, setErrorMsg] = useState(null);
+
+  const [proveedores, setProveedores] = useState([]);
+  const [compras, setCompras] = useState([]);
+  const [ventas, setVentas] = useState([]);
+  const [stockItems, setStockItems] = useState([]);
+  const [vehiculos, setVehiculos] = useState([]);
+
+  // Estado alta Proveedor
+  const [provForm, setProvForm] = useState({
+    nombre: "",
+    telefono: "",
+    rubro: "",
+    saldo_inicial: "",
+  });
+
+  // Estado alta Compra
+  const [compraForm, setCompraForm] = useState({
+    proveedor_id: "",
+    descripcion: "",
+    cantidad: 1,
+    costo_unitario: "",
+    condicion: "CONTADO", // CONTADO | CTA_CTE
+    sumar_stock: true,
+  });
+
+  // Estado alta Venta Mostrador
+  const [ventaForm, setVentaForm] = useState({
+    cliente_nombre: "",
+    patente: "",
+    descripcion: "",
+    cantidad: 1,
+    precio_unitario: "",
+    metodo_pago: "EFECTIVO",
+    condicion: "CONTADO", // CONTADO | CTA_CTE
+    descontar_stock: true,
+  });
+
+  // Estado movimiento Cuenta Corriente
+  const [ctaCteForm, setCtaCteForm] = useState({
+    tipo_entidad: "CLIENTE", // CLIENTE | PROVEEDOR
+    referencia: "",
+    direccion_mov: "COBRO_CLIENTE", // COBRO_CLIENTE | PAGO_PROVEEDOR
+    monto: "",
+    metodo_pago: "EFECTIVO",
+    notas: "",
+  });
+  const [movimientosCtaCte, setMovimientosCtaCte] = useState([]);
+
+  const mostrarNotif = (texto) => {
+    setNotif(texto);
+    setTimeout(() => setNotif(null), 3500);
+  };
+
+  const cargarDatos = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMsg(null);
+
+      const [resProv, resCompras, resVentas, resStock, resVeh] =
+        await Promise.allSettled([
+          apiFetch("/gestion/proveedores"),
+          apiFetch("/gestion/compras"),
+          apiFetch("/gestion/ventas-mostrador"),
+          apiFetch("/gestion/stock"),
+          apiFetch("/gestion/vehiculos-lista"),
+        ]);
+
+      if (
+        resProv.status === "fulfilled" &&
+        Array.isArray(resProv.value?.data)
+      ) {
+        setProveedores(resProv.value.data);
+      }
+      if (
+        resCompras.status === "fulfilled" &&
+        Array.isArray(resCompras.value?.data)
+      ) {
+        setCompras(resCompras.value.data);
+      }
+      if (
+        resVentas.status === "fulfilled" &&
+        Array.isArray(resVentas.value?.data)
+      ) {
+        setVentas(resVentas.value.data);
+      }
+      if (
+        resStock.status === "fulfilled" &&
+        Array.isArray(resStock.value?.data)
+      ) {
+        setStockItems(resStock.value.data);
+      }
+      if (resVeh.status === "fulfilled" && Array.isArray(resVeh.value?.data)) {
+        setVehiculos(resVeh.value.data);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "Error al cargar datos del módulo.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    cargarDatos();
+  }, [cargarDatos]);
+
+  const handleCrearProveedor = async (e) => {
+    e.preventDefault();
+    if (!provForm.nombre.trim()) return;
+    try {
+      setErrorMsg(null);
+      const saldoInicial = limpiarNumero(provForm.saldo_inicial);
+      const payload = {
+        nombre: provForm.nombre.trim(),
+        telefono: provForm.telefono.trim(),
+        rubro: provForm.rubro.trim(),
+        saldo: saldoInicial,
+      };
+      try {
+        const res = await apiFetch("/gestion/proveedores", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        const creado = res.data || {
+          id: Date.now(),
+          ...payload,
+        };
+        setProveedores((prev) => [creado, ...prev]);
+      } catch {
+        setProveedores((prev) => [{ id: Date.now(), ...payload }, ...prev]);
+      }
+      setProvForm({ nombre: "", telefono: "", rubro: "", saldo_inicial: "" });
+      mostrarNotif("Proveedor agregado.");
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo guardar el proveedor.");
+    }
+  };
+
+  const handleRegistrarCompra = async (e) => {
+    e.preventDefault();
+    const cant = Math.max(1, Math.round(limpiarNumero(compraForm.cantidad)));
+    const unit = limpiarNumero(compraForm.costo_unitario);
+    const total = cant * unit;
+    if (!compraForm.descripcion.trim() || total <= 0) {
+      setErrorMsg("Completá la descripción y un costo unitario mayor a 0.");
+      return;
+    }
+
+    const provObj = proveedores.find(
+      (p) => String(p.id) === String(compraForm.proveedor_id),
+    );
+    const nuevaCompra = {
+      id: Date.now(),
+      fecha: new Date().toISOString().slice(0, 10),
+      proveedor_id: compraForm.proveedor_id || null,
+      proveedor_nombre: provObj?.nombre || "Proveedor general",
+      descripcion: compraForm.descripcion.trim(),
+      cantidad: cant,
+      costo_unitario: unit,
+      total,
+      condicion: compraForm.condicion,
+    };
+
+    try {
+      setErrorMsg(null);
+      await Promise.allSettled([
+        apiFetch("/gestion/compras", {
+          method: "POST",
+          body: JSON.stringify(nuevaCompra),
+        }),
+        compraForm.condicion === "CONTADO"
+          ? apiFetch("/gestion/egresos", {
+              method: "POST",
+              body: JSON.stringify({
+                concepto: `Compra: ${nuevaCompra.descripcion} (${nuevaCompra.proveedor_nombre})`,
+                categoria: "REPUESTOS",
+                monto: total,
+                metodo_pago: "EFECTIVO",
+              }),
+            })
+          : Promise.resolve(),
+      ]);
+
+      setCompras((prev) => [nuevaCompra, ...prev]);
+      if (compraForm.condicion === "CTA_CTE" && provObj) {
+        setProveedores((prev) =>
+          prev.map((p) =>
+            String(p.id) === String(provObj.id)
+              ? { ...p, saldo: Number(p.saldo || 0) + total }
+              : p,
+          ),
+        );
+      }
+
+      setCompraForm({
+        proveedor_id: compraForm.proveedor_id,
+        descripcion: "",
+        cantidad: 1,
+        costo_unitario: "",
+        condicion: compraForm.condicion,
+        sumar_stock: compraForm.sumar_stock,
+      });
+      mostrarNotif("Compra registrada.");
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo registrar la compra.");
+    }
+  };
+
+  const handleRegistrarVenta = async (e) => {
+    e.preventDefault();
+    const cant = Math.max(1, Math.round(limpiarNumero(ventaForm.cantidad)));
+    const unit = limpiarNumero(ventaForm.precio_unitario);
+    const total = cant * unit;
+    if (!ventaForm.descripcion.trim() || total <= 0) {
+      setErrorMsg("Completá el producto/repuesto y un precio mayor a 0.");
+      return;
+    }
+
+    const nuevaVenta = {
+      id: Date.now(),
+      fecha: new Date().toISOString().slice(0, 10),
+      cliente_nombre: ventaForm.cliente_nombre.trim() || "Consumidor Final",
+      patente: ventaForm.patente.trim().toUpperCase(),
+      descripcion: ventaForm.descripcion.trim(),
+      cantidad: cant,
+      precio_unitario: unit,
+      total,
+      metodo_pago: ventaForm.metodo_pago,
+      condicion: ventaForm.condicion,
+    };
+
+    try {
+      setErrorMsg(null);
+      await Promise.allSettled([
+        apiFetch("/gestion/ventas-mostrador", {
+          method: "POST",
+          body: JSON.stringify(nuevaVenta),
+        }),
+        ventaForm.condicion === "CONTADO"
+          ? apiFetch("/gestion/pagos", {
+              method: "POST",
+              body: JSON.stringify({
+                monto: total,
+                metodo_pago: ventaForm.metodo_pago,
+                notas: `Venta mostrador: ${nuevaVenta.descripcion} (${nuevaVenta.cliente_nombre})`,
+              }),
+            })
+          : Promise.resolve(),
+      ]);
+
+      setVentas((prev) => [nuevaVenta, ...prev]);
+      if (ventaForm.condicion === "CTA_CTE") {
+        setMovimientosCtaCte((prev) => [
+          {
+            id: Date.now(),
+            fecha: nuevaVenta.fecha,
+            entidad: nuevaVenta.cliente_nombre,
+            tipo: "CARGO_CLIENTE",
+            monto: total,
+            notas: `Venta mostrador: ${nuevaVenta.descripcion}`,
+          },
+          ...prev,
+        ]);
+      }
+
+      setVentaForm((prev) => ({
+        ...prev,
+        descripcion: "",
+        cantidad: 1,
+        precio_unitario: "",
+      }));
+      mostrarNotif("Venta de mostrador registrada.");
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo registrar la venta.");
+    }
+  };
+
+  const handleRegistrarCtaCte = async (e) => {
+    e.preventDefault();
+    const monto = limpiarNumero(ctaCteForm.monto);
+    if (!ctaCteForm.referencia.trim() || monto <= 0) {
+      setErrorMsg("Indicá cliente/proveedor y un monto mayor a 0.");
+      return;
+    }
+
+    const mov = {
+      id: Date.now(),
+      fecha: new Date().toISOString().slice(0, 10),
+      entidad: ctaCteForm.referencia.trim(),
+      tipo: ctaCteForm.direccion_mov,
+      monto,
+      metodo_pago: ctaCteForm.metodo_pago,
+      notas: ctaCteForm.notas.trim(),
+    };
+
+    try {
+      setErrorMsg(null);
+      if (ctaCteForm.direccion_mov === "COBRO_CLIENTE") {
+        await apiFetch("/gestion/pagos", {
+          method: "POST",
+          body: JSON.stringify({
+            monto,
+            metodo_pago: ctaCteForm.metodo_pago,
+            notas: `Cta. Cte. Cliente (${mov.entidad}): ${mov.notas || "Pago a cuenta"}`,
+          }),
+        });
+      } else {
+        await apiFetch("/gestion/egresos", {
+          method: "POST",
+          body: JSON.stringify({
+            concepto: `Pago Proveedor (${mov.entidad}): ${mov.notas || "Pago a cuenta"}`,
+            categoria: "PROVEEDORES",
+            monto,
+            metodo_pago: ctaCteForm.metodo_pago,
+          }),
+        });
+        setProveedores((prev) =>
+          prev.map((p) =>
+            p.nombre.toLowerCase() === mov.entidad.toLowerCase()
+              ? { ...p, saldo: Number(p.saldo || 0) - monto }
+              : p,
+          ),
+        );
+      }
+
+      setMovimientosCtaCte((prev) => [mov, ...prev]);
+      setCtaCteForm((prev) => ({ ...prev, monto: "", notas: "" }));
+      mostrarNotif("Movimiento de cuenta corriente guardado.");
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo guardar el movimiento.");
+    }
+  };
+
+  const totalCompras = useMemo(
+    () => compras.reduce((acc, c) => acc + Number(c.total || 0), 0),
+    [compras],
+  );
+  const totalVentas = useMemo(
+    () => ventas.reduce((acc, v) => acc + Number(v.total || 0), 0),
+    [ventas],
+  );
+  const saldoProveedores = useMemo(
+    () => proveedores.reduce((acc, p) => acc + Number(p.saldo || 0), 0),
+    [proveedores],
+  );
+
+  const q = busqueda.trim().toLowerCase();
+  const comprasFiltradas = compras.filter(
+    (c) =>
+      !q ||
+      String(c.descripcion || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(c.proveedor_nombre || "")
+        .toLowerCase()
+        .includes(q),
+  );
+  const proveedoresFiltrados = proveedores.filter(
+    (p) =>
+      !q ||
+      String(p.nombre || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(p.rubro || "")
+        .toLowerCase()
+        .includes(q),
+  );
+  const ventasFiltradas = ventas.filter(
+    (v) =>
+      !q ||
+      String(v.descripcion || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(v.cliente_nombre || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(v.patente || "")
+        .toLowerCase()
+        .includes(q),
+  );
+
+  return (
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
+      <AdminNavbar />
+
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
+        {notif && (
+          <div className="bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-4 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-extrabold shadow-xs">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{notif}</span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 px-4 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-extrabold shadow-xs">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* Cabecera + KPIs compactos */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black text-stone-900 tracking-tight">
+                Compras, Proveedores, Cuenta Corriente y Mostrador
+              </h2>
+              <p className="text-xs text-stone-600 font-medium">
+                Registro operativo de compras a proveedores, saldos en cuenta
+                corriente y ventas directas.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={cargarDatos}
+              className="inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 border border-stone-300 px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer self-start sm:self-auto"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Actualizar
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Compras registradas
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                ${totalCompras.toLocaleString("es-AR")}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Proveedores
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {proveedores.length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Saldo a proveedores
+              </span>
+              <span className="font-mono font-black text-sm text-red-700">
+                ${saldoProveedores.toLocaleString("es-AR")}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Ventas mostrador
+              </span>
+              <span className="font-mono font-black text-sm text-emerald-800">
+                ${totalVentas.toLocaleString("es-AR")}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Pestañas + buscador */}
+        <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: "COMPRAS", label: "Compras", icon: Truck },
+              { id: "PROVEEDORES", label: "Proveedores", icon: Users },
+              { id: "CTA_CTE", label: "Cuenta Corriente", icon: Wallet },
+              { id: "VENTAS", label: "Ventas Mostrador", icon: ShoppingBag },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`px-3 py-1.5 rounded-lg font-extrabold border inline-flex items-center gap-1.5 cursor-pointer ${
+                    tab === item.id
+                      ? "bg-stone-900 text-white border-stone-900"
+                      : "bg-stone-50 text-stone-700 border-stone-300 hover:bg-stone-100"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative md:w-64">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" />
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar..."
+              className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold focus:outline-none focus:border-stone-900"
+            />
+          </div>
+        </div>
+
+        {loading ? (
+          <p className="text-center font-bold text-stone-500 py-8 text-xs">
+            Cargando información...
+          </p>
+        ) : tab === "COMPRAS" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+            <form
+              onSubmit={handleRegistrarCompra}
+              className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
+            >
+              <h3 className="text-sm font-black text-stone-900">
+                Nueva Compra a Proveedor
+              </h3>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Proveedor
+                </label>
+                <select
+                  value={compraForm.proveedor_id}
+                  onChange={(e) =>
+                    setCompraForm({
+                      ...compraForm,
+                      proveedor_id: e.target.value,
+                    })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                >
+                  <option value="">Proveedor general / sin asignar</option>
+                  {proveedores.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Repuesto / Insumo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  list="sugerencias-stock"
+                  placeholder="Ej: Filtro aceite 5W30"
+                  value={compraForm.descripcion}
+                  onChange={(e) =>
+                    setCompraForm({
+                      ...compraForm,
+                      descripcion: e.target.value,
+                    })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                />
+                <datalist id="sugerencias-stock">
+                  {stockItems.map((s) => (
+                    <option key={s.id} value={s.nombre} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Cantidad
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={compraForm.cantidad}
+                    onChange={(e) =>
+                      setCompraForm({ ...compraForm, cantidad: e.target.value })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Costo Unit. ($) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="0"
+                    value={compraForm.costo_unitario}
+                    onChange={(e) =>
+                      setCompraForm({
+                        ...compraForm,
+                        costo_unitario: e.target.value,
+                      })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Condición
+                </label>
+                <select
+                  value={compraForm.condicion}
+                  onChange={(e) =>
+                    setCompraForm({ ...compraForm, condicion: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-bold"
+                >
+                  <option value="CONTADO">Contado (impacta en egresos)</option>
+                  <option value="CTA_CTE">Cuenta Corriente proveedor</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-extrabold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                REGISTRAR COMPRA
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
+              <h3 className="text-sm font-black text-stone-900 mb-3">
+                Historial de Compras ({comprasFiltradas.length})
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                      <th className="py-2 px-3">Fecha</th>
+                      <th className="py-2 px-3">Proveedor</th>
+                      <th className="py-2 px-3">Detalle</th>
+                      <th className="py-2 px-3 text-center">Cant.</th>
+                      <th className="py-2 px-3">Condición</th>
+                      <th className="py-2 px-3 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-200">
+                    {comprasFiltradas.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="py-6 text-center text-stone-500 font-semibold"
+                        >
+                          Sin compras registradas.
+                        </td>
+                      </tr>
+                    ) : (
+                      comprasFiltradas.map((c) => (
+                        <tr key={c.id} className="hover:bg-stone-50">
+                          <td className="py-2 px-3 font-mono">{c.fecha}</td>
+                          <td className="py-2 px-3 font-bold">
+                            {c.proveedor_nombre}
+                          </td>
+                          <td className="py-2 px-3 font-semibold">
+                            {c.descripcion}
+                          </td>
+                          <td className="py-2 px-3 text-center font-mono">
+                            {c.cantidad}
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className="text-[10px] font-black uppercase bg-stone-200 px-2 py-0.5 rounded">
+                              {c.condicion}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-black">
+                            ${Number(c.total || 0).toLocaleString("es-AR")}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : tab === "PROVEEDORES" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+            <form
+              onSubmit={handleCrearProveedor}
+              className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
+            >
+              <h3 className="text-sm font-black text-stone-900">
+                Nuevo Proveedor
+              </h3>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Nombre / Casa de Repuestos *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={provForm.nombre}
+                  onChange={(e) =>
+                    setProvForm({ ...provForm, nombre: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Teléfono / WhatsApp
+                </label>
+                <input
+                  type="text"
+                  value={provForm.telefono}
+                  onChange={(e) =>
+                    setProvForm({ ...provForm, telefono: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Rubro
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: Lubricantes, Encendido, Frenos"
+                  value={provForm.rubro}
+                  onChange={(e) =>
+                    setProvForm({ ...provForm, rubro: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Saldo Inicial ($)
+                </label>
+                <input
+                  type="text"
+                  placeholder="0"
+                  value={provForm.saldo_inicial}
+                  onChange={(e) =>
+                    setProvForm({ ...provForm, saldo_inicial: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-stone-900 hover:bg-stone-800 text-white font-extrabold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                GUARDAR PROVEEDOR
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
+              <h3 className="text-sm font-black text-stone-900 mb-3">
+                Proveedores ({proveedoresFiltrados.length})
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                      <th className="py-2 px-3">Proveedor</th>
+                      <th className="py-2 px-3">Rubro</th>
+                      <th className="py-2 px-3">Teléfono</th>
+                      <th className="py-2 px-3 text-right">Saldo Cta. Cte.</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-200">
+                    {proveedoresFiltrados.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="py-6 text-center text-stone-500 font-semibold"
+                        >
+                          Sin proveedores cargados.
+                        </td>
+                      </tr>
+                    ) : (
+                      proveedoresFiltrados.map((p) => (
+                        <tr key={p.id} className="hover:bg-stone-50">
+                          <td className="py-2 px-3 font-extrabold">
+                            {p.nombre}
+                          </td>
+                          <td className="py-2 px-3 text-stone-600">
+                            {p.rubro || "-"}
+                          </td>
+                          <td className="py-2 px-3 font-mono">
+                            {p.telefono || "-"}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-black">
+                            ${Number(p.saldo || 0).toLocaleString("es-AR")}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : tab === "CTA_CTE" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+            <form
+              onSubmit={handleRegistrarCtaCte}
+              className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
+            >
+              <h3 className="text-sm font-black text-stone-900">
+                Movimiento de Cuenta Corriente
+              </h3>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Tipo de Movimiento
+                </label>
+                <select
+                  value={ctaCteForm.direccion_mov}
+                  onChange={(e) =>
+                    setCtaCteForm({
+                      ...ctaCteForm,
+                      direccion_mov: e.target.value,
+                    })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-bold"
+                >
+                  <option value="COBRO_CLIENTE">
+                    Cobro de Cliente (ingresa a caja)
+                  </option>
+                  <option value="PAGO_PROVEEDOR">
+                    Pago a Proveedor (egresa de caja)
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Cliente o Proveedor *
+                </label>
+                <input
+                  type="text"
+                  required
+                  list="lista-entidades-ctacte"
+                  placeholder="Escribí o elegí..."
+                  value={ctaCteForm.referencia}
+                  onChange={(e) =>
+                    setCtaCteForm({ ...ctaCteForm, referencia: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                />
+                <datalist id="lista-entidades-ctacte">
+                  {proveedores.map((p) => (
+                    <option key={`p-${p.id}`} value={p.nombre} />
+                  ))}
+                  {vehiculos.map((v) => (
+                    <option key={`v-${v.id}`} value={v.cliente_nombre} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Monto ($) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="0"
+                    value={ctaCteForm.monto}
+                    onChange={(e) =>
+                      setCtaCteForm({ ...ctaCteForm, monto: e.target.value })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Medio
+                  </label>
+                  <select
+                    value={ctaCteForm.metodo_pago}
+                    onChange={(e) =>
+                      setCtaCteForm({
+                        ...ctaCteForm,
+                        metodo_pago: e.target.value,
+                      })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-bold"
+                  >
+                    <option value="EFECTIVO">Efectivo</option>
+                    <option value="TRANSFERENCIA">Transferencia</option>
+                    <option value="TARJETA">Tarjeta</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Observaciones
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: Pago parcial factura / saldo"
+                  value={ctaCteForm.notas}
+                  onChange={(e) =>
+                    setCtaCteForm({ ...ctaCteForm, notas: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-extrabold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                GUARDAR MOVIMIENTO
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
+              <h3 className="text-sm font-black text-stone-900 mb-3">
+                Movimientos Registrados ({movimientosCtaCte.length})
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                      <th className="py-2 px-3">Fecha</th>
+                      <th className="py-2 px-3">Tipo</th>
+                      <th className="py-2 px-3">Entidad</th>
+                      <th className="py-2 px-3">Notas</th>
+                      <th className="py-2 px-3 text-right">Monto</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-200">
+                    {movimientosCtaCte.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="py-6 text-center text-stone-500 font-semibold"
+                        >
+                          Sin movimientos de cuenta corriente en esta sesión.
+                        </td>
+                      </tr>
+                    ) : (
+                      movimientosCtaCte.map((m) => (
+                        <tr key={m.id} className="hover:bg-stone-50">
+                          <td className="py-2 px-3 font-mono">{m.fecha}</td>
+                          <td className="py-2 px-3">
+                            <span className="text-[10px] font-black uppercase bg-stone-200 px-2 py-0.5 rounded">
+                              {m.tipo}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 font-extrabold">
+                            {m.entidad}
+                          </td>
+                          <td className="py-2 px-3 text-stone-600">
+                            {m.notas || "-"}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono font-black">
+                            ${Number(m.monto || 0).toLocaleString("es-AR")}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+            <form
+              onSubmit={handleRegistrarVenta}
+              className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
+            >
+              <h3 className="text-sm font-black text-stone-900">
+                Nueva Venta de Mostrador
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Cliente
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Consumidor Final"
+                    value={ventaForm.cliente_nombre}
+                    onChange={(e) =>
+                      setVentaForm({
+                        ...ventaForm,
+                        cliente_nombre: e.target.value,
+                      })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Patente (opc.)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="AA123BB"
+                    value={ventaForm.patente}
+                    onChange={(e) =>
+                      setVentaForm({
+                        ...ventaForm,
+                        patente: e.target.value.toUpperCase(),
+                      })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono uppercase"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Producto / Repuesto *
+                </label>
+                <input
+                  type="text"
+                  required
+                  list="sugerencias-stock"
+                  placeholder="Ej: Aceite sintético 1L"
+                  value={ventaForm.descripcion}
+                  onChange={(e) =>
+                    setVentaForm({ ...ventaForm, descripcion: e.target.value })
+                  }
+                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Cantidad
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={ventaForm.cantidad}
+                    onChange={(e) =>
+                      setVentaForm({ ...ventaForm, cantidad: e.target.value })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Precio Unit. ($) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="0"
+                    value={ventaForm.precio_unitario}
+                    onChange={(e) =>
+                      setVentaForm({
+                        ...ventaForm,
+                        precio_unitario: e.target.value,
+                      })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Medio de Pago
+                  </label>
+                  <select
+                    value={ventaForm.metodo_pago}
+                    onChange={(e) =>
+                      setVentaForm({
+                        ...ventaForm,
+                        metodo_pago: e.target.value,
+                      })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-bold"
+                  >
+                    <option value="EFECTIVO">Efectivo</option>
+                    <option value="TRANSFERENCIA">Transferencia</option>
+                    <option value="TARJETA">Tarjeta</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Condición
+                  </label>
+                  <select
+                    value={ventaForm.condicion}
+                    onChange={(e) =>
+                      setVentaForm({ ...ventaForm, condicion: e.target.value })
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-bold"
+                  >
+                    <option value="CONTADO">Contado (a caja)</option>
+                    <option value="CTA_CTE">Cuenta Corriente</option>
+                  </select>
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                REGISTRAR VENTA
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
+              <h3 className="text-sm font-black text-stone-900 mb-3">
+                Ventas de Mostrador ({ventasFiltradas.length})
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                      <th className="py-2 px-3">Fecha</th>
+                      <th className="py-2 px-3">Cliente</th>
+                      <th className="py-2 px-3">Producto</th>
+                      <th className="py-2 px-3 text-center">Cant.</th>
+                      <th className="py-2 px-3">Pago</th>
+                      <th className="py-2 px-3 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-200">
+                    {ventasFiltradas.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="py-6 text-center text-stone-500 font-semibold"
+                        >
+                          Sin ventas registradas.
+                        </td>
+                      </tr>
+                    ) : (
+                      ventasFiltradas.map((v) => (
+                        <tr key={v.id} className="hover:bg-stone-50">
+                          <td className="py-2 px-3 font-mono">{v.fecha}</td>
+                          <td className="py-2 px-3 font-bold">
+                            {v.cliente_nombre}
+                          </td>
+                          <td className="py-2 px-3 font-semibold">
+                            {v.descripcion}
+                          </td>
+                          <td className="py-2 px-3 text-center font-mono">
+                            {v.cantidad}
+                          </td>
+                          <td className="py-2 px-3">{v.metodo_pago}</td>
+                          <td className="py-2 px-3 text-right font-mono font-black text-emerald-800">
+                            ${Number(v.total || 0).toLocaleString("es-AR")}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

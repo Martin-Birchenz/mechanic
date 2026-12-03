@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -13,6 +13,10 @@ import {
   Printer,
   History,
   AlertCircle,
+  Camera,
+  Search,
+  X,
+  Upload,
 } from "lucide-react";
 
 const ESTADOS = [
@@ -33,23 +37,73 @@ const BADGE_ESTADO = {
   ENTREGADO: "bg-stone-100 text-stone-500 border-stone-300",
 };
 
+function normalizarFotos(ot) {
+  if (Array.isArray(ot?.fotos)) return ot.fotos;
+  if (typeof ot?.fotos === "string") {
+    try {
+      const parsed = JSON.parse(ot.fotos);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function normalizarRepuestos(ot) {
+  const raw = ot?.repuestos ?? ot?.trabajos_realizados ?? [];
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 export default function OrdenesTrabajo() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const [ordenes, setOrdenes] = useState([]);
+  const [tallerInfo, setTallerInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [notif, setNotif] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
+
+  // Alta densidad: búsqueda, filtro y vista compacta
   const [filtro, setFiltro] = useState("ACTIVOS"); // ACTIVOS | LISTOS | TODOS
+  const [busqueda, setBusqueda] = useState("");
+  const [vistaCompacta, setVistaCompacta] = useState(true);
+
+  // Modal de fotos por orden
+  const [fotoModalOT, setFotoModalOT] = useState(null);
+  const [fotoUrl, setFotoUrl] = useState("");
+  const [fotoEtiqueta, setFotoEtiqueta] = useState("");
+  const [guardandoFoto, setGuardandoFoto] = useState(false);
 
   const loadOrdenes = async () => {
     try {
       setLoading(true);
       setErrorMsg(null);
-      const res = await apiFetch("/ordenes");
-      setOrdenes(res.data || []);
+      const [resOrdenes, resTaller] = await Promise.allSettled([
+        apiFetch("/ordenes"),
+        apiFetch("/gestion/mi-taller"),
+      ]);
+
+      if (resOrdenes.status === "fulfilled") {
+        setOrdenes(resOrdenes.value.data || []);
+      } else {
+        throw resOrdenes.reason;
+      }
+
+      if (resTaller.status === "fulfilled" && resTaller.value?.data) {
+        setTallerInfo(resTaller.value.data);
+      }
     } catch (err) {
       setErrorMsg(err.message || "Error al cargar las órdenes del taller");
     } finally {
@@ -60,6 +114,11 @@ export default function OrdenesTrabajo() {
   useEffect(() => {
     loadOrdenes();
   }, []);
+
+  const mostrarAviso = (texto) => {
+    setNotif(texto);
+    setTimeout(() => setNotif(null), 4000);
+  };
 
   const handleCambiarEstado = async (ordenId, nuevoEstado) => {
     try {
@@ -76,28 +135,99 @@ export default function OrdenesTrabajo() {
       );
 
       if (nuevoEstado === "LISTO" && ordenActualizada) {
-        setNotif(
+        mostrarAviso(
           `¡Vehículo listo! Abriendo WhatsApp para avisar a ${ordenActualizada.cliente_nombre}...`,
         );
         abrirWhatsAppCliente({ ...ordenActualizada, estado: "LISTO" });
       } else {
-        setNotif(
+        mostrarAviso(
           `Orden #${ordenId} actualizada a "${nuevoEstado.replace(/_/g, " ")}"`,
         );
       }
-      setTimeout(() => setNotif(null), 4000);
     } catch (err) {
       setErrorMsg("No se pudo actualizar el estado: " + err.message);
     }
   };
 
-  // Abre WhatsApp directo sin agendar contacto
+  const abrirModalFotos = async (ot) => {
+    setFotoUrl("");
+    setFotoEtiqueta("");
+    setFotoModalOT(ot);
+    try {
+      const res = await apiFetch(`/ordenes/${ot.id}`);
+      if (res?.data) {
+        setFotoModalOT(res.data);
+        setOrdenes((prev) =>
+          prev.map((item) =>
+            item.id === ot.id ? { ...item, ...res.data } : item,
+          ),
+        );
+      }
+    } catch {
+      // Si falla el detalle, mantiene lo ya cargado
+    }
+  };
+
+  const handleArchivoFoto = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setFotoUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleGuardarFoto = async (e) => {
+    e.preventDefault();
+    if (!fotoModalOT || !fotoUrl.trim()) return;
+
+    try {
+      setGuardandoFoto(true);
+      setErrorMsg(null);
+      const res = await apiFetch(`/ordenes/${fotoModalOT.id}/fotos`, {
+        method: "POST",
+        body: JSON.stringify({
+          fotos: [
+            {
+              url: fotoUrl.trim(),
+              etiqueta: fotoEtiqueta.trim() || null,
+            },
+          ],
+        }),
+      });
+
+      const nuevas = res?.data || [
+        { url: fotoUrl.trim(), etiqueta: fotoEtiqueta.trim() || null },
+      ];
+      const fotosActuales = normalizarFotos(fotoModalOT);
+      const fotosCombinadas = [...fotosActuales, ...nuevas];
+
+      setFotoModalOT((prev) => ({ ...prev, fotos: fotosCombinadas }));
+      setOrdenes((prev) =>
+        prev.map((o) =>
+          o.id === fotoModalOT.id ? { ...o, fotos: fotosCombinadas } : o,
+        ),
+      );
+      setFotoUrl("");
+      setFotoEtiqueta("");
+      mostrarAviso(`Foto agregada a la O.T. #${fotoModalOT.id}`);
+    } catch (err) {
+      setErrorMsg("No se pudo agregar la foto: " + err.message);
+    } finally {
+      setGuardandoFoto(false);
+    }
+  };
+
   const abrirWhatsAppCliente = (ot) => {
     const telLimpio = String(ot.cliente_telefono || "").replace(/\D/g, "");
     const telefonoAR = telLimpio.startsWith("54")
       ? telLimpio
       : `549${telLimpio}`;
-    const tallerNombre = user?.taller_nombre || "el taller";
+    const tallerNombre =
+      tallerInfo?.nombre || user?.taller_nombre || "el taller";
 
     const texto =
       ot.estado === "LISTO"
@@ -110,59 +240,162 @@ export default function OrdenesTrabajo() {
     );
   };
 
-  // Genera comprobante / presupuesto limpio para imprimir o guardar en PDF
-  const imprimirOrdenPDF = (ot) => {
-    const tallerNombre = user?.taller_nombre || "GestorCar Taller Mecánico";
-    const ventana = window.open("", "_blank", "width=800,height=900");
+  // Comprobante A4 con datos del taller, repuestos/mano de obra y hoja anexa de fotos
+  const imprimirOrdenPDF = async (otBase) => {
+    let ot = otBase;
+    try {
+      const res = await apiFetch(`/ordenes/${otBase.id}`);
+      if (res?.data) ot = { ...otBase, ...res.data };
+    } catch {
+      // Usa datos disponibles
+    }
+
+    const tallerNombre =
+      tallerInfo?.nombre || user?.taller_nombre || "GestorCar Taller Mecánico";
+    const cuit = tallerInfo?.cuit ? `CUIT: ${tallerInfo.cuit}` : "";
+    const direccion = tallerInfo?.direccion || "";
+    const telefono = tallerInfo?.telefono || "";
+    const logoHtml = tallerInfo?.logo_url
+      ? `<img src="${tallerInfo.logo_url}" alt="${tallerNombre}" style="max-height:54px; max-width:140px; object-fit:contain; margin-bottom:6px; display:block;" />`
+      : "";
+
+    const repuestos = normalizarRepuestos(ot);
+    const fotos = normalizarFotos(ot);
+    const manoObra = Number(ot.total_mano_obra || 0);
+    const totalRepuestos = Number(ot.total_repuestos || 0);
+
+    const filasItems = repuestos
+      .map(
+        (r) => `
+          <tr>
+            <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb;">${r.descripcion || ""}</td>
+            <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:center;">${Number(r.cantidad || 1)}</td>
+            <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right;">$${Number(r.precio_unitario || 0).toLocaleString("es-AR")}</td>
+            <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right; font-weight:bold;">$${Number(r.subtotal || 0).toLocaleString("es-AR")}</td>
+          </tr>
+        `,
+      )
+      .join("");
+
+    const hojaFotosHtml =
+      fotos.length > 0
+        ? `
+          <div style="page-break-before: always; padding-top: 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #111; padding-bottom:8px; margin-bottom:14px;">
+              <div>
+                <h3 style="margin:0; font-size:16px;">Hoja de Registro Fotográfico del Trabajo</h3>
+                <p style="margin:2px 0 0; font-size:12px; color:#555;">${tallerNombre} · O.T. #${ot.id} · Patente ${ot.patente}</p>
+              </div>
+              <span style="font-size:12px; font-weight:bold;">${fotos.length} foto(s)</span>
+            </div>
+            <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:12px;">
+              ${fotos
+                .map(
+                  (f, idx) => `
+                <div style="border:1px solid #d1d5db; border-radius:8px; padding:8px; background:#fafafa;">
+                  <img src="${f.url}" alt="Foto ${idx + 1}" style="width:100%; height:210px; object-fit:cover; border-radius:6px; display:block;" />
+                  <p style="margin:6px 0 0; font-size:12px; font-weight:bold; color:#111;">
+                    ${f.etiqueta ? f.etiqueta : `Registro #${idx + 1}`}
+                  </p>
+                </div>
+              `,
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+        : "";
+
+    const ventana = window.open("", "_blank", "width=850,height=960");
     if (!ventana) return;
 
     ventana.document.write(`
       <html>
         <head>
-          <title>Orden #${ot.id} - ${ot.patente}</title>
+          <title>Comprobante O.T. #${ot.id} - ${ot.patente}</title>
           <style>
-            body { font-family: Arial, sans-serif; padding: 30px; color: #111; max-width: 720px; margin: auto; }
-            .header { display: flex; justify-content: space-between; border-bottom: 3px solid #111; padding-bottom: 12px; margin-bottom: 20px; }
-            .patente { font-size: 22px; font-weight: bold; border: 2px solid #111; padding: 4px 12px; letter-spacing: 2px; }
-            .box { border: 1px solid #ccc; padding: 14px; border-radius: 6px; margin-bottom: 16px; }
-            .row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 14px; }
-            .total { font-size: 18px; font-weight: bold; border-top: 2px solid #111; padding-top: 10px; margin-top: 10px; }
+            @page { size: A4; margin: 14mm; }
+            body { font-family: Arial, sans-serif; color: #111; margin: 0; padding: 0; font-size: 13px; }
+            .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #111; padding-bottom: 10px; margin-bottom: 14px; }
+            .patente { font-size: 18px; font-weight: bold; border: 2px solid #111; padding: 3px 10px; letter-spacing: 2px; display: inline-block; margin-top: 4px; }
+            .grid-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; background: #f9fafb; }
+            .box { border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+            th { background: #f3f4f6; text-align: left; padding: 6px 8px; border-bottom: 2px solid #111; }
+            .resumen { margin-top: 10px; border-top: 2px solid #111; padding-top: 8px; }
+            .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+            .total { font-size: 15px; font-weight: bold; }
             @media print { button { display: none; } }
           </style>
         </head>
         <body>
           <div class="header">
             <div>
-              <h2 style="margin:0;">${tallerNombre}</h2>
-              <p style="margin:4px 0 0; font-size:13px; color:#555;">Comprobante de Orden de Trabajo / Presupuesto</p>
+              ${logoHtml}
+              <h2 style="margin:0; font-size:18px;">${tallerNombre}</h2>
+              <p style="margin:3px 0 0; font-size:11px; color:#4b5563;">
+                ${[cuit, direccion, telefono].filter(Boolean).join(" · ")}
+              </p>
             </div>
             <div style="text-align:right;">
-              <div style="font-weight:bold; font-size:16px;">O.T. #${ot.id}</div>
-              <div class="patente" style="margin-top:6px;">${ot.patente}</div>
+              <div style="font-weight:bold; font-size:14px;">COMPROBANTE O.T. #${ot.id}</div>
+              <div class="patente">${ot.patente}</div>
             </div>
           </div>
 
-          <div class="box">
-            <div class="row"><strong>Cliente:</strong> <span>${ot.cliente_nombre}</span></div>
-            <div class="row"><strong>Teléfono:</strong> <span>${ot.cliente_telefono || "-"}</span></div>
-            <div class="row"><strong>Vehículo:</strong> <span>${ot.marca} ${ot.modelo}</span></div>
-            <div class="row"><strong>Estado:</strong> <span>${ot.estado.replace(/_/g, " ")}</span></div>
+          <div class="grid-info">
+            <div><strong>Cliente:</strong> ${ot.cliente_nombre || "-"}</div>
+            <div><strong>Teléfono:</strong> ${ot.cliente_telefono || "-"}</div>
+            <div><strong>Vehículo:</strong> ${ot.marca || ""} ${ot.modelo || ""}</div>
+            <div><strong>Estado:</strong> ${String(ot.estado || "").replace(/_/g, " ")}</div>
           </div>
 
           <div class="box">
             <strong>Trabajo / Falla declarada:</strong>
-            <p style="margin:8px 0 0; font-size:14px; line-height:1.5;">${ot.falla_declarada || "Sin observaciones"}</p>
+            <p style="margin:6px 0 0; line-height:1.45;">${ot.falla_declarada || "Sin observaciones"}</p>
           </div>
 
           <div class="box">
-            <div class="row"><span>Total Presupuestado / Final:</span> <strong>$${Number(ot.total_final).toLocaleString("es-AR")}</strong></div>
-            <div class="row"><span>Saldo Pendiente a Abonar:</span> <strong>$${Number(ot.saldo_pendiente).toLocaleString("es-AR")}</strong></div>
-            <div class="row total"><span>TOTAL A PAGAR:</span> <span>$${Number(ot.saldo_pendiente).toLocaleString("es-AR")}</span></div>
+            <strong>Detalle de Repuestos y Trabajos</strong>
+            <table>
+              <thead>
+                <tr>
+                  <th>Concepto</th>
+                  <th style="text-align:center;">Cant.</th>
+                  <th style="text-align:right;">Unitario</th>
+                  <th style="text-align:right;">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  filasItems ||
+                  `<tr><td colspan="4" style="padding:8px; color:#6b7280;">Sin repuestos cargados en detalle</td></tr>`
+                }
+              </tbody>
+            </table>
+
+            <div class="resumen">
+              ${
+                manoObra > 0
+                  ? `<div class="row"><span>Mano de obra:</span> <strong>$${manoObra.toLocaleString("es-AR")}</strong></div>`
+                  : ""
+              }
+              ${
+                totalRepuestos > 0
+                  ? `<div class="row"><span>Subtotal repuestos:</span> <strong>$${totalRepuestos.toLocaleString("es-AR")}</strong></div>`
+                  : ""
+              }
+              <div class="row"><span>Total del trabajo:</span> <strong>$${Number(ot.total_final || 0).toLocaleString("es-AR")}</strong></div>
+              <div class="row total"><span>SALDO PENDIENTE:</span> <span>$${Number(ot.saldo_pendiente || 0).toLocaleString("es-AR")}</span></div>
+            </div>
           </div>
 
-          <p style="font-size:11px; color:#666; text-align:center; margin-top:30px;">
-            Documento emitido por GestorCar • Conserve este comprobante para el retiro de su unidad.
+          <p style="font-size:10px; color:#6b7280; text-align:center; margin-top:16px;">
+            Emitido por GestorCar · Conserve este comprobante para el retiro de su unidad.
           </p>
+
+          ${hojaFotosHtml}
+
           <script>window.onload = () => { window.print(); };</script>
         </body>
       </html>
@@ -170,178 +403,386 @@ export default function OrdenesTrabajo() {
     ventana.document.close();
   };
 
-  const ordenesFiltradas = ordenes.filter((o) => {
-    if (filtro === "ACTIVOS") return o.estado !== "ENTREGADO";
-    if (filtro === "LISTOS") return o.estado === "LISTO";
-    return true;
-  });
+  const ordenesFiltradas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return ordenes.filter((o) => {
+      if (filtro === "ACTIVOS" && o.estado === "ENTREGADO") return false;
+      if (filtro === "LISTOS" && o.estado !== "LISTO") return false;
+      if (!q) return true;
+      return (
+        String(o.id || "").includes(q) ||
+        String(o.patente || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(o.cliente_nombre || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(o.marca || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(o.modelo || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(o.falla_declarada || "")
+          .toLowerCase()
+          .includes(q)
+      );
+    });
+  }, [ordenes, filtro, busqueda]);
+
+  const totalSaldoPendiente = useMemo(
+    () =>
+      ordenesFiltradas.reduce(
+        (acc, o) => acc + Number(o.saldo_pendiente || 0),
+        0,
+      ),
+    [ordenesFiltradas],
+  );
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Alertas */}
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
         {notif && (
-          <div className="mb-5 bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 p-4 rounded-r-xl flex items-center justify-between text-sm font-bold shadow-sm">
+          <div className="bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-4 py-2.5 rounded-r-lg flex items-center justify-between text-xs font-extrabold shadow-xs">
             <span>{notif}</span>
-            <CheckCircle className="w-5 h-5 shrink-0" />
+            <CheckCircle className="w-4 h-4 shrink-0" />
           </div>
         )}
 
         {errorMsg && (
-          <div className="mb-5 bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold shadow-sm">
-            <AlertCircle className="w-5 h-5 shrink-0" />
+          <div className="bg-red-100 border-l-4 border-red-600 text-red-900 px-4 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-extrabold shadow-xs">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* Cabecera y Botón Principal Grande */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="text-2xl font-extrabold text-stone-900 tracking-tight">
-              Tablero de Órdenes en Taller
-            </h2>
-            <p className="text-sm text-stone-600">
-              Anotá ingresos, avisá por WhatsApp cuando estén listos e imprimí
-              comprobantes.
-            </p>
+        {/* Cabecera ERP + KPIs compactos en una banda */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black text-stone-900 tracking-tight">
+                Tablero Operativo de Órdenes de Trabajo
+              </h2>
+              <p className="text-xs text-stone-600 font-medium">
+                Estados, fotos del trabajo, WhatsApp al cliente y comprobante A4
+                con hoja fotográfica.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={loadOrdenes}
+                className="p-2.5 rounded-lg bg-stone-100 border border-stone-300 text-stone-700 hover:bg-stone-200 transition cursor-pointer"
+                title="Actualizar tablero"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => setModalOpen(true)}
+                className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> NUEVA O.T.
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={loadOrdenes}
-              className="p-3 rounded-xl bg-white border border-stone-300 text-stone-700 hover:bg-stone-200 transition shadow-sm"
-              title="Actualizar tablero"
-            >
-              <RefreshCw className="w-5 h-5" />
-            </button>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                En taller
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {ordenes.filter((o) => o.estado !== "ENTREGADO").length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Listos para retirar
+              </span>
+              <span className="font-mono font-black text-sm text-emerald-800">
+                {ordenes.filter((o) => o.estado === "LISTO").length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Mostrando
+              </span>
+              <span className="font-mono font-black text-sm text-stone-900">
+                {ordenesFiltradas.length} / {ordenes.length}
+              </span>
+            </div>
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Saldo pendiente (vista)
+              </span>
+              <span className="font-mono font-black text-sm text-amber-900">
+                ${totalSaldoPendiente.toLocaleString("es-AR")}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Barra de filtros, búsqueda y alternancia tabla / grilla */}
+        <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              {
+                id: "ACTIVOS",
+                label: `En Taller (${ordenes.filter((o) => o.estado !== "ENTREGADO").length})`,
+              },
+              {
+                id: "LISTOS",
+                label: `Listos (${ordenes.filter((o) => o.estado === "LISTO").length})`,
+              },
+              { id: "TODOS", label: `Todas (${ordenes.length})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setFiltro(tab.id)}
+                className={`px-3 py-1.5 rounded-lg font-extrabold border transition cursor-pointer ${
+                  filtro === tab.id
+                    ? "bg-stone-900 text-white border-stone-900"
+                    : "bg-stone-50 text-stone-700 border-stone-300 hover:bg-stone-100"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 sm:w-64">
+              <input
+                type="text"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar patente, cliente, #OT o falla..."
+                className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold text-stone-900 focus:outline-none focus:border-stone-900"
+              />
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" />
+            </div>
 
             <button
-              onClick={() => setModalOpen(true)}
-              className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-sm px-5 py-3 rounded-xl transition flex items-center gap-2 shadow-md"
+              type="button"
+              onClick={() => setVistaCompacta((v) => !v)}
+              className="px-3 py-1.5 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 font-extrabold text-stone-800 cursor-pointer"
             >
-              <Plus className="w-5 h-5" /> INGRESAR AUTO / O.T.
+              {vistaCompacta ? "Grilla" : "Tabla densa"}
             </button>
           </div>
         </div>
 
-        {/* Pestañas de Filtro Rápido */}
-        <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
-          {[
-            {
-              id: "ACTIVOS",
-              label: `En Taller (${ordenes.filter((o) => o.estado !== "ENTREGADO").length})`,
-            },
-            {
-              id: "LISTOS",
-              label: `Listos para Retirar (${ordenes.filter((o) => o.estado === "LISTO").length})`,
-            },
-            { id: "TODOS", label: `Todas las Órdenes (${ordenes.length})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setFiltro(tab.id)}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition whitespace-nowrap ${
-                filtro === tab.id
-                  ? "bg-stone-900 text-white border-stone-900"
-                  : "bg-white text-stone-700 border-stone-300 hover:bg-stone-200"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Grilla de Órdenes */}
+        {/* Contenido principal */}
         {loading ? (
-          <div className="text-center py-12 text-stone-600 font-bold">
-            Cargando autos en taller...
+          <div className="text-center py-10 text-xs font-bold text-stone-600">
+            Cargando órdenes en taller...
           </div>
         ) : ordenesFiltradas.length === 0 ? (
-          <div className="text-center py-14 bg-white rounded-2xl border-2 border-dashed border-stone-300 p-8">
-            <Car className="w-12 h-12 text-stone-400 mx-auto mb-3" />
-            <h3 className="text-stone-900 font-extrabold text-lg">
+          <div className="text-center py-12 bg-white rounded-xl border-2 border-dashed border-stone-300 p-6">
+            <Car className="w-10 h-10 text-stone-400 mx-auto mb-2" />
+            <h3 className="text-stone-900 font-extrabold text-sm">
               No hay vehículos en esta vista
             </h3>
-            <p className="text-sm text-stone-600 mt-1">
-              Usá el botón naranja "+ INGRESAR AUTO / O.T." para anotar un
-              trabajo nuevo.
+            <p className="text-xs text-stone-600 mt-1">
+              Usá "+ NUEVA O.T." para ingresar un trabajo o ajustá el filtro.
             </p>
           </div>
+        ) : vistaCompacta ? (
+          <div className="bg-white border border-stone-300 rounded-xl shadow-xs overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                  <th className="py-2.5 px-3">O.T. / Patente</th>
+                  <th className="py-2.5 px-3">Vehículo y Cliente</th>
+                  <th className="py-2.5 px-3">Trabajo / Falla</th>
+                  <th className="py-2.5 px-3 text-right">Total</th>
+                  <th className="py-2.5 px-3 text-right">Saldo</th>
+                  <th className="py-2.5 px-3">Estado</th>
+                  <th className="py-2.5 px-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-200">
+                {ordenesFiltradas.map((ot) => {
+                  const cantFotos = normalizarFotos(ot).length;
+                  return (
+                    <tr key={ot.id} className="hover:bg-stone-50">
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <span className="font-mono font-bold text-stone-500 mr-1.5">
+                          #{ot.id}
+                        </span>
+                        <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded text-[11px]">
+                          {ot.patente}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="font-extrabold text-stone-900">
+                          {ot.marca} {ot.modelo}
+                        </div>
+                        <div className="text-[11px] text-stone-600">
+                          {ot.cliente_nombre}{" "}
+                          {ot.cliente_telefono
+                            ? `· ${ot.cliente_telefono}`
+                            : ""}
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 max-w-xs">
+                        <p className="font-medium text-stone-800 line-clamp-1">
+                          {ot.falla_declarada || "-"}
+                        </p>
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-stone-900 whitespace-nowrap">
+                        ${Number(ot.total_final || 0).toLocaleString("es-AR")}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <span
+                          className={`font-mono font-extrabold px-2 py-0.5 rounded text-[11px] ${
+                            Number(ot.saldo_pendiente) > 0
+                              ? "bg-amber-100 text-amber-900"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          $
+                          {Number(ot.saldo_pendiente || 0).toLocaleString(
+                            "es-AR",
+                          )}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <select
+                          value={ot.estado}
+                          onChange={(e) =>
+                            handleCambiarEstado(ot.id, e.target.value)
+                          }
+                          className={`border rounded-lg px-2 py-1 text-[11px] font-extrabold outline-none cursor-pointer ${
+                            BADGE_ESTADO[ot.estado] ||
+                            "bg-stone-100 border-stone-300"
+                          }`}
+                        >
+                          {ESTADOS.map((est) => (
+                            <option key={est.value} value={est.value}>
+                              {est.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => abrirModalFotos(ot)}
+                            className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-[11px] px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                            title="Fotos de la orden"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>{cantFotos > 0 ? cantFotos : "Fotos"}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => abrirWhatsAppCliente(ot)}
+                            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                            title="WhatsApp al cliente"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => imprimirOrdenPDF(ot)}
+                            className="bg-stone-800 hover:bg-stone-700 text-white font-bold text-[11px] px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                            title="Comprobante A4 + hoja de fotos"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/admin/clientes?patente=${ot.patente}`)
+                            }
+                            className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-bold text-[11px] px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                            title="Historial del vehículo"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {ordenesFiltradas.map((ot) => (
-              <div
-                key={ot.id}
-                className="bg-white border-2 border-stone-300 rounded-2xl p-5 flex flex-col justify-between shadow-sm hover:border-stone-400 transition"
-              >
-                <div>
-                  {/* Cabecera tipo Chapa Patente */}
-                  <div className="flex justify-between items-center mb-3">
-                    <span className="text-xs font-extrabold text-stone-700 bg-stone-200 px-2.5 py-1 rounded-lg">
-                      O.T. #{ot.id}
-                    </span>
-                    <span className="text-sm font-mono font-black tracking-widest bg-stone-900 text-white px-3 py-1 rounded-lg border-2 border-stone-700">
-                      {ot.patente}
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-extrabold text-stone-900 leading-snug">
-                    {ot.marca} {ot.modelo}
-                  </h3>
-                  <p className="text-xs font-semibold text-stone-600 mb-3">
-                    Dueño: {ot.cliente_nombre} • {ot.cliente_telefono}
-                  </p>
-
-                  {/* Falla */}
-                  <div className="bg-stone-100 p-3 rounded-xl border border-stone-200 mb-4">
-                    <span className="text-[11px] font-bold text-stone-500 uppercase block mb-0.5">
-                      Trabajo / Falla:
-                    </span>
-                    <p className="text-sm text-stone-800 font-medium line-clamp-2">
-                      {ot.falla_declarada}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Pie Operativo */}
-                <div className="border-t-2 border-stone-200 pt-3 space-y-3">
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-stone-600 font-semibold">
-                      Total trabajo:
-                    </span>
-                    <span className="font-mono font-extrabold text-stone-900">
-                      ${Number(ot.total_final).toLocaleString("es-AR")}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-stone-600 font-semibold">
-                      Saldo pendiente:
-                    </span>
-                    <span
-                      className={`font-mono font-extrabold px-2 py-0.5 rounded ${
-                        ot.saldo_pendiente > 0
-                          ? "bg-amber-100 text-amber-900"
-                          : "bg-emerald-100 text-emerald-800"
-                      }`}
-                    >
-                      ${Number(ot.saldo_pendiente).toLocaleString("es-AR")}
-                    </span>
-                  </div>
-
-                  {/* Selector Grande de Estado */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {ordenesFiltradas.map((ot) => {
+              const cantFotos = normalizarFotos(ot).length;
+              return (
+                <div
+                  key={ot.id}
+                  className="bg-white border border-stone-300 rounded-xl p-4 flex flex-col justify-between shadow-xs"
+                >
                   <div>
-                    <label className="block text-[11px] font-bold text-stone-500 uppercase mb-1">
-                      Estado del Auto
-                    </label>
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs font-extrabold text-stone-700 bg-stone-200 px-2 py-0.5 rounded">
+                        O.T. #{ot.id}
+                      </span>
+                      <span className="text-xs font-mono font-black tracking-wider bg-stone-900 text-white px-2.5 py-0.5 rounded">
+                        {ot.patente}
+                      </span>
+                    </div>
+
+                    <h3 className="text-base font-extrabold text-stone-900">
+                      {ot.marca} {ot.modelo}
+                    </h3>
+                    <p className="text-xs text-stone-600 mb-2.5">
+                      {ot.cliente_nombre} · {ot.cliente_telefono}
+                    </p>
+
+                    <div className="bg-stone-100 p-2.5 rounded-lg border border-stone-200 mb-3">
+                      <p className="text-xs text-stone-800 font-medium line-clamp-2">
+                        {ot.falla_declarada}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-stone-200 pt-2.5 space-y-2 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-stone-600 font-semibold">
+                        Total:
+                      </span>
+                      <span className="font-mono font-black text-stone-900">
+                        ${Number(ot.total_final || 0).toLocaleString("es-AR")}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between">
+                      <span className="text-stone-600 font-semibold">
+                        Saldo:
+                      </span>
+                      <span
+                        className={`font-mono font-extrabold px-2 py-0.5 rounded ${
+                          Number(ot.saldo_pendiente) > 0
+                            ? "bg-amber-100 text-amber-900"
+                            : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        $
+                        {Number(ot.saldo_pendiente || 0).toLocaleString(
+                          "es-AR",
+                        )}
+                      </span>
+                    </div>
+
                     <select
                       value={ot.estado}
                       onChange={(e) =>
                         handleCambiarEstado(ot.id, e.target.value)
                       }
-                      className={`w-full border-2 rounded-xl px-3 py-2 text-xs font-extrabold outline-none cursor-pointer ${
+                      className={`w-full border rounded-lg px-2.5 py-1.5 text-xs font-extrabold outline-none cursor-pointer ${
                         BADGE_ESTADO[ot.estado] ||
                         "bg-stone-100 border-stone-300"
                       }`}
@@ -352,48 +793,146 @@ export default function OrdenesTrabajo() {
                         </option>
                       ))}
                     </select>
-                  </div>
 
-                  {/* Botonera Rápida de Taller: WhatsApp + PDF + Historial */}
-                  <div className="grid grid-cols-3 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => abrirWhatsAppCliente(ot)}
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 transition"
-                      title="Enviar mensaje por WhatsApp al cliente"
-                    >
-                      <MessageCircle className="w-4 h-4 shrink-0" />
-                      <span>WhatsApp</span>
-                    </button>
+                    <div className="grid grid-cols-4 gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => abrirModalFotos(ot)}
+                        className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                        title="Fotos de la O.T."
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>{cantFotos || ""}</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => imprimirOrdenPDF(ot)}
-                      className="bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 transition"
-                      title="Imprimir comprobante o guardar PDF"
-                    >
-                      <Printer className="w-4 h-4 shrink-0" />
-                      <span>Imprimir</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => abrirWhatsAppCliente(ot)}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 rounded-lg flex items-center justify-center cursor-pointer"
+                        title="WhatsApp"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(`/admin/clientes?patente=${ot.patente}`)
-                      }
-                      className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-bold text-xs py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 transition"
-                      title="Ver historial clínico de esta patente"
-                    >
-                      <History className="w-4 h-4 shrink-0" />
-                      <span>Historial</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => imprimirOrdenPDF(ot)}
+                        className="bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs py-2 rounded-lg flex items-center justify-center cursor-pointer"
+                        title="Comprobante A4"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/admin/clientes?patente=${ot.patente}`)
+                        }
+                        className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-bold text-xs py-2 rounded-lg flex items-center justify-center cursor-pointer"
+                        title="Historial"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>
+
+      {/* Modal de Fotos de la Orden de Trabajo */}
+      {fotoModalOT && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-2xl w-full p-5 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => setFotoModalOT(null)}
+              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div>
+              <h3 className="text-base font-black text-stone-900">
+                Fotos de la Orden #{fotoModalOT.id} · {fotoModalOT.patente}
+              </h3>
+              <p className="text-xs text-stone-600">
+                {fotoModalOT.marca} {fotoModalOT.modelo} —{" "}
+                {fotoModalOT.cliente_nombre}
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleGuardarFoto}
+              className="bg-stone-100 border border-stone-300 rounded-xl p-3.5 space-y-2.5 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={fotoUrl}
+                  onChange={(e) => setFotoUrl(e.target.value)}
+                  placeholder="Pegá URL de imagen o elegí archivo"
+                  className="sm:col-span-2 bg-white border border-stone-300 rounded-lg px-3 py-2 font-medium"
+                />
+                <input
+                  type="text"
+                  value={fotoEtiqueta}
+                  onChange={(e) => setFotoEtiqueta(e.target.value)}
+                  placeholder="Etiqueta (ej. Frenos)"
+                  className="bg-white border border-stone-300 rounded-lg px-3 py-2 font-medium"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50 border border-stone-300 px-3 py-1.5 rounded-lg font-bold text-stone-800 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Subir desde dispositivo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleArchivoFoto}
+                    className="hidden"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={guardandoFoto || !fotoUrl.trim()}
+                  className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-extrabold px-4 py-1.5 rounded-lg cursor-pointer"
+                >
+                  {guardandoFoto ? "Guardando..." : "Agregar foto"}
+                </button>
+              </div>
+            </form>
+
+            {normalizarFotos(fotoModalOT).length === 0 ? (
+              <div className="text-center py-8 border border-dashed border-stone-300 rounded-xl text-xs text-stone-500 font-semibold">
+                Esta orden todavía no tiene fotos cargadas.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {normalizarFotos(fotoModalOT).map((f, idx) => (
+                  <div
+                    key={f.id || idx}
+                    className="border border-stone-200 rounded-xl p-2 bg-stone-50 space-y-1.5"
+                  >
+                    <img
+                      src={f.url}
+                      alt={f.etiqueta || `Foto ${idx + 1}`}
+                      className="w-full h-44 object-cover rounded-lg bg-stone-200"
+                    />
+                    <p className="text-xs font-bold text-stone-800 px-1">
+                      {f.etiqueta || `Foto #${idx + 1}`}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <NuevaOTModal
         isOpen={modalOpen}
