@@ -97,30 +97,23 @@ export default function ClientesVehiculos() {
     }
   };
 
-  const buscarFicha = async (
-    patenteTarget,
-    { silenciarError = false } = {},
-  ) => {
+  const buscarFicha = async (patenteTarget) => {
     const pat = String(patenteTarget || patenteInput)
       .trim()
       .toUpperCase()
       .replace(/\s+/g, "");
-    if (!pat) return null;
+    if (!pat) return;
 
     try {
       setLoadingFicha(true);
-      if (!silenciarError) setError(null);
+      setError(null);
       setCopiadoOk(false);
       const res = await apiFetch(`/clientes-vehiculos/patente/${pat}`);
       setFicha(res.data);
       setPatenteInput(pat);
-      return res.data;
     } catch (err) {
-      if (!silenciarError) {
-        setError(mensajeClaro(err, "No se encontró el vehículo solicitado."));
-        setFicha(null);
-      }
-      return null;
+      setError(mensajeClaro(err, "No se encontró el vehículo solicitado."));
+      setFicha(null);
     } finally {
       setLoadingFicha(false);
     }
@@ -229,28 +222,16 @@ export default function ClientesVehiculos() {
     }
   };
 
-  const abrirModalEdicion = async (vehiculoItem = null) => {
-    const patenteObjetivo = vehiculoItem?.patente || ficha?.vehiculo?.patente;
-    if (!patenteObjetivo) return;
-
-    let datosFicha = ficha?.vehiculo;
-    if (!datosFicha || datosFicha.patente !== patenteObjetivo) {
-      const dataCargada = await buscarFicha(patenteObjetivo, {
-        silenciarError: true,
-      });
-      datosFicha = dataCargada?.vehiculo;
-    }
-
-    const v = datosFicha || vehiculoItem;
-    if (!v) return;
-
+  const abrirModalEdicion = () => {
+    if (!ficha?.vehiculo) return;
+    const v = ficha.vehiculo;
     setEditModalError(null);
     setEditArchivoFoto(null);
-    setEditVehiculoId(v.vehiculo_id || v.id);
+    setEditVehiculoId(v.vehiculo_id);
     setEditFotoActual(v.foto_url || null);
     setEditFormData({
       nombre_completo: v.cliente_nombre || "",
-      telefono: v.cliente_telefono || v.telefono || "",
+      telefono: v.cliente_telefono || "",
       email: v.cliente_email || "",
       patente: v.patente || "",
       marca: v.marca || "",
@@ -527,7 +508,7 @@ export default function ClientesVehiculos() {
               </h2>
               <p className="text-xs text-stone-600 font-medium">
                 Seleccioná un vehículo o buscá por patente para abrir historial,
-                editar datos o cargar foto.
+                comprobante A4 o enlace público.
               </p>
             </div>
 
@@ -668,7 +649,7 @@ export default function ClientesVehiculos() {
                     <th className="py-2 px-3">Vehículo</th>
                     <th className="py-2 px-3">Cliente</th>
                     <th className="py-2 px-3">Teléfono</th>
-                    <th className="py-2 px-3 text-right">Acciones</th>
+                    <th className="py-2 px-3 text-right">Ficha</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-200">
@@ -695,7 +676,7 @@ export default function ClientesVehiculos() {
                       <td className="py-2 px-3 font-mono text-stone-600">
                         {v.telefono || "-"}
                       </td>
-                      <td className="py-2 px-3 text-right space-x-2 whitespace-nowrap">
+                      <td className="py-2 px-3 text-right">
                         <button
                           type="button"
                           onClick={() => buscarFicha(v.patente)}
@@ -714,17 +695,10 @@ export default function ClientesVehiculos() {
               {vehiculosFiltrados.map((v) => {
                 const seleccionado = ficha?.vehiculo?.patente === v.patente;
                 return (
-                  <div
+                  <button
                     key={v.id}
+                    type="button"
                     onClick={() => buscarFicha(v.patente)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        buscarFicha(v.patente);
-                      }
-                    }}
                     className={`text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${
                       seleccionado
                         ? "bg-amber-50 border-amber-500 shadow-xs"
@@ -744,23 +718,10 @@ export default function ClientesVehiculos() {
                         {v.cliente_nombre} · {v.telefono}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          abrirModalEdicion(v);
-                        }}
-                        className="text-[11px] font-extrabold text-stone-700 hover:text-stone-950 bg-white border border-stone-300 px-2 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        Editar
-                      </button>
-                      <span className="text-[11px] font-extrabold text-amber-700">
-                        Ver →
-                      </span>
-                    </div>
-                  </div>
+                    <span className="text-[11px] font-extrabold text-amber-700 shrink-0">
+                      Ver →
+                    </span>
+                  </button>
                 );
               })}
             </div>
@@ -832,11 +793,11 @@ export default function ClientesVehiculos() {
                 <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-stone-200">
                   <button
                     type="button"
-                    onClick={() => abrirModalEdicion()}
+                    onClick={abrirModalEdicion}
                     className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
-                    Editar cliente
+                    Editar / Foto
                   </button>
                   <button
                     type="button"
