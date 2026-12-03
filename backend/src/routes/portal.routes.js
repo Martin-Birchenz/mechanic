@@ -1,6 +1,7 @@
 const { Router } = require("express");
 const pool = require("../config/db");
 const portalRepository = require("../repositories/portal.repository");
+const portalController = require("../controllers/portal.controller");
 
 const router = Router();
 
@@ -35,62 +36,9 @@ router.get("/:slug", async (req, res, next) => {
 });
 
 // Estado del vehículo por patente en el portal público
-router.get("/:slug/patente/:patente", async (req, res, next) => {
-  try {
-    const slug = String(req.params.slug || "")
-      .trim()
-      .toLowerCase();
-    const patenteClean = normalizarPatente(req.params.patente);
-
-    if (!patenteClean) {
-      const err = new Error("Ingresá una patente válida para consultar");
-      err.statusCode = 400;
-      return next(err);
-    }
-
-    const taller = await portalRepository.findTallerBySlug(slug);
-    if (!taller) {
-      const err = new Error("Taller no encontrado");
-      err.statusCode = 404;
-      return next(err);
-    }
-
-    const estadoVehiculo = await portalRepository.findEstadoVehiculoPublico(
-      taller.id,
-      patenteClean,
-    );
-
-    if (!estadoVehiculo) {
-      const err = new Error(
-        `No encontramos registros para la patente ${patenteClean} en ${taller.nombre}`,
-      );
-      err.statusCode = 404;
-      return next(err);
-    }
-
-    return res.status(200).json({
-      status: "success",
-      data: {
-        vehiculo: {
-          patente: estadoVehiculo.patente,
-          marca: estadoVehiculo.marca,
-          modelo: estadoVehiculo.modelo,
-        },
-        orden: {
-          id: estadoVehiculo.orden_id,
-          estado: estadoVehiculo.estado,
-          falla_declarada: estadoVehiculo.falla_declarada,
-          trabajos: estadoVehiculo.trabajos_realizados || [],
-          total: Number(estadoVehiculo.total_final || 0),
-          total_pagado: Number(estadoVehiculo.total_pagado || 0),
-          saldo_pendiente: Number(estadoVehiculo.saldo_pendiente || 0),
-        },
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
-});
+router.get("/:slug/patente/:patente", (req, res, next) =>
+  portalController.obtenerEstadoPublico(req, res, next),
+);
 
 // Historial público compartible por patente (solo lectura)
 router.get("/:slug/historial/:patente", async (req, res, next) => {

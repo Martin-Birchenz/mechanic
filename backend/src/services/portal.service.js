@@ -36,6 +36,7 @@ class PortalService {
         patente: orden.patente,
         marca: orden.marca,
         modelo: orden.modelo,
+        foto_url: orden.foto_url || null,
       },
       orden: {
         id: orden.orden_id,
@@ -46,6 +47,7 @@ class PortalService {
         total_pagado: Number(orden.total_pagado),
         saldo_pendiente: Number(orden.saldo_pendiente),
         trabajos: orden.trabajos_realizados,
+        fotos: orden.fotos || [],
       },
     };
   }

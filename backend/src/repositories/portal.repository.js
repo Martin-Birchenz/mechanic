@@ -27,6 +27,7 @@ class PortalRepository {
         v.patente,
         v.marca,
         v.modelo,
+        v.foto_url,
         c.nombre_completo AS cliente_nombre,
         c.telefono AS cliente_telefono,
         COALESCE((
@@ -49,7 +50,17 @@ class PortalRepository {
             )
           ) FROM ot_repuestos r WHERE r.orden_id = ot.id),
           JSON_ARRAY()
-        ) AS trabajos_realizados
+        ) AS trabajos_realizados,
+        COALESCE(
+          (SELECT JSON_ARRAYAGG(
+            JSON_OBJECT(
+              'id', f.id,
+              'url', f.url,
+              'etiqueta', f.etiqueta
+            )
+          ) FROM ot_fotos f WHERE f.orden_id = ot.id AND f.taller_id = ot.taller_id),
+          JSON_ARRAY()
+        ) AS fotos
       FROM ordenes_trabajo ot
       INNER JOIN vehiculos v ON ot.vehiculo_id = v.id
       INNER JOIN clientes c ON v.cliente_id = c.id
@@ -64,12 +75,18 @@ class PortalRepository {
     const row = rows[0];
     if (!row) return null;
 
+    const trabajos =
+      typeof row.trabajos_realizados === "string"
+        ? JSON.parse(row.trabajos_realizados)
+        : row.trabajos_realizados || [];
+
+    const fotos =
+      typeof row.fotos === "string" ? JSON.parse(row.fotos) : row.fotos || [];
+
     return {
       ...row,
-      trabajos_realizados:
-        typeof row.trabajos_realizados === "string"
-          ? JSON.parse(row.trabajos_realizados)
-          : row.trabajos_realizados || [],
+      trabajos_realizados: trabajos,
+      fotos,
     };
   }
 }
