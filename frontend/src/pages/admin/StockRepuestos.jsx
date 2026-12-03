@@ -291,6 +291,25 @@ export default function StockRepuestos() {
     0,
   );
 
+  const handleEliminarItem = async (item) => {
+    const ok = window.confirm(
+      `¿Eliminar "${item.nombre}" del catálogo de stock?`,
+    );
+    if (!ok) return;
+
+    try {
+      setErrorMsg(null);
+      await apiFetch(`/gestion/stock/${item.id}`, {
+        method: "DELETE",
+      });
+      setItems((prev) => prev.filter((it) => it.id !== item.id));
+      setSeleccionados((prev) => prev.filter((id) => id !== item.id));
+      mostrarAviso(`"${item.nombre}" eliminado del catálogo`);
+    } catch (err) {
+      setErrorMsg("No se pudo eliminar el ítem: " + err.message);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
@@ -568,12 +587,14 @@ export default function StockRepuestos() {
                           {!esServicio && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => handleAjustar(it.id, -1)}
                                 className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-black px-2.5 py-1 rounded text-[11px] cursor-pointer"
                               >
                                 -1
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleAjustar(it.id, 1)}
                                 className="bg-stone-900 hover:bg-stone-700 text-white font-black px-2.5 py-1 rounded text-[11px] cursor-pointer"
                               >
@@ -581,6 +602,14 @@ export default function StockRepuestos() {
                               </button>
                             </>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => handleEliminarItem(it)}
+                            title="Eliminar ítem"
+                            className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded text-[11px] inline-flex items-center align-middle cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </td>
                       </tr>
                     );
