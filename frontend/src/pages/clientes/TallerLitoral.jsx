@@ -115,12 +115,15 @@ export default function TallerLitoral() {
         `/public/${encodeURIComponent(activeSlug)}/patente/${encodeURIComponent(limpia)}`,
       );
       const raw = res.data || {};
-      const vehiculo = raw.vehiculo || {
-        patente: raw.patente || limpia,
-        marca: raw.marca || "",
-        modelo: raw.modelo || "",
+      const vehiculo = {
+        ...(raw.vehiculo || {}),
+        patente: raw.vehiculo?.patente || raw.patente || limpia,
+        marca: raw.vehiculo?.marca || raw.marca || "",
+        modelo: raw.vehiculo?.modelo || raw.modelo || "",
+        foto_url: raw.vehiculo?.foto_url || raw.foto_url || null,
       };
       const ordenObj = raw.orden || raw;
+      const fotosOrden = Array.isArray(ordenObj.fotos) ? ordenObj.fotos : [];
 
       setResultadoPatente({
         vehiculo,
@@ -129,6 +132,7 @@ export default function TallerLitoral() {
           estado: ordenObj.estado || "INGRESADO",
           falla_declarada: ordenObj.falla_declarada || "En revisión técnica",
           trabajos: ordenObj.trabajos || ordenObj.trabajos_realizados || [],
+          fotos: fotosOrden,
           total: Number(ordenObj.total ?? ordenObj.total_final ?? 0),
           saldo_pendiente: Number(ordenObj.saldo_pendiente ?? 0),
         },
@@ -343,6 +347,16 @@ export default function TallerLitoral() {
             </div>
 
             <div className="p-6 space-y-5">
+              {resultadoPatente.vehiculo.foto_url && (
+                <div className="rounded-xl overflow-hidden border border-[#0b1d36]/20 bg-[#f4f7fb]">
+                  <img
+                    src={resultadoPatente.vehiculo.foto_url}
+                    alt={`${resultadoPatente.vehiculo.marca} ${resultadoPatente.vehiculo.modelo} (${resultadoPatente.vehiculo.patente})`}
+                    className="w-full max-h-64 object-cover"
+                  />
+                </div>
+              )}
+
               {resultadoPatente.orden.estado !== "ENTREGADO" &&
                 estadoIndex >= 0 && (
                   <div>
@@ -401,6 +415,33 @@ export default function TallerLitoral() {
                       </span>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {resultadoPatente.orden.fotos?.length > 0 && (
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#1e3a8a] block mb-2">
+                    Fotos del trabajo ({resultadoPatente.orden.fotos.length})
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {resultadoPatente.orden.fotos.map((f, idx) => (
+                      <div
+                        key={f.id || idx}
+                        className="border border-[#0b1d36]/15 rounded-xl p-2 bg-[#f4f7fb] space-y-1"
+                      >
+                        <img
+                          src={f.url}
+                          alt={f.etiqueta || `Foto ${idx + 1}`}
+                          className="w-full h-44 object-cover rounded-lg bg-slate-200"
+                        />
+                        {f.etiqueta && (
+                          <p className="text-xs font-bold text-[#0b1d36] px-1">
+                            {f.etiqueta}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

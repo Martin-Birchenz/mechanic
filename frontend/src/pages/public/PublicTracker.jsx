@@ -122,12 +122,15 @@ export default function PublicTracker() {
     try {
       const res = await apiFetch(`/public/${slug}/patente/${cleanPatente}`);
       const raw = res.data || {};
-      const vehiculo = raw.vehiculo || {
-        patente: raw.patente || cleanPatente,
-        marca: raw.marca || "",
-        modelo: raw.modelo || "",
+      const vehiculo = {
+        ...(raw.vehiculo || {}),
+        patente: raw.vehiculo?.patente || raw.patente || cleanPatente,
+        marca: raw.vehiculo?.marca || raw.marca || "",
+        modelo: raw.vehiculo?.modelo || raw.modelo || "",
+        foto_url: raw.vehiculo?.foto_url || raw.foto_url || null,
       };
       const ordenObj = raw.orden || raw;
+      const fotosOrden = Array.isArray(ordenObj.fotos) ? ordenObj.fotos : [];
 
       setResultado({
         vehiculo,
@@ -136,6 +139,7 @@ export default function PublicTracker() {
           estado: ordenObj.estado || "INGRESADO",
           falla_declarada: ordenObj.falla_declarada || "En revisión técnica",
           trabajos: ordenObj.trabajos || ordenObj.trabajos_realizados || [],
+          fotos: fotosOrden,
           total: Number(ordenObj.total ?? ordenObj.total_final ?? 0),
           total_pagado: Number(ordenObj.total_pagado ?? 0),
           saldo_pendiente: Number(ordenObj.saldo_pendiente ?? 0),
@@ -388,6 +392,16 @@ export default function PublicTracker() {
             </div>
 
             <div className="p-5 space-y-4 text-xs sm:text-sm">
+              {resultado.vehiculo.foto_url && (
+                <div className="rounded-xl overflow-hidden border border-stone-300 bg-stone-100">
+                  <img
+                    src={resultado.vehiculo.foto_url}
+                    alt={`${resultado.vehiculo.marca} ${resultado.vehiculo.modelo} (${resultado.vehiculo.patente})`}
+                    className="w-full max-h-60 object-cover"
+                  />
+                </div>
+              )}
+
               {resultado.orden.estado !== "ENTREGADO" && estadoIndex >= 0 && (
                 <div>
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 block mb-2">
@@ -447,6 +461,33 @@ export default function PublicTracker() {
                         >
                           ${Number(item.subtotal || 0).toLocaleString("es-AR")}
                         </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {resultado.orden.fotos?.length > 0 && (
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-600 block mb-2">
+                    Fotos del Trabajo ({resultado.orden.fotos.length})
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {resultado.orden.fotos.map((f, idx) => (
+                      <div
+                        key={f.id || idx}
+                        className="border border-stone-300 rounded-xl p-2 bg-stone-50 space-y-1"
+                      >
+                        <img
+                          src={f.url}
+                          alt={f.etiqueta || `Foto ${idx + 1}`}
+                          className="w-full h-40 object-cover rounded-lg bg-stone-200"
+                        />
+                        {f.etiqueta && (
+                          <p className="text-xs font-bold text-stone-700 px-1">
+                            {f.etiqueta}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>

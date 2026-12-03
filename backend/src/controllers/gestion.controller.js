@@ -386,6 +386,7 @@ class GestionController {
 
   async actualizarMiTaller(req, res, next) {
     try {
+      const body = req.body || {};
       const {
         nombre,
         telefono,
@@ -393,7 +394,7 @@ class GestionController {
         horarios,
         logo_url,
         descripcion_servicios,
-      } = req.body;
+      } = body;
 
       let finalLogoUrl;
       if (req.file?.buffer) {
