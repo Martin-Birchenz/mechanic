@@ -26,6 +26,7 @@ export default function MiTallerConfig() {
     mensaje_listo_wa: "",
     mensaje_presupuesto_wa: "",
   });
+  const [archivoLogo, setArchivoLogo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -69,13 +70,9 @@ export default function MiTallerConfig() {
   const handleLogoFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setForm((prev) => ({ ...prev, logo_url: reader.result }));
-      }
-    };
-    reader.readAsDataURL(file);
+    setArchivoLogo(file);
+    setForm((prev) => ({ ...prev, logo_url: file.name }));
+    e.target.value = "";
   };
 
   const handleGuardar = async (e) => {
@@ -84,14 +81,49 @@ export default function MiTallerConfig() {
       setSaving(true);
       setMsg(null);
       setErrorMsg(null);
-      await apiFetch("/gestion/mi-taller", {
-        method: "PUT",
-        body: JSON.stringify({
-          ...form,
-          tiene_portal_publico: form.tiene_portal_publico ? 1 : 0,
-          consulta_patente_habilitada: form.consulta_patente_habilitada ? 1 : 0,
-        }),
-      });
+
+      if (archivoLogo) {
+        const fd = new FormData();
+        fd.append("nombre", form.nombre);
+        fd.append("cuit", form.cuit);
+        fd.append("telefono", form.telefono);
+        fd.append("direccion", form.direccion);
+        fd.append("horarios", form.horarios);
+        fd.append("descripcion_servicios", form.descripcion_servicios);
+        fd.append(
+          "tiene_portal_publico",
+          form.tiene_portal_publico ? "1" : "0",
+        );
+        fd.append(
+          "consulta_patente_habilitada",
+          form.consulta_patente_habilitada ? "1" : "0",
+        );
+        fd.append("mensaje_listo_wa", form.mensaje_listo_wa);
+        fd.append("mensaje_presupuesto_wa", form.mensaje_presupuesto_wa);
+        fd.append("logo", archivoLogo);
+
+        const res = await apiFetch("/gestion/mi-taller", {
+          method: "PUT",
+          body: fd,
+        });
+
+        if (res?.data?.logo_url !== undefined) {
+          setForm((prev) => ({ ...prev, logo_url: res.data.logo_url || "" }));
+        }
+        setArchivoLogo(null);
+      } else {
+        await apiFetch("/gestion/mi-taller", {
+          method: "PUT",
+          body: JSON.stringify({
+            ...form,
+            tiene_portal_publico: form.tiene_portal_publico ? 1 : 0,
+            consulta_patente_habilitada: form.consulta_patente_habilitada
+              ? 1
+              : 0,
+          }),
+        });
+      }
+
       setMsg(
         "¡Datos de tu taller guardados! Ya se ven reflejados en tu panel, comprobantes y página web pública.",
       );
@@ -257,7 +289,7 @@ export default function MiTallerConfig() {
                 {/* Logo del taller */}
                 <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 flex-1">
-                    {form.logo_url ? (
+                    {form.logo_url && form.logo_url.startsWith("http") ? (
                       <img
                         src={form.logo_url}
                         alt="Logo del taller"
@@ -274,18 +306,19 @@ export default function MiTallerConfig() {
                       </label>
                       <input
                         type="text"
-                        placeholder="https://... o /logo.png"
+                        placeholder="https://... o seleccioná archivo"
                         value={form.logo_url}
-                        onChange={(e) =>
-                          setForm({ ...form, logo_url: e.target.value })
-                        }
+                        onChange={(e) => {
+                          setArchivoLogo(null);
+                          setForm({ ...form, logo_url: e.target.value });
+                        }}
                         className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 font-medium"
                       />
                     </div>
                   </div>
                   <label className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-100 border border-stone-300 px-3 py-2 rounded-lg font-bold text-stone-800 cursor-pointer self-start sm:self-end shrink-0">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Subir logo</span>
+                    <span>{archivoLogo ? archivoLogo.name : "Subir logo"}</span>
                     <input
                       type="file"
                       accept="image/*"

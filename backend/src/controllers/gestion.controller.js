@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { subirBufferACloudinary } = require("../config/cloudinary");
 
 class GestionController {
   // === 1. EGRESOS Y BALANCE MENSUAL ===
@@ -136,6 +137,7 @@ class GestionController {
   async crearRepuesto(req, res, next) {
     try {
       const {
+        tipo = "REPUESTO",
         codigo,
         nombre,
         marca,
@@ -143,31 +145,47 @@ class GestionController {
         stock_minimo = 2,
         precio_costo = 0,
         precio_venta = 0,
+        foto_url,
       } = req.body;
-      if (!nombre) {
+
+      if (!nombre || !String(nombre).trim()) {
         const err = new Error("El nombre del repuesto es obligatorio");
         err.statusCode = 400;
         throw err;
       }
 
+      let finalFotoUrl = foto_url ? String(foto_url).trim() : null;
+      if (req.file?.buffer) {
+        finalFotoUrl = await subirBufferACloudinary(
+          req.file.buffer,
+          "gestorcar/stock",
+        );
+      }
+
       const [result] = await pool.query(
-        `INSERT INTO repuestos_stock (taller_id, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO repuestos_stock (taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta, foto_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           req.tallerId,
+          String(tipo || "REPUESTO").toUpperCase(),
           codigo || null,
-          nombre.trim(),
+          String(nombre).trim(),
           marca || null,
-          Number(stock_actual),
-          Number(stock_minimo),
-          Number(precio_costo),
-          Number(precio_venta),
+          Number(stock_actual) || 0,
+          Number(stock_minimo) || 0,
+          Number(precio_costo) || 0,
+          Number(precio_venta) || 0,
+          finalFotoUrl,
         ],
       );
 
-      return res
-        .status(201)
-        .json({ status: "success", data: { id: result.insertId } });
+      return res.status(201).json({
+        status: "success",
+        data: {
+          id: result.insertId,
+          foto_url: finalFotoUrl,
+        },
+      });
     } catch (error) {
       next(error);
     }
@@ -175,22 +193,102 @@ class GestionController {
 
   async ajustarStock(req, res, next) {
     try {
-      const { delta, precio_venta } = req.body;
+      const {
+        delta,
+        tipo,
+        codigo,
+        nombre,
+        marca,
+        stock_actual,
+        stock_minimo,
+        precio_costo,
+        precio_venta,
+        foto_url,
+      } = req.body;
+
+      const sets = [];
+      const params = [];
+
       if (delta !== undefined) {
-        await pool.query(
-          "UPDATE repuestos_stock SET stock_actual = GREATEST(0, stock_actual + ?) WHERE id = ? AND taller_id = ?",
-          [Number(delta), req.params.id, req.tallerId],
-        );
+        sets.push("stock_actual = GREATEST(0, stock_actual + ?)");
+        params.push(Number(delta));
+      } else if (stock_actual !== undefined) {
+        sets.push("stock_actual = GREATEST(0, ?)");
+        params.push(Number(stock_actual));
+      }
+
+      if (stock_minimo !== undefined) {
+        sets.push("stock_minimo = GREATEST(0, ?)");
+        params.push(Number(stock_minimo));
+      }
+      if (tipo !== undefined) {
+        sets.push("tipo = ?");
+        params.push(String(tipo).toUpperCase());
+      }
+      if (codigo !== undefined) {
+        sets.push("codigo = ?");
+        params.push(codigo ? String(codigo).trim() : null);
+      }
+      if (nombre !== undefined && String(nombre).trim()) {
+        sets.push("nombre = ?");
+        params.push(String(nombre).trim());
+      }
+      if (marca !== undefined) {
+        sets.push("marca = ?");
+        params.push(marca ? String(marca).trim() : null);
+      }
+      if (precio_costo !== undefined) {
+        sets.push("precio_costo = GREATEST(0, ?)");
+        params.push(Number(precio_costo));
       }
       if (precio_venta !== undefined) {
+        sets.push("precio_venta = GREATEST(0, ?)");
+        params.push(Number(precio_venta));
+      }
+
+      let finalFotoUrl;
+      if (req.file?.buffer) {
+        finalFotoUrl = await subirBufferACloudinary(
+          req.file.buffer,
+          "gestorcar/stock",
+        );
+      } else if (foto_url !== undefined) {
+        finalFotoUrl = foto_url ? String(foto_url).trim() : null;
+      }
+
+      if (finalFotoUrl !== undefined) {
+        sets.push("foto_url = ?");
+        params.push(finalFotoUrl);
+      }
+
+      if (sets.length > 0) {
+        params.push(req.params.id, req.tallerId);
         await pool.query(
-          "UPDATE repuestos_stock SET precio_venta = ? WHERE id = ? AND taller_id = ?",
-          [Number(precio_venta), req.params.id, req.tallerId],
+          `UPDATE repuestos_stock SET ${sets.join(", ")} WHERE id = ? AND taller_id = ?`,
+          params,
         );
       }
+
+      return res.status(200).json({
+        status: "success",
+        message: "Stock actualizado",
+        data:
+          finalFotoUrl !== undefined ? { foto_url: finalFotoUrl } : undefined,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async eliminarRepuesto(req, res, next) {
+    try {
+      await pool.query(
+        "DELETE FROM repuestos_stock WHERE id = ? AND taller_id = ?",
+        [req.params.id, req.tallerId],
+      );
       return res
         .status(200)
-        .json({ status: "success", message: "Stock actualizado" });
+        .json({ status: "success", message: "Ítem eliminado del stock" });
     } catch (error) {
       next(error);
     }
@@ -295,28 +393,44 @@ class GestionController {
         logo_url,
         descripcion_servicios,
       } = req.body;
+
+      let finalLogoUrl;
+      if (req.file?.buffer) {
+        finalLogoUrl = await subirBufferACloudinary(
+          req.file.buffer,
+          "gestorcar/logos",
+        );
+      } else if (logo_url !== undefined) {
+        finalLogoUrl = logo_url ? String(logo_url).trim() : null;
+      }
+
       await pool.query(
         `UPDATE talleres
          SET nombre = COALESCE(?, nombre),
              telefono = ?,
              direccion = ?,
              horarios = ?,
-             logo_url = ?,
+             logo_url = CASE WHEN ? THEN ? ELSE logo_url END,
              descripcion_servicios = ?
          WHERE id = ?`,
         [
-          nombre ? nombre.trim() : null,
+          nombre ? String(nombre).trim() : null,
           telefono || null,
           direccion || null,
           horarios || null,
-          logo_url || null,
+          finalLogoUrl !== undefined ? 1 : 0,
+          finalLogoUrl ?? null,
           descripcion_servicios || null,
           req.tallerId,
         ],
       );
-      return res
-        .status(200)
-        .json({ status: "success", message: "Datos del taller actualizados" });
+
+      return res.status(200).json({
+        status: "success",
+        message: "Datos del taller actualizados",
+        data:
+          finalLogoUrl !== undefined ? { logo_url: finalLogoUrl } : undefined,
+      });
     } catch (error) {
       next(error);
     }

@@ -7,6 +7,7 @@ const {
   cambiarEstadoSchema,
   registrarPagoSchema,
 } = require("../schemas/ot.schema");
+const { uploadImagen } = require("../middlewares/upload.middleware");
 
 const router = Router();
 
@@ -29,7 +30,7 @@ router.post("/:id/pagos", validate(registrarPagoSchema), (req, res, next) =>
 
 router.get("/", (req, res, next) => controller.listar(req, res, next));
 
-router.post("/:id/fotos", (req, res, next) =>
+router.post("/:id/fotos", uploadImagen.array("fotos", 10), (req, res, next) =>
   controller.agregarFotos(req, res, next),
 );
 

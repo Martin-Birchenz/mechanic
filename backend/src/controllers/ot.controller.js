@@ -1,4 +1,5 @@
 const otService = require("../services/ot.service");
+const { subirBufferACloudinary } = require("../config/cloudinary");
 
 class OTController {
   async crear(req, res, next) {
@@ -73,11 +74,34 @@ class OTController {
   async agregarFotos(req, res, next) {
     try {
       const { id } = req.params;
-      const fotos =
-        req.body.fotos ||
-        (req.body.url
-          ? [{ url: req.body.url, etiqueta: req.body.etiqueta }]
-          : []);
+      const etiqueta = req.body?.etiqueta || null;
+      const fotos = [];
+
+      if (Array.isArray(req.files) && req.files.length > 0) {
+        for (const archivo of req.files) {
+          const url = await subirBufferACloudinary(
+            archivo.buffer,
+            "gestorcar/ordenes",
+          );
+          fotos.push({ url, etiqueta });
+        }
+      }
+
+      if (Array.isArray(req.body?.fotos)) {
+        for (const f of req.body.fotos) {
+          if (typeof f === "string" && f.trim()) {
+            fotos.push({ url: f.trim(), etiqueta });
+          } else if (f?.url) {
+            fotos.push({
+              url: String(f.url).trim(),
+              etiqueta: f.etiqueta || etiqueta,
+            });
+          }
+        }
+      } else if (req.body?.url) {
+        fotos.push({ url: String(req.body.url).trim(), etiqueta });
+      }
+
       const data = await otService.agregarFotos(
         req.tallerId,
         Number(id),

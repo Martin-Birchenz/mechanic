@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../../api/client";
-import { subirACloudinary } from "../../utils/cloudinary";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
   Package,
@@ -53,13 +52,14 @@ export default function StockRepuestos() {
   const [errorMsg, setErrorMsg] = useState(null);
   const [notif, setNotif] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [subiendoFoto, setSubiendoFoto] = useState(false);
+  const [guardandoNuevo, setGuardandoNuevo] = useState(false);
+  const [archivoFoto, setArchivoFoto] = useState(null);
 
   // Modal de edición
   const [editandoItem, setEditandoItem] = useState(null);
   const [editForm, setEditForm] = useState(FORM_INICIAL);
+  const [archivoEdicionFoto, setArchivoEdicionFoto] = useState(null);
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
-  const [subiendoFotoEdicion, setSubiendoFotoEdicion] = useState(false);
 
   // Filtros y densidad ERP
   const [busqueda, setBusqueda] = useState("");
@@ -95,75 +95,86 @@ export default function StockRepuestos() {
     setTimeout(() => setNotif(null), 3500);
   };
 
-  const handleArchivoStock = async (e) => {
+  const handleArchivoStock = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    try {
-      setSubiendoFoto(true);
-      setErrorMsg(null);
-      const urlSubida = await subirACloudinary(file, "gestorcar/stock");
-      setForm((prev) => ({ ...prev, foto_url: urlSubida }));
-      mostrarAviso("Imagen subida a Cloudinary");
-    } catch (err) {
-      setErrorMsg("No se pudo subir la imagen: " + err.message);
-    } finally {
-      setSubiendoFoto(false);
-      e.target.value = "";
-    }
+    setArchivoFoto(file);
+    setForm((prev) => ({ ...prev, foto_url: file.name }));
+    e.target.value = "";
   };
 
-  const handleArchivoEdicion = async (e) => {
+  const handleArchivoEdicion = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    try {
-      setSubiendoFotoEdicion(true);
-      setErrorMsg(null);
-      const urlSubida = await subirACloudinary(file, "gestorcar/stock");
-      setEditForm((prev) => ({ ...prev, foto_url: urlSubida }));
-      mostrarAviso("Imagen actualizada en Cloudinary");
-    } catch (err) {
-      setErrorMsg("No se pudo subir la imagen: " + err.message);
-    } finally {
-      setSubiendoFotoEdicion(false);
-      e.target.value = "";
-    }
+    setArchivoEdicionFoto(file);
+    setEditForm((prev) => ({ ...prev, foto_url: file.name }));
+    e.target.value = "";
   };
 
   const handleCrear = async (e) => {
     e.preventDefault();
     try {
+      setGuardandoNuevo(true);
       setErrorMsg(null);
       const esServicio = form.tipo === "MANO_DE_OBRA";
-      const payload = {
-        ...form,
-        stock_actual: esServicio
-          ? 0
-          : Math.max(0, Math.round(parsearNumeroAR(form.stock_actual))),
-        stock_minimo: esServicio
-          ? 0
-          : Math.max(0, Math.round(parsearNumeroAR(form.stock_minimo))),
-        precio_costo: Math.max(0, parsearNumeroAR(form.precio_costo)),
-        precio_venta: Math.max(0, parsearNumeroAR(form.precio_venta)),
-        foto_url: form.foto_url.trim() || null,
-      };
-      await apiFetch("/gestion/stock", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      const stockActual = esServicio
+        ? 0
+        : Math.max(0, Math.round(parsearNumeroAR(form.stock_actual)));
+      const stockMinimo = esServicio
+        ? 0
+        : Math.max(0, Math.round(parsearNumeroAR(form.stock_minimo)));
+      const precioCosto = Math.max(0, parsearNumeroAR(form.precio_costo));
+      const precioVenta = Math.max(0, parsearNumeroAR(form.precio_venta));
+
+      if (archivoFoto) {
+        const fd = new FormData();
+        fd.append("tipo", form.tipo);
+        fd.append("codigo", form.codigo.trim());
+        fd.append("nombre", form.nombre.trim());
+        fd.append("marca", form.marca.trim());
+        fd.append("stock_actual", String(stockActual));
+        fd.append("stock_minimo", String(stockMinimo));
+        fd.append("precio_costo", String(precioCosto));
+        fd.append("precio_venta", String(precioVenta));
+        fd.append("foto", archivoFoto);
+
+        await apiFetch("/gestion/stock", {
+          method: "POST",
+          body: fd,
+        });
+      } else {
+        await apiFetch("/gestion/stock", {
+          method: "POST",
+          body: JSON.stringify({
+            ...form,
+            codigo: form.codigo.trim() || null,
+            nombre: form.nombre.trim(),
+            marca: form.marca.trim() || null,
+            stock_actual: stockActual,
+            stock_minimo: stockMinimo,
+            precio_costo: precioCosto,
+            precio_venta: precioVenta,
+            foto_url: form.foto_url.trim() || null,
+          }),
+        });
+      }
+
       setModalOpen(false);
       setForm(FORM_INICIAL);
+      setArchivoFoto(null);
       mostrarAviso("Ítem agregado al catálogo");
       cargarStock();
     } catch (err) {
       setErrorMsg(err.message);
+    } finally {
+      setGuardandoNuevo(false);
     }
   };
 
   const abrirEditarItem = (item) => {
     setErrorMsg(null);
     setEditandoItem(item);
+    setArchivoEdicionFoto(null);
     setEditForm({
       tipo: (item.tipo || "REPUESTO").toUpperCase(),
       codigo: item.codigo || "",
@@ -185,34 +196,79 @@ export default function StockRepuestos() {
       setGuardandoEdicion(true);
       setErrorMsg(null);
       const esServicio = editForm.tipo === "MANO_DE_OBRA";
-      const payload = {
-        tipo: editForm.tipo,
-        codigo: editForm.codigo.trim() || null,
-        nombre: editForm.nombre.trim(),
-        marca: editForm.marca.trim() || null,
-        stock_actual: esServicio
-          ? 0
-          : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_actual))),
-        stock_minimo: esServicio
-          ? 0
-          : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_minimo))),
-        precio_costo: Math.max(0, parsearNumeroAR(editForm.precio_costo)),
-        precio_venta: Math.max(0, parsearNumeroAR(editForm.precio_venta)),
-        foto_url: editForm.foto_url.trim() || null,
-      };
+      const stockActual = esServicio
+        ? 0
+        : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_actual)));
+      const stockMinimo = esServicio
+        ? 0
+        : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_minimo)));
+      const precioCosto = Math.max(0, parsearNumeroAR(editForm.precio_costo));
+      const precioVenta = Math.max(0, parsearNumeroAR(editForm.precio_venta));
 
-      await apiFetch(`/gestion/stock/${editandoItem.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(payload),
-      });
+      if (archivoEdicionFoto) {
+        const fd = new FormData();
+        fd.append("tipo", editForm.tipo);
+        fd.append("codigo", editForm.codigo.trim());
+        fd.append("nombre", editForm.nombre.trim());
+        fd.append("marca", editForm.marca.trim());
+        fd.append("stock_actual", String(stockActual));
+        fd.append("stock_minimo", String(stockMinimo));
+        fd.append("precio_costo", String(precioCosto));
+        fd.append("precio_venta", String(precioVenta));
+        fd.append("foto", archivoEdicionFoto);
 
-      setItems((prev) =>
-        prev.map((it) =>
-          it.id === editandoItem.id ? { ...it, ...payload } : it,
-        ),
-      );
+        const res = await apiFetch(`/gestion/stock/${editandoItem.id}`, {
+          method: "PATCH",
+          body: fd,
+        });
+
+        const nuevaFoto = res?.data?.foto_url ?? editandoItem.foto_url ?? null;
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === editandoItem.id
+              ? {
+                  ...it,
+                  tipo: editForm.tipo,
+                  codigo: editForm.codigo.trim() || null,
+                  nombre: editForm.nombre.trim(),
+                  marca: editForm.marca.trim() || null,
+                  stock_actual: stockActual,
+                  stock_minimo: stockMinimo,
+                  precio_costo: precioCosto,
+                  precio_venta: precioVenta,
+                  foto_url: nuevaFoto,
+                }
+              : it,
+          ),
+        );
+      } else {
+        const payload = {
+          tipo: editForm.tipo,
+          codigo: editForm.codigo.trim() || null,
+          nombre: editForm.nombre.trim(),
+          marca: editForm.marca.trim() || null,
+          stock_actual: stockActual,
+          stock_minimo: stockMinimo,
+          precio_costo: precioCosto,
+          precio_venta: precioVenta,
+          foto_url: editForm.foto_url.trim() || null,
+        };
+
+        await apiFetch(`/gestion/stock/${editandoItem.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === editandoItem.id ? { ...it, ...payload } : it,
+          ),
+        );
+      }
+
       setEditandoItem(null);
-      mostrarAviso(`"${payload.nombre}" actualizado`);
+      setArchivoEdicionFoto(null);
+      mostrarAviso(`"${editForm.nombre.trim()}" actualizado`);
     } catch (err) {
       setErrorMsg("No se pudo actualizar el ítem: " + err.message);
     } finally {
@@ -430,7 +486,11 @@ export default function StockRepuestos() {
 
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={() => {
+                setArchivoFoto(null);
+                setForm(FORM_INICIAL);
+                setModalOpen(true);
+              }}
               className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
             >
               <Plus className="w-4 h-4" /> NUEVO ÍTEM
@@ -791,24 +851,22 @@ export default function StockRepuestos() {
                   <div className="flex gap-1.5">
                     <input
                       type="text"
-                      placeholder={
-                        subiendoFoto ? "Subiendo..." : "https://... o archivo"
-                      }
+                      placeholder="https://... o archivo"
                       value={form.foto_url}
-                      onChange={(e) =>
-                        setForm({ ...form, foto_url: e.target.value })
-                      }
+                      onChange={(e) => {
+                        setArchivoFoto(null);
+                        setForm({ ...form, foto_url: e.target.value });
+                      }}
                       className="w-full border border-stone-300 rounded-lg px-2 py-2"
                     />
                     <label
-                      title="Subir imagen a Cloudinary"
+                      title="Seleccionar imagen"
                       className="px-2.5 py-2 bg-stone-100 hover:bg-stone-200 border border-stone-300 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
                     >
                       <Upload className="w-3.5 h-3.5 text-stone-700" />
                       <input
                         type="file"
                         accept="image/*"
-                        disabled={subiendoFoto}
                         onChange={handleArchivoStock}
                         className="hidden"
                       />
@@ -887,11 +945,11 @@ export default function StockRepuestos() {
                 </button>
                 <button
                   type="submit"
-                  disabled={subiendoFoto}
+                  disabled={guardandoNuevo}
                   className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-extrabold px-4 py-2 rounded-lg flex items-center gap-1 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Guardar
+                  {guardandoNuevo ? "Guardando..." : "Guardar"}
                 </button>
               </div>
             </form>
@@ -985,26 +1043,22 @@ export default function StockRepuestos() {
                   <div className="flex gap-1.5">
                     <input
                       type="text"
-                      placeholder={
-                        subiendoFotoEdicion
-                          ? "Subiendo..."
-                          : "https://... o archivo"
-                      }
+                      placeholder="https://... o archivo"
                       value={editForm.foto_url}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, foto_url: e.target.value })
-                      }
+                      onChange={(e) => {
+                        setArchivoEdicionFoto(null);
+                        setEditForm({ ...editForm, foto_url: e.target.value });
+                      }}
                       className="w-full border border-stone-300 rounded-lg px-2 py-2"
                     />
                     <label
-                      title="Subir imagen a Cloudinary"
+                      title="Seleccionar imagen"
                       className="px-2.5 py-2 bg-stone-100 hover:bg-stone-200 border border-stone-300 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
                     >
                       <Upload className="w-3.5 h-3.5 text-stone-700" />
                       <input
                         type="file"
                         accept="image/*"
-                        disabled={subiendoFotoEdicion}
                         onChange={handleArchivoEdicion}
                         className="hidden"
                       />
@@ -1089,7 +1143,7 @@ export default function StockRepuestos() {
                 </button>
                 <button
                   type="submit"
-                  disabled={guardandoEdicion || subiendoFotoEdicion}
+                  disabled={guardandoEdicion}
                   className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-extrabold px-4 py-2 rounded-lg flex items-center gap-1 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />

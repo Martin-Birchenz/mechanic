@@ -18,7 +18,6 @@ import {
   X,
   Upload,
 } from "lucide-react";
-import { subirACloudinary } from "../../utils/cloudinary";
 
 const ESTADOS = [
   { value: "INGRESADO", label: "1. Ingresado" },
@@ -84,9 +83,9 @@ export default function OrdenesTrabajo() {
   // Modal de fotos por orden
   const [fotoModalOT, setFotoModalOT] = useState(null);
   const [fotoUrl, setFotoUrl] = useState("");
+  const [archivoFoto, setArchivoFoto] = useState(null);
   const [fotoEtiqueta, setFotoEtiqueta] = useState("");
   const [guardandoFoto, setGuardandoFoto] = useState(false);
-  const [subiendoFoto, setSubiendoFoto] = useState(false);
 
   const loadOrdenes = async () => {
     try {
@@ -153,6 +152,7 @@ export default function OrdenesTrabajo() {
 
   const abrirModalFotos = async (ot) => {
     setFotoUrl("");
+    setArchivoFoto(null);
     setFotoEtiqueta("");
     setFotoModalOT(ot);
     try {
@@ -170,48 +170,52 @@ export default function OrdenesTrabajo() {
     }
   };
 
-  const handleArchivoFoto = async (e) => {
+  const handleArchivoFoto = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    try {
-      setSubiendoFoto(true);
-      setErrorMsg(null);
-      const urlSubida = await subirACloudinary(file, "gestorcar/ordenes");
-      setFotoUrl(urlSubida);
-      mostrarAviso(
-        "Foto subida a Cloudinary. Tocá 'Agregar foto' para guardarla en la O.T.",
-      );
-    } catch (err) {
-      setErrorMsg("No se pudo subir la foto: " + err.message);
-    } finally {
-      setSubiendoFoto(false);
-      e.target.value = "";
-    }
+    setArchivoFoto(file);
+    setFotoUrl(file.name);
+    e.target.value = "";
   };
 
   const handleGuardarFoto = async (e) => {
     e.preventDefault();
-    if (!fotoModalOT || !fotoUrl.trim()) return;
+    if (!fotoModalOT || (!archivoFoto && !fotoUrl.trim())) return;
 
     try {
       setGuardandoFoto(true);
       setErrorMsg(null);
-      const res = await apiFetch(`/ordenes/${fotoModalOT.id}/fotos`, {
-        method: "POST",
-        body: JSON.stringify({
-          fotos: [
-            {
-              url: fotoUrl.trim(),
-              etiqueta: fotoEtiqueta.trim() || null,
-            },
-          ],
-        }),
-      });
 
-      const nuevas = res?.data || [
-        { url: fotoUrl.trim(), etiqueta: fotoEtiqueta.trim() || null },
-      ];
+      let nuevas = [];
+      if (archivoFoto) {
+        const fd = new FormData();
+        fd.append("fotos", archivoFoto);
+        if (fotoEtiqueta.trim()) {
+          fd.append("etiqueta", fotoEtiqueta.trim());
+        }
+
+        const res = await apiFetch(`/ordenes/${fotoModalOT.id}/fotos`, {
+          method: "POST",
+          body: fd,
+        });
+        nuevas = res?.data || [];
+      } else {
+        const res = await apiFetch(`/ordenes/${fotoModalOT.id}/fotos`, {
+          method: "POST",
+          body: JSON.stringify({
+            fotos: [
+              {
+                url: fotoUrl.trim(),
+                etiqueta: fotoEtiqueta.trim() || null,
+              },
+            ],
+          }),
+        });
+        nuevas = res?.data || [
+          { url: fotoUrl.trim(), etiqueta: fotoEtiqueta.trim() || null },
+        ];
+      }
+
       const fotosActuales = normalizarFotos(fotoModalOT);
       const fotosCombinadas = [...fotosActuales, ...nuevas];
 
@@ -222,6 +226,7 @@ export default function OrdenesTrabajo() {
         ),
       );
       setFotoUrl("");
+      setArchivoFoto(null);
       setFotoEtiqueta("");
       mostrarAviso(`Foto agregada a la O.T. #${fotoModalOT.id}`);
     } catch (err) {
@@ -882,7 +887,10 @@ export default function OrdenesTrabajo() {
                   type="text"
                   required
                   value={fotoUrl}
-                  onChange={(e) => setFotoUrl(e.target.value)}
+                  onChange={(e) => {
+                    setArchivoFoto(null);
+                    setFotoUrl(e.target.value);
+                  }}
                   placeholder="Pegá URL de imagen o elegí archivo"
                   className="sm:col-span-2 bg-white border border-stone-300 rounded-lg px-3 py-2 font-medium"
                 />
@@ -899,14 +907,12 @@ export default function OrdenesTrabajo() {
                 <label className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50 border border-stone-300 px-3 py-1.5 rounded-lg font-bold text-stone-800 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
                   <span>
-                    {subiendoFoto
-                      ? "Subiendo a Cloudinary..."
-                      : "Subir desde dispositivo"}
+                    {archivoFoto ? archivoFoto.name : "Seleccionar foto"}
                   </span>
                   <input
                     type="file"
                     accept="image/*"
-                    disabled={subiendoFoto || guardandoFoto}
+                    disabled={guardandoFoto}
                     onChange={handleArchivoFoto}
                     className="hidden"
                   />
@@ -914,7 +920,7 @@ export default function OrdenesTrabajo() {
 
                 <button
                   type="submit"
-                  disabled={guardandoFoto || !fotoUrl.trim()}
+                  disabled={guardandoFoto || (!archivoFoto && !fotoUrl.trim())}
                   className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-extrabold px-4 py-1.5 rounded-lg cursor-pointer"
                 >
                   {guardandoFoto ? "Guardando..." : "Agregar foto"}

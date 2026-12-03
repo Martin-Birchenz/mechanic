@@ -5,8 +5,11 @@ export async function apiFetch(endpoint, options = {}) {
   const token = localStorage.getItem("taller_token");
   const activeTallerId = localStorage.getItem("superadmin_taller_id");
 
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
   const headers = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...options.headers,
   };
 

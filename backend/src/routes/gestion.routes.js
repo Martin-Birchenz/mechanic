@@ -1,6 +1,7 @@
 const { Router } = require("express");
 const gestionController = require("../controllers/gestion.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
+const { uploadImagen } = require("../middlewares/upload.middleware");
 
 const router = Router();
 router.use(authenticate);
@@ -20,14 +21,18 @@ router.get("/metricas", (req, res, next) =>
 );
 
 // Stock de Repuestos
+// Stock de Repuestos
 router.get("/stock", (req, res, next) =>
   gestionController.listarStock(req, res, next),
 );
-router.post("/stock", (req, res, next) =>
+router.post("/stock", uploadImagen.single("foto"), (req, res, next) =>
   gestionController.crearRepuesto(req, res, next),
 );
-router.patch("/stock/:id", (req, res, next) =>
+router.patch("/stock/:id", uploadImagen.single("foto"), (req, res, next) =>
   gestionController.ajustarStock(req, res, next),
+);
+router.delete("/stock/:id", (req, res, next) =>
+  gestionController.eliminarRepuesto(req, res, next),
 );
 
 // Recordatorios de Service
@@ -67,6 +72,10 @@ router.get("/vehiculos-lista", async (req, res, next) => {
 
 router.get("/pagos", (req, res, next) =>
   gestionController.listarPagosPorFecha(req, res, next),
+);
+
+router.put("/mi-taller", uploadImagen.single("logo"), (req, res, next) =>
+  gestionController.actualizarMiTaller(req, res, next),
 );
 
 module.exports = router;
