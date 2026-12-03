@@ -1,4 +1,3 @@
-// backend/src/routes/gestion.routes.js
 const { Router } = require("express");
 const gestionController = require("../controllers/gestion.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
@@ -46,7 +45,7 @@ router.patch("/recordatorios/:id/contactado", (req, res, next) =>
   gestionController.marcarRecordatorioContactado(req, res, next),
 );
 
-// Mi Taller (única ruta PUT con uploadImagen.single("logo"))
+// Mi Taller
 router.get("/mi-taller", (req, res, next) =>
   gestionController.obtenerMiTaller(req, res, next),
 );
@@ -57,7 +56,7 @@ router.put("/mi-taller", uploadImagen.single("logo"), (req, res, next) =>
 router.get("/vehiculos-lista", async (req, res, next) => {
   try {
     const [rows] = await require("../config/db").query(
-      `SELECT v.id, v.patente, v.marca, v.modelo, v.kilometraje, v.foto_url,
+      `SELECT v.id, v.patente, v.marca, v.modelo, v.kilometraje,
               c.nombre_completo AS cliente_nombre, c.telefono
        FROM vehiculos v
        JOIN clientes c ON v.cliente_id = c.id
