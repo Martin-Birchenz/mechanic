@@ -193,6 +193,7 @@ class GestionController {
 
   async ajustarStock(req, res, next) {
     try {
+      const body = req.body || {};
       const {
         delta,
         tipo,
@@ -204,7 +205,7 @@ class GestionController {
         precio_costo,
         precio_venta,
         foto_url,
-      } = req.body;
+      } = body;
 
       const sets = [];
       const params = [];
