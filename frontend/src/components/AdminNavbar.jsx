@@ -96,7 +96,7 @@ export default function AdminNavbar() {
           </div>
           <div className="whitespace-nowrap">
             <span className="font-black text-stone-900 tracking-tight text-base block leading-none">
-              Gestor<span className="text-amber-600">Car</span>
+              Gesto<span className="text-amber-600">Car</span>
             </span>
             <span className="text-[11px] text-stone-600 font-bold block max-w-[170px] truncate">
               {user?.taller_nombre || "Panel de Taller"}

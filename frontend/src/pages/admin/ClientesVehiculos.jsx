@@ -20,6 +20,7 @@ import {
   Link2,
   Printer,
   Upload,
+  Pencil,
 } from "lucide-react";
 
 function limpiarKilometros(valor) {
@@ -43,6 +44,17 @@ function mensajeClaro(err, fallback) {
   return msg || fallback;
 }
 
+const FORM_INICIAL = {
+  nombre_completo: "",
+  telefono: "",
+  email: "",
+  patente: "",
+  marca: "",
+  modelo: "",
+  anio: new Date().getFullYear(),
+  kilometraje: "",
+};
+
 export default function ClientesVehiculos() {
   const [searchParams] = useSearchParams();
   const patenteQuery = searchParams.get("patente");
@@ -57,20 +69,21 @@ export default function ClientesVehiculos() {
   const [copiadoOk, setCopiadoOk] = useState(false);
   const [vistaTabla, setVistaTabla] = useState(false);
 
+  // Modal Crear
   const [modalOpen, setModalOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    nombre_completo: "",
-    telefono: "",
-    email: "",
-    patente: "",
-    marca: "",
-    modelo: "",
-    anio: new Date().getFullYear(),
-    kilometraje: "",
-  });
+  const [formData, setFormData] = useState(FORM_INICIAL);
   const [archivoFoto, setArchivoFoto] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
+
+  // Modal Editar
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editVehiculoId, setEditVehiculoId] = useState(null);
+  const [editFormData, setEditFormData] = useState(FORM_INICIAL);
+  const [editFotoActual, setEditFotoActual] = useState(null);
+  const [editArchivoFoto, setEditArchivoFoto] = useState(null);
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editModalError, setEditModalError] = useState(null);
 
   const cargarTodosLosVehiculos = async () => {
     try {
@@ -196,17 +209,7 @@ export default function ClientesVehiculos() {
       setArchivoFoto(null);
       await cargarTodosLosVehiculos();
       buscarFicha(nuevaPatente);
-
-      setFormData({
-        nombre_completo: "",
-        telefono: "",
-        email: "",
-        patente: "",
-        marca: "",
-        modelo: "",
-        anio: new Date().getFullYear(),
-        kilometraje: "",
-      });
+      setFormData(FORM_INICIAL);
     } catch (err) {
       setModalError(
         mensajeClaro(
@@ -216,6 +219,85 @@ export default function ClientesVehiculos() {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const abrirModalEdicion = () => {
+    if (!ficha?.vehiculo) return;
+    const v = ficha.vehiculo;
+    setEditModalError(null);
+    setEditArchivoFoto(null);
+    setEditVehiculoId(v.vehiculo_id);
+    setEditFotoActual(v.foto_url || null);
+    setEditFormData({
+      nombre_completo: v.cliente_nombre || "",
+      telefono: v.cliente_telefono || "",
+      email: v.cliente_email || "",
+      patente: v.patente || "",
+      marca: v.marca || "",
+      modelo: v.modelo || "",
+      anio: v.anio || new Date().getFullYear(),
+      kilometraje: v.kilometraje ?? "",
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editVehiculoId) return;
+    setEditSubmitting(true);
+    setEditModalError(null);
+
+    try {
+      const patenteEditada = editFormData.patente
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, "");
+      const anioNum = limpiarKilometros(editFormData.anio);
+      const kmNum = limpiarKilometros(editFormData.kilometraje);
+
+      if (editArchivoFoto) {
+        const fd = new FormData();
+        fd.append("nombre_completo", editFormData.nombre_completo.trim());
+        fd.append("telefono", editFormData.telefono.trim());
+        fd.append("email", editFormData.email.trim());
+        fd.append("patente", patenteEditada);
+        fd.append("marca", editFormData.marca.trim());
+        fd.append("modelo", editFormData.modelo.trim());
+        fd.append("anio", anioNum ? String(anioNum) : "");
+        fd.append("kilometraje", String(kmNum));
+        fd.append("foto", editArchivoFoto);
+
+        await apiFetch(`/clientes-vehiculos/${editVehiculoId}`, {
+          method: "PATCH",
+          body: fd,
+        });
+      } else {
+        await apiFetch(`/clientes-vehiculos/${editVehiculoId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            nombre_completo: editFormData.nombre_completo.trim(),
+            telefono: editFormData.telefono.trim(),
+            email: editFormData.email.trim() || null,
+            patente: patenteEditada,
+            marca: editFormData.marca.trim(),
+            modelo: editFormData.modelo.trim(),
+            anio: anioNum || null,
+            kilometraje: kmNum,
+          }),
+        });
+      }
+
+      setEditModalOpen(false);
+      setEditArchivoFoto(null);
+      await cargarTodosLosVehiculos();
+      await buscarFicha(patenteEditada);
+    } catch (err) {
+      setEditModalError(
+        mensajeClaro(err, "No se pudieron guardar los cambios del vehículo."),
+      );
+    } finally {
+      setEditSubmitting(false);
     }
   };
 
@@ -426,7 +508,7 @@ export default function ClientesVehiculos() {
               </h2>
               <p className="text-xs text-stone-600 font-medium">
                 Seleccioná un vehículo o buscá por patente para abrir historial,
-                comprobante A4 o enlace público.
+                editar datos o cargar foto.
               </p>
             </div>
 
@@ -520,7 +602,7 @@ export default function ClientesVehiculos() {
           )}
         </div>
 
-        {/* 2. Grilla / tabla de clientes y vehículos (abajo del buscador y arriba de la ficha) */}
+        {/* 2. Grilla / tabla de clientes y vehículos */}
         <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h3 className="text-sm font-black text-stone-900 flex items-center gap-1.5">
@@ -646,7 +728,7 @@ export default function ClientesVehiculos() {
           )}
         </div>
 
-        {/* 3. Ficha del vehículo seleccionado (debajo de la grilla, con foto del auto si tiene) */}
+        {/* 3. Ficha del vehículo seleccionado */}
         {ficha && ficha.vehiculo && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -709,6 +791,14 @@ export default function ClientesVehiculos() {
                 </div>
 
                 <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-stone-200">
+                  <button
+                    type="button"
+                    onClick={abrirModalEdicion}
+                    className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Editar / Foto
+                  </button>
                   <button
                     type="button"
                     onClick={imprimirHistorialPDF}
@@ -1051,6 +1141,227 @@ export default function ClientesVehiculos() {
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   {submitting ? "Guardando..." : "Guardar Ficha"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Editar Cliente + Vehículo + Foto */}
+      {editModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-lg w-full p-5 my-8 text-stone-900 shadow-2xl relative">
+            <button
+              type="button"
+              onClick={() => setEditModalOpen(false)}
+              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-base font-black text-stone-900 mb-0.5">
+              Editar Cliente y Vehículo
+            </h3>
+            <p className="text-xs text-stone-600 mb-3">
+              Actualizá los datos o subí una foto para verla en la ficha y en la
+              consulta por patente.
+            </p>
+
+            {editModalError && (
+              <div className="bg-red-100 border-l-4 border-red-600 text-red-900 p-2.5 rounded-r-lg flex items-center gap-2 mb-3 text-xs font-bold">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{editModalError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleEditSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Nombre y Apellido del Cliente *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editFormData.nombre_completo}
+                  onChange={(e) =>
+                    setEditFormData({
+                      ...editFormData,
+                      nombre_completo: e.target.value,
+                    })
+                  }
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-medium"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Teléfono WhatsApp *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editFormData.telefono}
+                    onChange={(e) =>
+                      setEditFormData({
+                        ...editFormData,
+                        telefono: e.target.value,
+                      })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Email (Opcional)
+                  </label>
+                  <input
+                    type="email"
+                    value={editFormData.email}
+                    onChange={(e) =>
+                      setEditFormData({
+                        ...editFormData,
+                        email: e.target.value,
+                      })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Patente *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={10}
+                    value={editFormData.patente}
+                    onChange={(e) =>
+                      setEditFormData({
+                        ...editFormData,
+                        patente: e.target.value.toUpperCase(),
+                      })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Marca *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editFormData.marca}
+                    onChange={(e) =>
+                      setEditFormData({
+                        ...editFormData,
+                        marca: e.target.value,
+                      })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Modelo *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editFormData.modelo}
+                    onChange={(e) =>
+                      setEditFormData({
+                        ...editFormData,
+                        modelo: e.target.value,
+                      })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Año
+                  </label>
+                  <input
+                    type="text"
+                    value={editFormData.anio}
+                    onChange={(e) =>
+                      setEditFormData({ ...editFormData, anio: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Kilometraje Actual
+                  </label>
+                  <input
+                    type="text"
+                    value={editFormData.kilometraje}
+                    onChange={(e) =>
+                      setEditFormData({
+                        ...editFormData,
+                        kilometraje: e.target.value,
+                      })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Foto del Vehículo
+                </label>
+                {editFotoActual && !editArchivoFoto && (
+                  <p className="text-[11px] text-stone-500 font-semibold mb-1.5">
+                    Ya tiene una foto cargada. Elegí otra solo si querés
+                    reemplazarla.
+                  </p>
+                )}
+                <label className="inline-flex items-center gap-2 bg-stone-50 hover:bg-stone-100 border border-stone-300 rounded-lg px-3 py-2 font-bold text-stone-800 cursor-pointer">
+                  <Upload className="w-4 h-4 text-amber-700" />
+                  <span>
+                    {editArchivoFoto
+                      ? editArchivoFoto.name
+                      : "Elegir nueva imagen"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      setEditArchivoFoto(f);
+                      e.target.value = "";
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <div className="pt-3 flex justify-end gap-2 border-t border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-stone-300 font-bold text-stone-700 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSubmitting}
+                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {editSubmitting ? "Guardando..." : "Guardar Cambios"}
                 </button>
               </div>
             </form>
