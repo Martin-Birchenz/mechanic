@@ -11,13 +11,27 @@ import {
   Search,
   Percent,
   Image as ImageIcon,
+  Upload,
 } from "lucide-react";
+import { subirACloudinary } from "../../utils/cloudinary";
 
 const TIPOS_CATALOGO = [
   { value: "REPUESTO", label: "Repuesto" },
   { value: "LUBRICANTE", label: "Lubricante" },
   { value: "MANO_DE_OBRA", label: "Mano de obra" },
 ];
+
+function parsearNumeroAR(val) {
+  if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+  if (!val) return 0;
+  const limpio = String(val)
+    .trim()
+    .replace(/\s+/g, "")
+    .replace(/\.(?=\d{3}(\D|$))/g, "")
+    .replace(",", ".");
+  const n = parseFloat(limpio);
+  return Number.isNaN(n) ? 0 : n;
+}
 
 export default function StockRepuestos() {
   const [items, setItems] = useState([]);
@@ -26,15 +40,15 @@ export default function StockRepuestos() {
   const [notif, setNotif] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  // Filtros y densidad ERP
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
   const [soloBajos, setSoloBajos] = useState(false);
   const [seleccionados, setSeleccionados] = useState([]);
 
-  // Actualización masiva de precios
   const [porcentajeMasivo, setPorcentajeMasivo] = useState("");
   const [aplicandoMasivo, setAplicandoMasivo] = useState(false);
+
+  const [subiendoFoto, setSubiendoFoto] = useState(false);
 
   const [form, setForm] = useState({
     tipo: "REPUESTO",
@@ -70,6 +84,24 @@ export default function StockRepuestos() {
     setTimeout(() => setNotif(null), 3500);
   };
 
+  const handleArchivoStock = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setSubiendoFoto(true);
+      setErrorMsg(null);
+      const urlSubida = await subirACloudinary(file, "gestorcar/stock");
+      setForm((prev) => ({ ...prev, foto_url: urlSubida }));
+      mostrarAviso("Imagen subida a Cloudinary");
+    } catch (err) {
+      setErrorMsg("No se pudo subir la imagen: " + err.message);
+    } finally {
+      setSubiendoFoto(false);
+      e.target.value = "";
+    }
+  };
+
   const handleCrear = async (e) => {
     e.preventDefault();
     try {
@@ -77,11 +109,15 @@ export default function StockRepuestos() {
       const payload = {
         ...form,
         stock_actual:
-          form.tipo === "MANO_DE_OBRA" ? 0 : Number(form.stock_actual || 0),
+          form.tipo === "MANO_DE_OBRA"
+            ? 0
+            : Math.max(0, Math.round(parsearNumeroAR(form.stock_actual))),
         stock_minimo:
-          form.tipo === "MANO_DE_OBRA" ? 0 : Number(form.stock_minimo || 0),
-        precio_costo: Number(form.precio_costo || 0),
-        precio_venta: Number(form.precio_venta || 0),
+          form.tipo === "MANO_DE_OBRA"
+            ? 0
+            : Math.max(0, Math.round(parsearNumeroAR(form.stock_minimo))),
+        precio_costo: Math.max(0, parsearNumeroAR(form.precio_costo)),
+        precio_venta: Math.max(0, parsearNumeroAR(form.precio_venta)),
         foto_url: form.foto_url.trim() || null,
       };
       await apiFetch("/gestion/stock", {
@@ -174,10 +210,9 @@ export default function StockRepuestos() {
     }
   };
 
-  // Actualización masiva de precios sobre seleccionados (o todos los filtrados si no hay selección)
   const handleActualizarPreciosMasivo = async (e) => {
     e.preventDefault();
-    const pct = Number(porcentajeMasivo);
+    const pct = parsearNumeroAR(porcentajeMasivo);
     if (!pct || Number.isNaN(pct)) return;
 
     const objetivoIds =
@@ -285,7 +320,6 @@ export default function StockRepuestos() {
           </div>
         )}
 
-        {/* Cabecera + KPIs compactos de alta densidad */}
         <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -342,7 +376,6 @@ export default function StockRepuestos() {
           </div>
         </div>
 
-        {/* Barra de filtros + Actualización masiva de precios */}
         <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative min-w-[200px] flex-1 max-w-xs">
@@ -393,8 +426,7 @@ export default function StockRepuestos() {
             </span>
             <div className="relative w-24">
               <input
-                type="number"
-                step="0.1"
+                type="text"
                 value={porcentajeMasivo}
                 onChange={(e) => setPorcentajeMasivo(e.target.value)}
                 placeholder="+15"
@@ -412,7 +444,6 @@ export default function StockRepuestos() {
           </form>
         </div>
 
-        {/* Tabla densa de catálogo */}
         <div className="bg-white border border-stone-300 rounded-xl shadow-xs overflow-hidden">
           {loading ? (
             <div className="p-8 text-center text-xs font-bold text-stone-500">
@@ -636,19 +667,32 @@ export default function StockRepuestos() {
                     className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
                   />
                 </div>
-                <div>
-                  <label className="block font-extrabold text-stone-700 mb-1">
-                    URL de Foto (opcional)
-                  </label>
+
+                <div className="flex gap-1.5">
                   <input
                     type="text"
-                    placeholder="https://... o /img.jpg"
+                    placeholder={
+                      subiendoFoto ? "Subiendo..." : "https://... o archivo"
+                    }
                     value={form.foto_url}
                     onChange={(e) =>
                       setForm({ ...form, foto_url: e.target.value })
                     }
-                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
+                    className="w-full border border-stone-300 rounded-lg px-2 py-2"
                   />
+                  <label
+                    title="Subir imagen a Cloudinary"
+                    className="px-2.5 py-2 bg-stone-100 hover:bg-stone-200 border border-stone-300 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-stone-700" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={subiendoFoto}
+                      onChange={handleArchivoStock}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
               </div>
 
@@ -659,7 +703,7 @@ export default function StockRepuestos() {
                       Cantidad Inicial
                     </label>
                     <input
-                      type="number"
+                      type="text"
                       value={form.stock_actual}
                       onChange={(e) =>
                         setForm({ ...form, stock_actual: e.target.value })
@@ -672,7 +716,7 @@ export default function StockRepuestos() {
                       Alerta Stock Mínimo
                     </label>
                     <input
-                      type="number"
+                      type="text"
                       value={form.stock_minimo}
                       onChange={(e) =>
                         setForm({ ...form, stock_minimo: e.target.value })
@@ -689,7 +733,7 @@ export default function StockRepuestos() {
                     Precio Costo ($)
                   </label>
                   <input
-                    type="number"
+                    type="text"
                     value={form.precio_costo}
                     onChange={(e) =>
                       setForm({ ...form, precio_costo: e.target.value })
@@ -702,7 +746,7 @@ export default function StockRepuestos() {
                     Precio Venta ($)
                   </label>
                   <input
-                    type="number"
+                    type="text"
                     value={form.precio_venta}
                     onChange={(e) =>
                       setForm({ ...form, precio_venta: e.target.value })

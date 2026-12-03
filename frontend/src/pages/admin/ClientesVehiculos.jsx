@@ -48,6 +48,7 @@ export default function ClientesVehiculos() {
 
   const [listaVehiculos, setListaVehiculos] = useState([]);
   const [loadingLista, setLoadingLista] = useState(true);
+  const [filtroLista, setFiltroLista] = useState("");
   const [patenteInput, setPatenteInput] = useState(patenteQuery || "");
   const [ficha, setFicha] = useState(null);
   const [loadingFicha, setLoadingFicha] = useState(false);
@@ -111,7 +112,7 @@ export default function ClientesVehiculos() {
   }, [patenteQuery]);
 
   const vehiculosFiltrados = useMemo(() => {
-    const q = patenteInput.trim().toLowerCase();
+    const q = filtroLista.trim().toLowerCase();
     if (!q) return listaVehiculos;
     return listaVehiculos.filter(
       (v) =>
@@ -120,13 +121,14 @@ export default function ClientesVehiculos() {
         v.marca?.toLowerCase().includes(q) ||
         v.modelo?.toLowerCase().includes(q),
     );
-  }, [listaVehiculos, patenteInput]);
+  }, [listaVehiculos, filtroLista]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    if (patenteInput.trim()) {
-      buscarFicha(patenteInput);
-    }
+    const texto = patenteInput.trim();
+    if (!texto) return;
+    setFiltroLista(texto);
+    buscarFicha(texto);
   };
 
   const handleCopiarLinkHistorial = async () => {
@@ -393,7 +395,6 @@ export default function ClientesVehiculos() {
       <AdminNavbar />
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
-        {/* Cabecera + KPIs compactos */}
         <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -457,8 +458,10 @@ export default function ClientesVehiculos() {
                 type="text"
                 value={patenteInput}
                 onChange={(e) => {
-                  setPatenteInput(e.target.value.toUpperCase());
-                  if (!e.target.value.trim()) {
+                  const val = e.target.value.toUpperCase();
+                  setPatenteInput(val);
+                  setFiltroLista(val);
+                  if (!val.trim()) {
                     setFicha(null);
                     setError(null);
                   }
@@ -492,129 +495,7 @@ export default function ClientesVehiculos() {
           )}
         </div>
 
-        {/* Lista de clientes y vehículos */}
-        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-black text-stone-900 flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-amber-600" />
-              Clientes y Vehículos ({vehiculosFiltrados.length})
-            </h3>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setVistaTabla((v) => !v)}
-                className="px-2.5 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 font-extrabold text-[11px] text-stone-800 cursor-pointer"
-              >
-                {vistaTabla ? "Grilla" : "Tabla densa"}
-              </button>
-              {ficha && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFicha(null);
-                    setPatenteInput("");
-                    setError(null);
-                  }}
-                  className="text-[11px] font-extrabold text-amber-700 hover:underline cursor-pointer"
-                >
-                  Limpiar selección
-                </button>
-              )}
-            </div>
-          </div>
-
-          {loadingLista ? (
-            <p className="text-stone-500 py-4 font-bold">
-              Cargando clientes...
-            </p>
-          ) : vehiculosFiltrados.length === 0 ? (
-            <div className="text-center py-6 text-stone-500">
-              Todavía no hay clientes cargados en este taller. Tocá{" "}
-              <strong className="text-stone-900">"Ingresar Auto"</strong> para
-              registrar el primero.
-            </div>
-          ) : vistaTabla ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
-                    <th className="py-2 px-3">Patente</th>
-                    <th className="py-2 px-3">Vehículo</th>
-                    <th className="py-2 px-3">Cliente</th>
-                    <th className="py-2 px-3">Teléfono</th>
-                    <th className="py-2 px-3 text-right">Ficha</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-200">
-                  {vehiculosFiltrados.map((v) => (
-                    <tr key={v.id} className="hover:bg-stone-50">
-                      <td className="py-2 px-3 font-mono font-black">
-                        <span className="bg-stone-900 text-white px-2 py-0.5 rounded text-[11px]">
-                          {v.patente}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 font-extrabold text-stone-900">
-                        {v.marca} {v.modelo}
-                      </td>
-                      <td className="py-2 px-3 font-semibold text-stone-700">
-                        {v.cliente_nombre}
-                      </td>
-                      <td className="py-2 px-3 font-mono text-stone-600">
-                        {v.telefono || "-"}
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => buscarFicha(v.patente)}
-                          className="text-amber-800 hover:underline font-extrabold cursor-pointer"
-                        >
-                          Abrir →
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {vehiculosFiltrados.map((v) => {
-                const seleccionado = ficha?.vehiculo?.patente === v.patente;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => buscarFicha(v.patente)}
-                    className={`text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${
-                      seleccionado
-                        ? "bg-amber-50 border-amber-500 shadow-xs"
-                        : "bg-stone-50 border-stone-200 hover:border-stone-400"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className="font-mono font-black text-[11px] bg-stone-900 text-white px-2 py-0.5 rounded">
-                          {v.patente}
-                        </span>
-                        <span className="text-xs font-extrabold text-stone-900 truncate">
-                          {v.marca} {v.modelo}
-                        </span>
-                      </div>
-                      <p className="text-[11px] font-semibold text-stone-600 truncate">
-                        {v.cliente_nombre} · {v.telefono}
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-extrabold text-amber-700 shrink-0">
-                      Ver →
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Ficha del vehículo seleccionado */}
+        {/* Ficha del vehículo seleccionado arriba cuando está abierta */}
         {ficha && ficha.vehiculo && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -732,7 +613,6 @@ export default function ClientesVehiculos() {
               </div>
             </div>
 
-            {/* Historial */}
             <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs text-xs">
               <h3 className="text-sm font-black text-stone-900 mb-3 flex items-center gap-1.5">
                 <History className="w-4 h-4 text-amber-600" />
@@ -809,6 +689,132 @@ export default function ClientesVehiculos() {
             </div>
           </div>
         )}
+
+        {/* Lista de clientes y vehículos (siempre visible sin perder otros registros al elegir uno) */}
+        <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-black text-stone-900 flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-amber-600" />
+              Clientes y Vehículos ({vehiculosFiltrados.length})
+            </h3>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setVistaTabla((v) => !v)}
+                className="px-2.5 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 font-extrabold text-[11px] text-stone-800 cursor-pointer"
+              >
+                {vistaTabla ? "Grilla" : "Tabla densa"}
+              </button>
+              {ficha && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFicha(null);
+                    setError(null);
+                  }}
+                  className="text-[11px] font-extrabold text-amber-700 hover:underline cursor-pointer"
+                >
+                  Cerrar ficha
+                </button>
+              )}
+            </div>
+          </div>
+
+          {loadingLista ? (
+            <p className="text-stone-500 py-4 font-bold">
+              Cargando clientes...
+            </p>
+          ) : vehiculosFiltrados.length === 0 ? (
+            <div className="text-center py-6 text-stone-500">
+              No hay vehículos que coincidan con el filtro actual.
+            </div>
+          ) : vistaTabla ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                    <th className="py-2 px-3">Patente</th>
+                    <th className="py-2 px-3">Vehículo</th>
+                    <th className="py-2 px-3">Cliente</th>
+                    <th className="py-2 px-3">Teléfono</th>
+                    <th className="py-2 px-3 text-right">Ficha</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-200">
+                  {vehiculosFiltrados.map((v) => (
+                    <tr
+                      key={v.id}
+                      className={
+                        ficha?.vehiculo?.patente === v.patente
+                          ? "bg-amber-50/70"
+                          : "hover:bg-stone-50"
+                      }
+                    >
+                      <td className="py-2 px-3 font-mono font-black">
+                        <span className="bg-stone-900 text-white px-2 py-0.5 rounded text-[11px]">
+                          {v.patente}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-extrabold text-stone-900">
+                        {v.marca} {v.modelo}
+                      </td>
+                      <td className="py-2 px-3 font-semibold text-stone-700">
+                        {v.cliente_nombre}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-stone-600">
+                        {v.telefono || "-"}
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => buscarFicha(v.patente)}
+                          className="text-amber-800 hover:underline font-extrabold cursor-pointer"
+                        >
+                          Abrir →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {vehiculosFiltrados.map((v) => {
+                const seleccionado = ficha?.vehiculo?.patente === v.patente;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => buscarFicha(v.patente)}
+                    className={`text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${
+                      seleccionado
+                        ? "bg-amber-50 border-amber-500 shadow-xs"
+                        : "bg-stone-50 border-stone-200 hover:border-stone-400"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className="font-mono font-black text-[11px] bg-stone-900 text-white px-2 py-0.5 rounded">
+                          {v.patente}
+                        </span>
+                        <span className="text-xs font-extrabold text-stone-900 truncate">
+                          {v.marca} {v.modelo}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-stone-600 truncate">
+                        {v.cliente_nombre} · {v.telefono}
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-amber-700 shrink-0">
+                      Ver →
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </main>
 
       {/* Modal Nuevo Cliente + Vehículo */}

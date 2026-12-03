@@ -18,6 +18,7 @@ import {
   X,
   Upload,
 } from "lucide-react";
+import { subirACloudinary } from "../../utils/cloudinary";
 
 const ESTADOS = [
   { value: "INGRESADO", label: "1. Ingresado" },
@@ -85,6 +86,7 @@ export default function OrdenesTrabajo() {
   const [fotoUrl, setFotoUrl] = useState("");
   const [fotoEtiqueta, setFotoEtiqueta] = useState("");
   const [guardandoFoto, setGuardandoFoto] = useState(false);
+  const [subiendoFoto, setSubiendoFoto] = useState(false);
 
   const loadOrdenes = async () => {
     try {
@@ -168,16 +170,24 @@ export default function OrdenesTrabajo() {
     }
   };
 
-  const handleArchivoFoto = (e) => {
+  const handleArchivoFoto = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setFotoUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+
+    try {
+      setSubiendoFoto(true);
+      setErrorMsg(null);
+      const urlSubida = await subirACloudinary(file, "gestorcar/ordenes");
+      setFotoUrl(urlSubida);
+      mostrarAviso(
+        "Foto subida a Cloudinary. Tocá 'Agregar foto' para guardarla en la O.T.",
+      );
+    } catch (err) {
+      setErrorMsg("No se pudo subir la foto: " + err.message);
+    } finally {
+      setSubiendoFoto(false);
+      e.target.value = "";
+    }
   };
 
   const handleGuardarFoto = async (e) => {
@@ -888,10 +898,15 @@ export default function OrdenesTrabajo() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50 border border-stone-300 px-3 py-1.5 rounded-lg font-bold text-stone-800 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Subir desde dispositivo</span>
+                  <span>
+                    {subiendoFoto
+                      ? "Subiendo a Cloudinary..."
+                      : "Subir desde dispositivo"}
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={subiendoFoto || guardandoFoto}
                     onChange={handleArchivoFoto}
                     className="hidden"
                   />
