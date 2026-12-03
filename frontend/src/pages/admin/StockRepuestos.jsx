@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../../api/client";
+import { subirACloudinary } from "../../utils/cloudinary";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
   Package,
@@ -13,14 +14,26 @@ import {
   Image as ImageIcon,
   Upload,
   Trash2,
+  Pencil,
 } from "lucide-react";
-import { subirACloudinary } from "../../utils/cloudinary";
 
 const TIPOS_CATALOGO = [
   { value: "REPUESTO", label: "Repuesto" },
   { value: "LUBRICANTE", label: "Lubricante" },
   { value: "MANO_DE_OBRA", label: "Mano de obra" },
 ];
+
+const FORM_INICIAL = {
+  tipo: "REPUESTO",
+  codigo: "",
+  nombre: "",
+  marca: "",
+  stock_actual: 1,
+  stock_minimo: 2,
+  precio_costo: 0,
+  precio_venta: 0,
+  foto_url: "",
+};
 
 function parsearNumeroAR(val) {
   if (typeof val === "number") return Number.isFinite(val) ? val : 0;
@@ -40,28 +53,25 @@ export default function StockRepuestos() {
   const [errorMsg, setErrorMsg] = useState(null);
   const [notif, setNotif] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [subiendoFoto, setSubiendoFoto] = useState(false);
 
+  // Modal de edición
+  const [editandoItem, setEditandoItem] = useState(null);
+  const [editForm, setEditForm] = useState(FORM_INICIAL);
+  const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+  const [subiendoFotoEdicion, setSubiendoFotoEdicion] = useState(false);
+
+  // Filtros y densidad ERP
   const [busqueda, setBusqueda] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
   const [soloBajos, setSoloBajos] = useState(false);
   const [seleccionados, setSeleccionados] = useState([]);
 
+  // Actualización masiva de precios
   const [porcentajeMasivo, setPorcentajeMasivo] = useState("");
   const [aplicandoMasivo, setAplicandoMasivo] = useState(false);
 
-  const [subiendoFoto, setSubiendoFoto] = useState(false);
-
-  const [form, setForm] = useState({
-    tipo: "REPUESTO",
-    codigo: "",
-    nombre: "",
-    marca: "",
-    stock_actual: 1,
-    stock_minimo: 2,
-    precio_costo: 0,
-    precio_venta: 0,
-    foto_url: "",
-  });
+  const [form, setForm] = useState(FORM_INICIAL);
 
   const cargarStock = async () => {
     try {
@@ -103,20 +113,37 @@ export default function StockRepuestos() {
     }
   };
 
+  const handleArchivoEdicion = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setSubiendoFotoEdicion(true);
+      setErrorMsg(null);
+      const urlSubida = await subirACloudinary(file, "gestorcar/stock");
+      setEditForm((prev) => ({ ...prev, foto_url: urlSubida }));
+      mostrarAviso("Imagen actualizada en Cloudinary");
+    } catch (err) {
+      setErrorMsg("No se pudo subir la imagen: " + err.message);
+    } finally {
+      setSubiendoFotoEdicion(false);
+      e.target.value = "";
+    }
+  };
+
   const handleCrear = async (e) => {
     e.preventDefault();
     try {
       setErrorMsg(null);
+      const esServicio = form.tipo === "MANO_DE_OBRA";
       const payload = {
         ...form,
-        stock_actual:
-          form.tipo === "MANO_DE_OBRA"
-            ? 0
-            : Math.max(0, Math.round(parsearNumeroAR(form.stock_actual))),
-        stock_minimo:
-          form.tipo === "MANO_DE_OBRA"
-            ? 0
-            : Math.max(0, Math.round(parsearNumeroAR(form.stock_minimo))),
+        stock_actual: esServicio
+          ? 0
+          : Math.max(0, Math.round(parsearNumeroAR(form.stock_actual))),
+        stock_minimo: esServicio
+          ? 0
+          : Math.max(0, Math.round(parsearNumeroAR(form.stock_minimo))),
         precio_costo: Math.max(0, parsearNumeroAR(form.precio_costo)),
         precio_venta: Math.max(0, parsearNumeroAR(form.precio_venta)),
         foto_url: form.foto_url.trim() || null,
@@ -126,21 +153,70 @@ export default function StockRepuestos() {
         body: JSON.stringify(payload),
       });
       setModalOpen(false);
-      setForm({
-        tipo: "REPUESTO",
-        codigo: "",
-        nombre: "",
-        marca: "",
-        stock_actual: 1,
-        stock_minimo: 2,
-        precio_costo: 0,
-        precio_venta: 0,
-        foto_url: "",
-      });
+      setForm(FORM_INICIAL);
       mostrarAviso("Ítem agregado al catálogo");
       cargarStock();
     } catch (err) {
       setErrorMsg(err.message);
+    }
+  };
+
+  const abrirEditarItem = (item) => {
+    setErrorMsg(null);
+    setEditandoItem(item);
+    setEditForm({
+      tipo: (item.tipo || "REPUESTO").toUpperCase(),
+      codigo: item.codigo || "",
+      nombre: item.nombre || "",
+      marca: item.marca || "",
+      stock_actual: item.stock_actual ?? 0,
+      stock_minimo: item.stock_minimo ?? 0,
+      precio_costo: item.precio_costo ?? 0,
+      precio_venta: item.precio_venta ?? 0,
+      foto_url: item.foto_url || "",
+    });
+  };
+
+  const handleGuardarEdicion = async (e) => {
+    e.preventDefault();
+    if (!editandoItem) return;
+
+    try {
+      setGuardandoEdicion(true);
+      setErrorMsg(null);
+      const esServicio = editForm.tipo === "MANO_DE_OBRA";
+      const payload = {
+        tipo: editForm.tipo,
+        codigo: editForm.codigo.trim() || null,
+        nombre: editForm.nombre.trim(),
+        marca: editForm.marca.trim() || null,
+        stock_actual: esServicio
+          ? 0
+          : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_actual))),
+        stock_minimo: esServicio
+          ? 0
+          : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_minimo))),
+        precio_costo: Math.max(0, parsearNumeroAR(editForm.precio_costo)),
+        precio_venta: Math.max(0, parsearNumeroAR(editForm.precio_venta)),
+        foto_url: editForm.foto_url.trim() || null,
+      };
+
+      await apiFetch(`/gestion/stock/${editandoItem.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === editandoItem.id ? { ...it, ...payload } : it,
+        ),
+      );
+      setEditandoItem(null);
+      mostrarAviso(`"${payload.nombre}" actualizado`);
+    } catch (err) {
+      setErrorMsg("No se pudo actualizar el ítem: " + err.message);
+    } finally {
+      setGuardandoEdicion(false);
     }
   };
 
@@ -162,6 +238,25 @@ export default function StockRepuestos() {
       );
     } catch (err) {
       setErrorMsg(err.message);
+    }
+  };
+
+  const handleEliminarItem = async (item) => {
+    const ok = window.confirm(
+      `¿Eliminar "${item.nombre}" del catálogo de stock?`,
+    );
+    if (!ok) return;
+
+    try {
+      setErrorMsg(null);
+      await apiFetch(`/gestion/stock/${item.id}`, {
+        method: "DELETE",
+      });
+      setItems((prev) => prev.filter((it) => it.id !== item.id));
+      setSeleccionados((prev) => prev.filter((id) => id !== item.id));
+      mostrarAviso(`"${item.nombre}" eliminado del catálogo`);
+    } catch (err) {
+      setErrorMsg("No se pudo eliminar el ítem: " + err.message);
     }
   };
 
@@ -292,25 +387,6 @@ export default function StockRepuestos() {
     0,
   );
 
-  const handleEliminarItem = async (item) => {
-    const ok = window.confirm(
-      `¿Eliminar "${item.nombre}" del catálogo de stock?`,
-    );
-    if (!ok) return;
-
-    try {
-      setErrorMsg(null);
-      await apiFetch(`/gestion/stock/${item.id}`, {
-        method: "DELETE",
-      });
-      setItems((prev) => prev.filter((it) => it.id !== item.id));
-      setSeleccionados((prev) => prev.filter((id) => id !== item.id));
-      mostrarAviso(`"${item.nombre}" eliminado del catálogo`);
-    } catch (err) {
-      setErrorMsg("No se pudo eliminar el ítem: " + err.message);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
@@ -347,12 +423,13 @@ export default function StockRepuestos() {
                 Catálogo Unificado: Repuestos, Lubricantes y Mano de Obra
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Inventario, ajuste masivo de precios por lote y control rápido
-                de unidades.
+                Inventario, edición individual, ajuste masivo de precios por
+                lote y control rápido de unidades.
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => setModalOpen(true)}
               className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
             >
@@ -504,7 +581,7 @@ export default function StockRepuestos() {
                     <th className="py-2.5 px-3 text-right">Costo</th>
                     <th className="py-2.5 px-3 text-right">Venta</th>
                     <th className="py-2.5 px-3">Stock</th>
-                    <th className="py-2.5 px-3 text-right">Ajuste rápido</th>
+                    <th className="py-2.5 px-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-200">
@@ -590,19 +667,27 @@ export default function StockRepuestos() {
                               <button
                                 type="button"
                                 onClick={() => handleAjustar(it.id, -1)}
-                                className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-black px-2.5 py-1 rounded text-[11px] cursor-pointer"
+                                className="bg-stone-200 hover:bg-stone-300 text-stone-900 font-black px-2 py-1 rounded text-[11px] cursor-pointer"
                               >
                                 -1
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleAjustar(it.id, 1)}
-                                className="bg-stone-900 hover:bg-stone-700 text-white font-black px-2.5 py-1 rounded text-[11px] cursor-pointer"
+                                className="bg-stone-900 hover:bg-stone-700 text-white font-black px-2 py-1 rounded text-[11px] cursor-pointer"
                               >
                                 +1
                               </button>
                             </>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => abrirEditarItem(it)}
+                            title="Editar ítem"
+                            className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 px-2 py-1 rounded text-[11px] inline-flex items-center align-middle cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleEliminarItem(it)}
@@ -622,10 +707,12 @@ export default function StockRepuestos() {
         </div>
       </main>
 
+      {/* Modal Crear Ítem */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
             <button
+              type="button"
               onClick={() => setModalOpen(false)}
               className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
             >
@@ -697,32 +784,36 @@ export default function StockRepuestos() {
                     className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
                   />
                 </div>
-
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    placeholder={
-                      subiendoFoto ? "Subiendo..." : "https://... o archivo"
-                    }
-                    value={form.foto_url}
-                    onChange={(e) =>
-                      setForm({ ...form, foto_url: e.target.value })
-                    }
-                    className="w-full border border-stone-300 rounded-lg px-2 py-2"
-                  />
-                  <label
-                    title="Subir imagen a Cloudinary"
-                    className="px-2.5 py-2 bg-stone-100 hover:bg-stone-200 border border-stone-300 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-stone-700" />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={subiendoFoto}
-                      onChange={handleArchivoStock}
-                      className="hidden"
-                    />
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Foto (archivo o URL)
                   </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      placeholder={
+                        subiendoFoto ? "Subiendo..." : "https://... o archivo"
+                      }
+                      value={form.foto_url}
+                      onChange={(e) =>
+                        setForm({ ...form, foto_url: e.target.value })
+                      }
+                      className="w-full border border-stone-300 rounded-lg px-2 py-2"
+                    />
+                    <label
+                      title="Subir imagen a Cloudinary"
+                      className="px-2.5 py-2 bg-stone-100 hover:bg-stone-200 border border-stone-300 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-stone-700" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={subiendoFoto}
+                        onChange={handleArchivoStock}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -796,10 +887,213 @@ export default function StockRepuestos() {
                 </button>
                 <button
                   type="submit"
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold px-4 py-2 rounded-lg flex items-center gap-1 cursor-pointer"
+                  disabled={subiendoFoto}
+                  className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-extrabold px-4 py-2 rounded-lg flex items-center gap-1 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Guardar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Editar Ítem */}
+      {editandoItem && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
+            <button
+              type="button"
+              onClick={() => setEditandoItem(null)}
+              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <h3 className="text-base font-black text-stone-900 mb-3">
+              Editar Ítem #{editandoItem.id}
+            </h3>
+            <form onSubmit={handleGuardarEdicion} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Rubro
+                  </label>
+                  <select
+                    value={editForm.tipo}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, tipo: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-bold bg-white"
+                  >
+                    {TIPOS_CATALOGO.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Código
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Opcional"
+                    value={editForm.codigo}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, codigo: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Nombre *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.nombre}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, nombre: e.target.value })
+                  }
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-semibold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Marca / Categoría
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.marca}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, marca: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Foto (archivo o URL)
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      placeholder={
+                        subiendoFotoEdicion
+                          ? "Subiendo..."
+                          : "https://... o archivo"
+                      }
+                      value={editForm.foto_url}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, foto_url: e.target.value })
+                      }
+                      className="w-full border border-stone-300 rounded-lg px-2 py-2"
+                    />
+                    <label
+                      title="Subir imagen a Cloudinary"
+                      className="px-2.5 py-2 bg-stone-100 hover:bg-stone-200 border border-stone-300 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-stone-700" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={subiendoFotoEdicion}
+                        onChange={handleArchivoEdicion}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {editForm.tipo !== "MANO_DE_OBRA" && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-extrabold text-stone-700 mb-1">
+                      Stock Actual
+                    </label>
+                    <input
+                      type="text"
+                      value={editForm.stock_actual}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          stock_actual: e.target.value,
+                        })
+                      }
+                      className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold text-stone-700 mb-1">
+                      Alerta Stock Mínimo
+                    </label>
+                    <input
+                      type="text"
+                      value={editForm.stock_minimo}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          stock_minimo: e.target.value,
+                        })
+                      }
+                      className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Precio Costo ($)
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.precio_costo}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, precio_costo: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Precio Venta ($)
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.precio_venta}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, precio_venta: e.target.value })
+                    }
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditandoItem(null)}
+                  className="px-3.5 py-2 rounded-lg border border-stone-300 font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoEdicion || subiendoFotoEdicion}
+                  className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-extrabold px-4 py-2 rounded-lg flex items-center gap-1 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {guardandoEdicion ? "Guardando..." : "Guardar cambios"}
                 </button>
               </div>
             </form>
