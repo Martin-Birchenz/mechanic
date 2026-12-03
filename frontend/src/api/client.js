@@ -33,6 +33,14 @@ export async function apiFetch(endpoint, options = {}) {
   }
 
   if (!response.ok) {
+    // Si el token venció o es inválido (y no estamos intentando loguearnos), limpiamos sesión
+    if (response.status === 401 && !endpoint.includes("/auth/login")) {
+      localStorage.removeItem("taller_token");
+      localStorage.removeItem("taller_user");
+      localStorage.removeItem("superadmin_taller_id");
+      window.dispatchEvent(new Event("auth:unauthorized"));
+    }
+
     const serverMessage =
       data?.message ||
       data?.error ||

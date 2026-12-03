@@ -1,4 +1,10 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
 import { apiFetch } from "../api/client";
 
 const AuthContext = createContext(null);
@@ -8,8 +14,15 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const logout = useCallback(() => {
+    localStorage.removeItem("taller_token");
+    localStorage.removeItem("taller_user");
+    localStorage.removeItem("superadmin_taller_id");
+    setToken(null);
+    setUser(null);
+  }, []);
+
   useEffect(() => {
-    // Al montar la app, verificamos si hay sesión persistida
     const storedToken = localStorage.getItem("taller_token");
     const storedUser = localStorage.getItem("taller_user");
 
@@ -26,6 +39,15 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }, []);
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      logout();
+    };
+    window.addEventListener("auth:unauthorized", handleUnauthorized);
+    return () =>
+      window.removeEventListener("auth:unauthorized", handleUnauthorized);
+  }, [logout]);
+
   const login = async (email, password) => {
     const res = await apiFetch("/auth/login", {
       method: "POST",
@@ -34,7 +56,7 @@ export function AuthProvider({ children }) {
 
     const { token: jwtToken, user: userData } = res.data;
 
-    // Persistimos en localStorage
+    localStorage.removeItem("superadmin_taller_id");
     localStorage.setItem("taller_token", jwtToken);
     localStorage.setItem("taller_user", JSON.stringify(userData));
 
@@ -44,19 +66,12 @@ export function AuthProvider({ children }) {
     return userData;
   };
 
-  const logout = () => {
-    localStorage.removeItem("taller_token");
-    localStorage.removeItem("taller_user");
-    setToken(null);
-    setUser(null);
-  };
-
   return (
     <AuthContext.Provider
       value={{
         user,
         token,
-        isAuthenticated: !!token,
+        isAuthenticated: Boolean(token),
         loading,
         login,
         logout,

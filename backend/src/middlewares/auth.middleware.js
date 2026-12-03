@@ -17,11 +17,20 @@ const authenticate = (req, res, next) => {
       process.env.JWT_SECRET || "default_jwt_secret_dev",
     );
     req.user = decoded;
+
     const overrideTallerId = req.headers["x-taller-id"];
-    req.tallerId =
-      decoded.rol === "SUPERADMIN" && overrideTallerId
+    const parsedOverride =
+      overrideTallerId !== undefined && overrideTallerId !== ""
         ? Number(overrideTallerId)
+        : NaN;
+
+    req.tallerId =
+      decoded.rol === "SUPERADMIN" &&
+      Number.isInteger(parsedOverride) &&
+      parsedOverride > 0
+        ? parsedOverride
         : decoded.tallerId;
+
     next();
   } catch (err) {
     const error = new Error("Token inválido o expirado");
