@@ -12,6 +12,7 @@ import {
   Percent,
   Image as ImageIcon,
   Upload,
+  Trash2,
 } from "lucide-react";
 import { subirACloudinary } from "../../utils/cloudinary";
 
