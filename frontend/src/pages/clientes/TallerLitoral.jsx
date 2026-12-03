@@ -348,11 +348,11 @@ export default function TallerLitoral() {
 
             <div className="p-6 space-y-5">
               {resultadoPatente.vehiculo.foto_url && (
-                <div className="rounded-xl overflow-hidden border border-[#0b1d36]/20 bg-[#f4f7fb]">
+                <div className="rounded-xl overflow-hidden border border-[#0b1d36]/20 bg-[#f4f7fb] p-2 flex items-center justify-center">
                   <img
                     src={resultadoPatente.vehiculo.foto_url}
                     alt={`${resultadoPatente.vehiculo.marca} ${resultadoPatente.vehiculo.modelo} (${resultadoPatente.vehiculo.patente})`}
-                    className="w-full max-h-64 object-cover"
+                    className="w-full max-h-72 object-contain rounded-lg"
                   />
                 </div>
               )}
@@ -427,13 +427,15 @@ export default function TallerLitoral() {
                     {resultadoPatente.orden.fotos.map((f, idx) => (
                       <div
                         key={f.id || idx}
-                        className="border border-[#0b1d36]/15 rounded-xl p-2 bg-[#f4f7fb] space-y-1"
+                        className="border border-[#0b1d36]/15 rounded-xl p-2 bg-[#f4f7fb] space-y-1.5 flex flex-col justify-between"
                       >
-                        <img
-                          src={f.url}
-                          alt={f.etiqueta || `Foto ${idx + 1}`}
-                          className="w-full h-44 object-cover rounded-lg bg-slate-200"
-                        />
+                        <div className="bg-slate-200/60 rounded-lg p-1 flex items-center justify-center">
+                          <img
+                            src={f.url}
+                            alt={f.etiqueta || `Foto ${idx + 1}`}
+                            className="w-full max-h-60 object-contain rounded"
+                          />
+                        </div>
                         {f.etiqueta && (
                           <p className="text-xs font-bold text-[#0b1d36] px-1">
                             {f.etiqueta}
@@ -502,11 +504,11 @@ export default function TallerLitoral() {
                 key={foto.titulo}
                 className="bg-white border border-[#0b1d36]/15 rounded-2xl overflow-hidden shadow-sm flex flex-col"
               >
-                <div className="relative h-48 bg-[#0b1d36] overflow-hidden">
+                <div className="relative h-48 bg-[#0b1d36] overflow-hidden flex items-center justify-center p-2">
                   <img
                     src={foto.imagenUrl}
                     alt={foto.titulo}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                     loading="lazy"
                   />
                   <span className="absolute top-3 left-3 bg-[#0b1d36]/90 text-white border border-white/20 text-[11px] font-bold px-2.5 py-1 rounded-md">

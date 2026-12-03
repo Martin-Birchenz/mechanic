@@ -393,11 +393,11 @@ export default function PublicTracker() {
 
             <div className="p-5 space-y-4 text-xs sm:text-sm">
               {resultado.vehiculo.foto_url && (
-                <div className="rounded-xl overflow-hidden border border-stone-300 bg-stone-100">
+                <div className="rounded-xl overflow-hidden border border-stone-300 bg-stone-100 p-2 flex items-center justify-center">
                   <img
                     src={resultado.vehiculo.foto_url}
                     alt={`${resultado.vehiculo.marca} ${resultado.vehiculo.modelo} (${resultado.vehiculo.patente})`}
-                    className="w-full max-h-60 object-cover"
+                    className="w-full max-h-72 object-contain rounded-lg"
                   />
                 </div>
               )}
@@ -476,13 +476,15 @@ export default function PublicTracker() {
                     {resultado.orden.fotos.map((f, idx) => (
                       <div
                         key={f.id || idx}
-                        className="border border-stone-300 rounded-xl p-2 bg-stone-50 space-y-1"
+                        className="border border-stone-300 rounded-xl p-2 bg-stone-50 space-y-1.5 flex flex-col justify-between"
                       >
-                        <img
-                          src={f.url}
-                          alt={f.etiqueta || `Foto ${idx + 1}`}
-                          className="w-full h-40 object-cover rounded-lg bg-stone-200"
-                        />
+                        <div className="bg-stone-200/70 rounded-lg p-1 flex items-center justify-center">
+                          <img
+                            src={f.url}
+                            alt={f.etiqueta || `Foto ${idx + 1}`}
+                            className="w-full max-h-56 object-contain rounded"
+                          />
+                        </div>
                         {f.etiqueta && (
                           <p className="text-xs font-bold text-stone-700 px-1">
                             {f.etiqueta}

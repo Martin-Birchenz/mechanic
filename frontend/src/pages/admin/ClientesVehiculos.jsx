@@ -743,12 +743,12 @@ export default function ClientesVehiculos() {
                 </div>
 
                 {ficha.vehiculo.foto_url && (
-                  <div className="mb-3.5">
+                  <div className="mb-3.5 bg-stone-100 rounded-xl border border-stone-300 p-2 flex items-center justify-center">
                     <img
                       key={ficha.vehiculo.foto_url}
                       src={ficha.vehiculo.foto_url}
                       alt={`${ficha.vehiculo.marca} ${ficha.vehiculo.modelo} (${ficha.vehiculo.patente})`}
-                      className="w-full max-h-60 object-cover rounded-xl border border-stone-300 bg-stone-100"
+                      className="w-full max-h-72 object-contain rounded-lg"
                     />
                   </div>
                 )}
@@ -797,7 +797,7 @@ export default function ClientesVehiculos() {
                     className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
-                    Editar / Foto
+                    Editar
                   </button>
                   <button
                     type="button"
