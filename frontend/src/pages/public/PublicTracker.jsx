@@ -393,11 +393,11 @@ export default function PublicTracker() {
 
             <div className="p-5 space-y-4 text-xs sm:text-sm">
               {resultado.vehiculo.foto_url && (
-                <div className="rounded-xl overflow-hidden border border-stone-300 bg-stone-100 p-2 flex items-center justify-center">
+                <div className="w-full h-56 sm:h-64 rounded-xl overflow-hidden border-2 border-stone-800 bg-stone-900 flex items-center justify-center">
                   <img
                     src={resultado.vehiculo.foto_url}
                     alt={`${resultado.vehiculo.marca} ${resultado.vehiculo.modelo} (${resultado.vehiculo.patente})`}
-                    className="w-full max-h-72 object-contain rounded-lg"
+                    className="w-full h-full object-contain"
                   />
                 </div>
               )}
@@ -472,21 +472,21 @@ export default function PublicTracker() {
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-600 block mb-2">
                     Fotos del Trabajo ({resultado.orden.fotos.length})
                   </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {resultado.orden.fotos.map((f, idx) => (
                       <div
                         key={f.id || idx}
-                        className="border border-stone-300 rounded-xl p-2 bg-stone-50 space-y-1.5 flex flex-col justify-between"
+                        className="border border-stone-300 rounded-xl overflow-hidden bg-stone-50 flex flex-col"
                       >
-                        <div className="bg-stone-200/70 rounded-lg p-1 flex items-center justify-center">
+                        <div className="w-full h-44 sm:h-48 bg-stone-900 flex items-center justify-center">
                           <img
                             src={f.url}
                             alt={f.etiqueta || `Foto ${idx + 1}`}
-                            className="w-full max-h-56 object-contain rounded"
+                            className="w-full h-full object-contain"
                           />
                         </div>
                         {f.etiqueta && (
-                          <p className="text-xs font-bold text-stone-700 px-1">
+                          <p className="text-xs font-bold text-stone-800 px-3 py-2 bg-white border-t border-stone-200">
                             {f.etiqueta}
                           </p>
                         )}

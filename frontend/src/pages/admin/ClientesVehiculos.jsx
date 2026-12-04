@@ -743,12 +743,12 @@ export default function ClientesVehiculos() {
                 </div>
 
                 {ficha.vehiculo.foto_url && (
-                  <div className="mb-3.5 bg-stone-100 rounded-xl border border-stone-300 p-2 flex items-center justify-center">
+                  <div className="mb-3.5 w-full h-56 sm:h-64 rounded-xl overflow-hidden border border-stone-800 bg-stone-900 flex items-center justify-center">
                     <img
                       key={ficha.vehiculo.foto_url}
                       src={ficha.vehiculo.foto_url}
                       alt={`${ficha.vehiculo.marca} ${ficha.vehiculo.modelo} (${ficha.vehiculo.patente})`}
-                      className="w-full max-h-72 object-contain rounded-lg"
+                      className="w-full h-full object-contain"
                     />
                   </div>
                 )}
