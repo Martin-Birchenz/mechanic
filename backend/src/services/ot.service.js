@@ -2,7 +2,18 @@ const otRepository = require("../repositories/ot.repository");
 
 class OTService {
   async crearOrden(tallerId, data) {
-    return await otRepository.createOTTransaccional(tallerId, data);
+    const repuestosNormalizados = Array.isArray(data?.repuestos)
+      ? data.repuestos.map((r) => ({
+          ...r,
+          codigo: r?.codigo ? String(r.codigo).trim() : null,
+          stock_item_id: r?.stock_item_id ? Number(r.stock_item_id) : null,
+        }))
+      : [];
+
+    return await otRepository.createOTTransaccional(tallerId, {
+      ...data,
+      repuestos: repuestosNormalizados,
+    });
   }
 
   async obtenerDetalle(tallerId, ordenId) {
@@ -28,7 +39,6 @@ class OTService {
     // Trigger de WhatsApp cuando el auto queda listo
     let notificacionEnviada = false;
     if (nuevoEstado === "LISTO") {
-      // Acá se conectará el Webhook/Bot de WhatsApp
       console.log(
         `[WHATSAPP AUTOMATION] Notificando a ${orden.cliente_nombre} (${orden.cliente_telefono}): Vehículo ${orden.patente} listo para retirar. Saldo pendiente: $${orden.saldo_pendiente}`,
       );

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
@@ -14,6 +14,8 @@ import {
   Upload,
   Trash2,
   Pencil,
+  Barcode,
+  Sparkles,
 } from "lucide-react";
 
 const TIPOS_CATALOGO = [
@@ -22,9 +24,16 @@ const TIPOS_CATALOGO = [
   { value: "MANO_DE_OBRA", label: "Mano de obra" },
 ];
 
+const PREFIJO_POR_TIPO = {
+  REPUESTO: "REP",
+  LUBRICANTE: "LUB",
+  MANO_DE_OBRA: "MO",
+};
+
 const FORM_INICIAL = {
   tipo: "REPUESTO",
   codigo: "",
+  codigos_alternativos: "",
   nombre: "",
   marca: "",
   stock_actual: 1,
@@ -46,6 +55,47 @@ function parsearNumeroAR(val) {
   return Number.isNaN(n) ? 0 : n;
 }
 
+function extraerCodigosAlternativos(item) {
+  const raw =
+    item?.codigos_alternativos ??
+    item?.codigo_barras ??
+    item?.codigos_barra ??
+    "";
+  if (Array.isArray(raw)) {
+    return raw.map((c) => String(c || "").trim()).filter(Boolean);
+  }
+  return String(raw)
+    .split(/[,\n;|]+/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+}
+
+function obtenerTodosLosCodigos(item) {
+  const principal = String(item?.codigo || "").trim();
+  const alternativos = extraerCodigosAlternativos(item);
+  return Array.from(new Set([principal, ...alternativos].filter(Boolean)));
+}
+
+function generarCodigoSiguiente(items, tipo) {
+  const prefijo =
+    PREFIJO_POR_TIPO[String(tipo || "REPUESTO").toUpperCase()] || "REP";
+  const regex = new RegExp(`^${prefijo}[-_]?(\\d+)$`, "i");
+  let maxNum = 0;
+
+  for (const it of items || []) {
+    for (const cod of obtenerTodosLosCodigos(it)) {
+      const m = cod.trim().match(regex);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+      }
+    }
+  }
+
+  const siguiente = String(maxNum + 1).padStart(3, "0");
+  return `${prefijo}-${siguiente}`;
+}
+
 export default function StockRepuestos() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,11 +111,13 @@ export default function StockRepuestos() {
   const [archivoEdicionFoto, setArchivoEdicionFoto] = useState(null);
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
 
-  // Filtros y densidad ERP
+  // Filtros, lector de códigos y densidad ERP
   const [busqueda, setBusqueda] = useState("");
+  const [modoEscaneo, setModoEscaneo] = useState(true);
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
   const [soloBajos, setSoloBajos] = useState(false);
   const [seleccionados, setSeleccionados] = useState([]);
+  const inputBusquedaRef = useRef(null);
 
   // Actualización masiva de precios
   const [porcentajeMasivo, setPorcentajeMasivo] = useState("");
@@ -94,6 +146,49 @@ export default function StockRepuestos() {
     setNotif(texto);
     setTimeout(() => setNotif(null), 3500);
   };
+
+  const buscarDuplicadoCodigo = (
+    codigoPrincipal,
+    alternativosStr,
+    excludeId = null,
+  ) => {
+    const candidatos = [
+      String(codigoPrincipal || "")
+        .trim()
+        .toLowerCase(),
+      ...String(alternativosStr || "")
+        .split(/[,\n;|]+/)
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean),
+    ].filter(Boolean);
+
+    if (candidatos.length === 0) return null;
+
+    for (const it of items) {
+      if (excludeId && it.id === excludeId) continue;
+      const existentes = obtenerTodosLosCodigos(it).map((c) => c.toLowerCase());
+      const choque = candidatos.find((cand) => existentes.includes(cand));
+      if (choque) {
+        return { item: it, codigo: choque };
+      }
+    }
+    return null;
+  };
+
+  const duplicadoNuevo = useMemo(
+    () => buscarDuplicadoCodigo(form.codigo, form.codigos_alternativos),
+    [form.codigo, form.codigos_alternativos, items],
+  );
+
+  const duplicadoEdicion = useMemo(
+    () =>
+      buscarDuplicadoCodigo(
+        editForm.codigo,
+        editForm.codigos_alternativos,
+        editandoItem?.id,
+      ),
+    [editForm.codigo, editForm.codigos_alternativos, editandoItem?.id, items],
+  );
 
   const handleArchivoStock = (e) => {
     const file = e.target.files?.[0];
@@ -126,10 +221,15 @@ export default function StockRepuestos() {
       const precioCosto = Math.max(0, parsearNumeroAR(form.precio_costo));
       const precioVenta = Math.max(0, parsearNumeroAR(form.precio_venta));
 
+      const codigoFinal =
+        form.codigo.trim() || generarCodigoSiguiente(items, form.tipo);
+      const alternativosLimpios = form.codigos_alternativos.trim();
+
       if (archivoFoto) {
         const fd = new FormData();
         fd.append("tipo", form.tipo);
-        fd.append("codigo", form.codigo.trim());
+        fd.append("codigo", codigoFinal);
+        fd.append("codigos_alternativos", alternativosLimpios);
         fd.append("nombre", form.nombre.trim());
         fd.append("marca", form.marca.trim());
         fd.append("stock_actual", String(stockActual));
@@ -147,7 +247,8 @@ export default function StockRepuestos() {
           method: "POST",
           body: JSON.stringify({
             ...form,
-            codigo: form.codigo.trim() || null,
+            codigo: codigoFinal,
+            codigos_alternativos: alternativosLimpios || null,
             nombre: form.nombre.trim(),
             marca: form.marca.trim() || null,
             stock_actual: stockActual,
@@ -162,7 +263,7 @@ export default function StockRepuestos() {
       setModalOpen(false);
       setForm(FORM_INICIAL);
       setArchivoFoto(null);
-      mostrarAviso("Ítem agregado al catálogo");
+      mostrarAviso(`Ítem agregado al catálogo (${codigoFinal})`);
       cargarStock();
     } catch (err) {
       setErrorMsg(err.message);
@@ -178,6 +279,7 @@ export default function StockRepuestos() {
     setEditForm({
       tipo: (item.tipo || "REPUESTO").toUpperCase(),
       codigo: item.codigo || "",
+      codigos_alternativos: extraerCodigosAlternativos(item).join(", "),
       nombre: item.nombre || "",
       marca: item.marca || "",
       stock_actual: item.stock_actual ?? 0,
@@ -205,10 +307,15 @@ export default function StockRepuestos() {
       const precioCosto = Math.max(0, parsearNumeroAR(editForm.precio_costo));
       const precioVenta = Math.max(0, parsearNumeroAR(editForm.precio_venta));
 
+      const codigoFinal =
+        editForm.codigo.trim() || generarCodigoSiguiente(items, editForm.tipo);
+      const alternativosLimpios = editForm.codigos_alternativos.trim();
+
       if (archivoEdicionFoto) {
         const fd = new FormData();
         fd.append("tipo", editForm.tipo);
-        fd.append("codigo", editForm.codigo.trim());
+        fd.append("codigo", codigoFinal);
+        fd.append("codigos_alternativos", alternativosLimpios);
         fd.append("nombre", editForm.nombre.trim());
         fd.append("marca", editForm.marca.trim());
         fd.append("stock_actual", String(stockActual));
@@ -229,7 +336,8 @@ export default function StockRepuestos() {
               ? {
                   ...it,
                   tipo: editForm.tipo,
-                  codigo: editForm.codigo.trim() || null,
+                  codigo: codigoFinal,
+                  codigos_alternativos: alternativosLimpios || null,
                   nombre: editForm.nombre.trim(),
                   marca: editForm.marca.trim() || null,
                   stock_actual: stockActual,
@@ -244,7 +352,8 @@ export default function StockRepuestos() {
       } else {
         const payload = {
           tipo: editForm.tipo,
-          codigo: editForm.codigo.trim() || null,
+          codigo: codigoFinal,
+          codigos_alternativos: alternativosLimpios || null,
           nombre: editForm.nombre.trim(),
           marca: editForm.marca.trim() || null,
           stock_actual: stockActual,
@@ -316,6 +425,24 @@ export default function StockRepuestos() {
     }
   };
 
+  const handleKeyDownBusqueda = (e) => {
+    if (e.key !== "Enter") return;
+    const raw = busqueda.trim();
+    if (!raw) return;
+
+    const target = raw.toLowerCase();
+    const coincidenciaExacta = items.find((it) =>
+      obtenerTodosLosCodigos(it).some((c) => c.toLowerCase() === target),
+    );
+
+    if (coincidenciaExacta && modoEscaneo) {
+      e.preventDefault();
+      abrirEditarItem(coincidenciaExacta);
+      setBusqueda("");
+      setTimeout(() => inputBusquedaRef.current?.focus(), 50);
+    }
+  };
+
   const itemsFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return items.filter((it) => {
@@ -326,6 +453,7 @@ export default function StockRepuestos() {
         Number(it.stock_actual) <= Number(it.stock_minimo);
       if (soloBajos && !esBajo) return false;
       if (!q) return true;
+      const todosCodigos = obtenerTodosLosCodigos(it).join(" ").toLowerCase();
       return (
         String(it.nombre || "")
           .toLowerCase()
@@ -333,9 +461,7 @@ export default function StockRepuestos() {
         String(it.marca || "")
           .toLowerCase()
           .includes(q) ||
-        String(it.codigo || "")
-          .toLowerCase()
-          .includes(q)
+        todosCodigos.includes(q)
       );
     });
   }, [items, busqueda, filtroTipo, soloBajos]);
@@ -479,8 +605,8 @@ export default function StockRepuestos() {
                 Catálogo Unificado: Repuestos, Lubricantes y Mano de Obra
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Inventario, edición individual, ajuste masivo de precios por
-                lote y control rápido de unidades.
+                Códigos internos y de barras, lector rápido con Enter, edición
+                individual y ajuste masivo de precios por lote.
               </p>
             </div>
 
@@ -488,7 +614,10 @@ export default function StockRepuestos() {
               type="button"
               onClick={() => {
                 setArchivoFoto(null);
-                setForm(FORM_INICIAL);
+                setForm({
+                  ...FORM_INICIAL,
+                  codigo: generarCodigoSiguiente(items, FORM_INICIAL.tipo),
+                });
                 setModalOpen(true);
               }}
               className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
@@ -535,16 +664,34 @@ export default function StockRepuestos() {
 
         <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2 flex-1">
-            <div className="relative min-w-[200px] flex-1 max-w-xs">
+            <div className="relative min-w-[230px] flex-1 max-w-sm">
               <input
+                ref={inputBusquedaRef}
                 type="text"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar nombre, marca o código..."
+                onKeyDown={handleKeyDownBusqueda}
+                placeholder="Escanear o buscar código, barra, nombre o marca..."
                 className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold text-stone-900 focus:outline-none focus:border-stone-900"
               />
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setModoEscaneo((v) => !v)}
+              title="Al escanear un código exacto y pulsar Enter, abre su edición rápida"
+              className={`px-2.5 py-1.5 rounded-lg font-extrabold border inline-flex items-center gap-1 transition cursor-pointer ${
+                modoEscaneo
+                  ? "bg-stone-900 text-amber-400 border-stone-900"
+                  : "bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100"
+              }`}
+            >
+              <Barcode className="w-3.5 h-3.5" />
+              <span>
+                {modoEscaneo ? "Lector Enter: ON" : "Lector Enter: OFF"}
+              </span>
+            </button>
 
             <select
               value={filtroTipo}
@@ -635,9 +782,10 @@ export default function StockRepuestos() {
                         className="rounded border-stone-400 cursor-pointer"
                       />
                     </th>
+                    <th className="py-2.5 px-3">Código / Barras</th>
                     <th className="py-2.5 px-3">Rubro</th>
                     <th className="py-2.5 px-3">Ítem</th>
-                    <th className="py-2.5 px-3">Marca / Cód.</th>
+                    <th className="py-2.5 px-3">Marca</th>
                     <th className="py-2.5 px-3 text-right">Costo</th>
                     <th className="py-2.5 px-3 text-right">Venta</th>
                     <th className="py-2.5 px-3">Stock</th>
@@ -652,6 +800,7 @@ export default function StockRepuestos() {
                       !esServicio &&
                       Number(it.stock_actual) <= Number(it.stock_minimo);
                     const isChecked = seleccionados.includes(it.id);
+                    const alternativos = extraerCodigosAlternativos(it);
 
                     return (
                       <tr
@@ -671,6 +820,22 @@ export default function StockRepuestos() {
                             onChange={() => toggleSeleccion(it.id)}
                             className="rounded border-stone-400 cursor-pointer"
                           />
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-mono font-black text-[11px] bg-stone-900 text-white px-2 py-0.5 rounded w-fit">
+                              {it.codigo || `ID-${it.id}`}
+                            </span>
+                            {alternativos.length > 0 && (
+                              <span
+                                title={alternativos.join(", ")}
+                                className="font-mono text-[10px] text-stone-500 font-semibold"
+                              >
+                                {alternativos.slice(0, 2).join(" · ")}
+                                {alternativos.length > 2 ? " +" : ""}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap">
                           <span className="px-2 py-0.5 rounded bg-stone-200 text-stone-800 text-[10px] font-black uppercase">
@@ -694,7 +859,7 @@ export default function StockRepuestos() {
                           </div>
                         </td>
                         <td className="py-2 px-3 text-stone-600 font-medium whitespace-nowrap">
-                          {it.marca || "-"} {it.codigo ? `· ${it.codigo}` : ""}
+                          {it.marca || "-"}
                         </td>
                         <td className="py-2 px-3 text-right font-mono text-stone-700 whitespace-nowrap">
                           $
@@ -769,8 +934,8 @@ export default function StockRepuestos() {
 
       {/* Modal Crear Ítem */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 my-8 shadow-2xl relative">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
@@ -789,7 +954,18 @@ export default function StockRepuestos() {
                   </label>
                   <select
                     value={form.tipo}
-                    onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+                    onChange={(e) => {
+                      const nuevoTipo = e.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        tipo: nuevoTipo,
+                        codigo:
+                          !prev.codigo ||
+                          /^(REP|LUB|MO)-\d+$/i.test(prev.codigo.trim())
+                            ? generarCodigoSiguiente(items, nuevoTipo)
+                            : prev.codigo,
+                      }));
+                    }}
                     className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-bold bg-white"
                   >
                     {TIPOS_CATALOGO.map((t) => (
@@ -800,19 +976,55 @@ export default function StockRepuestos() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-extrabold text-stone-700 mb-1">
-                    Código
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-extrabold text-stone-700">
+                      Código Principal
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          codigo: generarCodigoSiguiente(items, prev.tipo),
+                        }))
+                      }
+                      title="Generar código correlativo"
+                      className="text-[10px] font-extrabold text-amber-800 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" /> Auto
+                    </button>
+                  </div>
                   <input
                     type="text"
-                    placeholder="Opcional"
+                    placeholder="REP-001"
                     value={form.codigo}
                     onChange={(e) =>
-                      setForm({ ...form, codigo: e.target.value })
+                      setForm({ ...form, codigo: e.target.value.toUpperCase() })
                     }
-                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Códigos Alternativos / de Barras (opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: 7791234567890, EST-12 (separados por coma)"
+                  value={form.codigos_alternativos}
+                  onChange={(e) =>
+                    setForm({ ...form, codigos_alternativos: e.target.value })
+                  }
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
+                />
+                {duplicadoNuevo && (
+                  <p className="text-[11px] font-bold text-amber-800 mt-1">
+                    Atención: el código &ldquo;{duplicadoNuevo.codigo}&rdquo; ya
+                    figura en &ldquo;{duplicadoNuevo.item.nombre}&rdquo;.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -959,8 +1171,8 @@ export default function StockRepuestos() {
 
       {/* Modal Editar Ítem */}
       {editandoItem && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 my-8 shadow-2xl relative">
             <button
               type="button"
               onClick={() => setEditandoItem(null)}
@@ -992,19 +1204,61 @@ export default function StockRepuestos() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-extrabold text-stone-700 mb-1">
-                    Código
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-extrabold text-stone-700">
+                      Código Principal
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          codigo: generarCodigoSiguiente(items, prev.tipo),
+                        }))
+                      }
+                      title="Generar código correlativo"
+                      className="text-[10px] font-extrabold text-amber-800 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" /> Auto
+                    </button>
+                  </div>
                   <input
                     type="text"
-                    placeholder="Opcional"
+                    placeholder="REP-001"
                     value={editForm.codigo}
                     onChange={(e) =>
-                      setEditForm({ ...editForm, codigo: e.target.value })
+                      setEditForm({
+                        ...editForm,
+                        codigo: e.target.value.toUpperCase(),
+                      })
                     }
-                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
+                    className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-stone-700 mb-1">
+                  Códigos Alternativos / de Barras (opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: 7791234567890, EST-12 (separados por coma)"
+                  value={editForm.codigos_alternativos}
+                  onChange={(e) =>
+                    setEditForm({
+                      ...editForm,
+                      codigos_alternativos: e.target.value,
+                    })
+                  }
+                  className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
+                />
+                {duplicadoEdicion && (
+                  <p className="text-[11px] font-bold text-amber-800 mt-1">
+                    Atención: el código &ldquo;{duplicadoEdicion.codigo}&rdquo;
+                    ya figura en &ldquo;{duplicadoEdicion.item.nombre}&rdquo;.
+                  </p>
+                )}
               </div>
 
               <div>

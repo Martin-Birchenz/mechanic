@@ -31,6 +31,8 @@ class OTRepository {
         totalRepuestos += subtotal;
         return {
           ...r,
+          codigo: r?.codigo ? String(r.codigo).trim() : null,
+          stock_item_id: r?.stock_item_id ? Number(r.stock_item_id) : null,
           cantidad,
           costo_unitario: costoUnitario,
           precio_unitario: precioUnitario,
@@ -60,20 +62,62 @@ class OTRepository {
       ]);
       const ordenId = otResult.insertId;
 
-      // 3. Insertar repuestos asociados
+      // 3. Insertar repuestos asociados y descontar stock si corresponde
       for (const rep of repuestosConSubtotal) {
-        await connection.execute(
-          `INSERT INTO ot_repuestos (orden_id, descripcion, cantidad, costo_unitario, precio_unitario, subtotal)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [
-            ordenId,
-            rep.descripcion,
-            rep.cantidad,
-            rep.costo_unitario,
-            rep.precio_unitario,
-            rep.subtotal,
-          ],
-        );
+        let insertedWithCodigo = false;
+        try {
+          await connection.execute(
+            `INSERT INTO ot_repuestos (orden_id, stock_item_id, codigo, descripcion, cantidad, costo_unitario, precio_unitario, subtotal)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              ordenId,
+              rep.stock_item_id || null,
+              rep.codigo || null,
+              rep.descripcion,
+              rep.cantidad,
+              rep.costo_unitario,
+              rep.precio_unitario,
+              rep.subtotal,
+            ],
+          );
+          insertedWithCodigo = true;
+        } catch (err) {
+          // Fallback si la tabla ot_repuestos aún no tiene columnas stock_item_id / codigo
+          if (err?.code !== "ER_BAD_FIELD_ERROR") throw err;
+        }
+
+        if (!insertedWithCodigo) {
+          await connection.execute(
+            `INSERT INTO ot_repuestos (orden_id, descripcion, cantidad, costo_unitario, precio_unitario, subtotal)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [
+              ordenId,
+              rep.descripcion,
+              rep.cantidad,
+              rep.costo_unitario,
+              rep.precio_unitario,
+              rep.subtotal,
+            ],
+          );
+        }
+
+        if (rep.cantidad > 0) {
+          if (rep.stock_item_id) {
+            await connection.execute(
+              `UPDATE repuestos_stock
+               SET stock_actual = GREATEST(0, stock_actual - ?)
+               WHERE id = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'`,
+              [rep.cantidad, rep.stock_item_id, tallerId],
+            );
+          } else if (rep.codigo) {
+            await connection.execute(
+              `UPDATE repuestos_stock
+               SET stock_actual = GREATEST(0, stock_actual - ?)
+               WHERE codigo = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'`,
+              [rep.cantidad, rep.codigo, tallerId],
+            );
+          }
+        }
       }
 
       // 4. Insertar fotos asociadas a la O.T. (si vienen)
@@ -151,7 +195,61 @@ class OTRepository {
   }
 
   async findById(tallerId, ordenId) {
-    const query = `
+    const queryConCodigo = `
+      SELECT 
+        ot.*,
+        v.patente,
+        v.marca,
+        v.modelo,
+        c.nombre_completo AS cliente_nombre,
+        c.telefono AS cliente_telefono,
+        COALESCE(
+          (SELECT JSON_ARRAYAGG(
+            JSON_OBJECT(
+              'id', r.id,
+              'stock_item_id', r.stock_item_id,
+              'codigo', r.codigo,
+              'descripcion', r.descripcion,
+              'cantidad', r.cantidad,
+              'costo_unitario', r.costo_unitario,
+              'precio_unitario', r.precio_unitario,
+              'subtotal', r.subtotal
+            )
+          ) FROM ot_repuestos r WHERE r.orden_id = ot.id),
+          JSON_ARRAY()
+        ) AS repuestos,
+        COALESCE(
+          (SELECT JSON_ARRAYAGG(
+            JSON_OBJECT(
+              'id', p.id,
+              'monto', p.monto,
+              'metodo_pago', p.metodo_pago,
+              'notas', p.notas,
+              'fecha', p.created_at
+            )
+          ) FROM pagos p WHERE p.orden_id = ot.id AND p.deleted_at IS NULL),
+          JSON_ARRAY()
+        ) AS pagos,
+        COALESCE(
+          (SELECT JSON_ARRAYAGG(
+            JSON_OBJECT(
+              'id', f.id,
+              'url', f.url,
+              'etiqueta', f.etiqueta,
+              'created_at', f.created_at
+            )
+          ) FROM ot_fotos f WHERE f.orden_id = ot.id AND f.taller_id = ot.taller_id),
+          JSON_ARRAY()
+        ) AS fotos,
+        COALESCE((SELECT SUM(monto) FROM pagos WHERE orden_id = ot.id AND deleted_at IS NULL), 0) AS total_pagado
+      FROM ordenes_trabajo ot
+      INNER JOIN vehiculos v ON ot.vehiculo_id = v.id
+      INNER JOIN clientes c ON v.cliente_id = c.id
+      WHERE ot.id = ? AND ot.taller_id = ? AND ot.deleted_at IS NULL
+      LIMIT 1
+    `;
+
+    const queryBase = `
       SELECT 
         ot.*,
         v.patente,
@@ -202,7 +300,18 @@ class OTRepository {
       WHERE ot.id = ? AND ot.taller_id = ? AND ot.deleted_at IS NULL
       LIMIT 1
     `;
-    const [rows] = await pool.execute(query, [ordenId, tallerId]);
+
+    let rows;
+    try {
+      [rows] = await pool.execute(queryConCodigo, [ordenId, tallerId]);
+    } catch (err) {
+      if (err?.code === "ER_BAD_FIELD_ERROR") {
+        [rows] = await pool.execute(queryBase, [ordenId, tallerId]);
+      } else {
+        throw err;
+      }
+    }
+
     if (!rows[0]) return null;
 
     const row = rows[0];

@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
+  Barcode,
 } from "lucide-react";
 
 function limpiarNumero(val) {
@@ -23,6 +24,24 @@ function limpiarNumero(val) {
     .replace(",", ".");
   const n = parseFloat(limpio);
   return Number.isNaN(n) ? 0 : n;
+}
+
+function extraerCodigosItem(item) {
+  const rawAlt =
+    item?.codigos_alternativos ??
+    item?.codigo_barras ??
+    item?.codigos_barra ??
+    "";
+  const alternativos = Array.isArray(rawAlt)
+    ? rawAlt
+    : String(rawAlt).split(/[,\n;|]+/);
+  return Array.from(
+    new Set(
+      [item?.codigo, ...alternativos]
+        .map((c) => String(c || "").trim())
+        .filter(Boolean),
+    ),
+  );
 }
 
 export default function ComprasVentasCtaCte() {
@@ -48,6 +67,8 @@ export default function ComprasVentasCtaCte() {
 
   // Estado alta Compra
   const [compraForm, setCompraForm] = useState({
+    stock_item_id: null,
+    codigo: "",
     proveedor_id: "",
     descripcion: "",
     cantidad: 1,
@@ -58,6 +79,8 @@ export default function ComprasVentasCtaCte() {
 
   // Estado alta Venta Mostrador
   const [ventaForm, setVentaForm] = useState({
+    stock_item_id: null,
+    codigo: "",
     cliente_nombre: "",
     patente: "",
     descripcion: "",
@@ -136,6 +159,136 @@ export default function ComprasVentasCtaCte() {
     cargarDatos();
   }, [cargarDatos]);
 
+  const buscarItemPorCodigo = (codigoStr) => {
+    const target = String(codigoStr || "")
+      .trim()
+      .toLowerCase();
+    if (!target) return null;
+    return (
+      stockItems.find((it) =>
+        extraerCodigosItem(it).some((c) => c.toLowerCase() === target),
+      ) || null
+    );
+  };
+
+  const handleSeleccionarStockCompra = (nombreOCodigo) => {
+    const prod =
+      stockItems.find(
+        (s) =>
+          String(s.nombre || "").toLowerCase() ===
+          String(nombreOCodigo || "").toLowerCase(),
+      ) || buscarItemPorCodigo(nombreOCodigo);
+
+    if (prod) {
+      const cods = extraerCodigosItem(prod);
+      setCompraForm((prev) => ({
+        ...prev,
+        stock_item_id: prod.id,
+        codigo: prod.codigo || cods[0] || prev.codigo,
+        descripcion: prod.marca
+          ? `${prod.nombre} (${prod.marca})`
+          : prod.nombre,
+        costo_unitario: String(Number(prod.precio_costo || 0)),
+      }));
+    } else {
+      setCompraForm((prev) => ({
+        ...prev,
+        stock_item_id: null,
+        descripcion: nombreOCodigo,
+      }));
+    }
+  };
+
+  const handleCodigoCompraChange = (val) => {
+    const match = buscarItemPorCodigo(val);
+    if (match) {
+      const cods = extraerCodigosItem(match);
+      setCompraForm((prev) => ({
+        ...prev,
+        stock_item_id: match.id,
+        codigo: match.codigo || cods[0] || val,
+        descripcion: match.marca
+          ? `${match.nombre} (${match.marca})`
+          : match.nombre,
+        costo_unitario: String(Number(match.precio_costo || 0)),
+      }));
+    } else {
+      setCompraForm((prev) => ({
+        ...prev,
+        stock_item_id: null,
+        codigo: val,
+      }));
+    }
+  };
+
+  const handleKeyDownCodigoCompra = (e) => {
+    if (e.key !== "Enter") return;
+    const match = buscarItemPorCodigo(compraForm.codigo);
+    if (match) {
+      e.preventDefault();
+      handleCodigoCompraChange(compraForm.codigo);
+    }
+  };
+
+  const handleSeleccionarStockVenta = (nombreOCodigo) => {
+    const prod =
+      stockItems.find(
+        (s) =>
+          String(s.nombre || "").toLowerCase() ===
+          String(nombreOCodigo || "").toLowerCase(),
+      ) || buscarItemPorCodigo(nombreOCodigo);
+
+    if (prod) {
+      const cods = extraerCodigosItem(prod);
+      setVentaForm((prev) => ({
+        ...prev,
+        stock_item_id: prod.id,
+        codigo: prod.codigo || cods[0] || prev.codigo,
+        descripcion: prod.marca
+          ? `${prod.nombre} (${prod.marca})`
+          : prod.nombre,
+        precio_unitario: String(Number(prod.precio_venta || 0)),
+      }));
+    } else {
+      setVentaForm((prev) => ({
+        ...prev,
+        stock_item_id: null,
+        descripcion: nombreOCodigo,
+      }));
+    }
+  };
+
+  const handleCodigoVentaChange = (val) => {
+    const match = buscarItemPorCodigo(val);
+    if (match) {
+      const cods = extraerCodigosItem(match);
+      setVentaForm((prev) => ({
+        ...prev,
+        stock_item_id: match.id,
+        codigo: match.codigo || cods[0] || val,
+        descripcion: match.marca
+          ? `${match.nombre} (${match.marca})`
+          : match.nombre,
+        precio_unitario: String(Number(match.precio_venta || 0)),
+      }));
+    } else {
+      setVentaForm((prev) => ({
+        ...prev,
+        stock_item_id: null,
+        codigo: val,
+      }));
+    }
+  };
+
+  const handleKeyDownCodigoVenta = (e) => {
+    if (e.key !== "Enter") return;
+    const match = buscarItemPorCodigo(ventaForm.codigo);
+    if (match) {
+      e.preventDefault();
+      handleCodigoVentaChange(ventaForm.codigo);
+    }
+  };
+
   const handleCrearProveedor = async (e) => {
     e.preventDefault();
     if (!provForm.nombre.trim()) return;
@@ -184,6 +337,8 @@ export default function ComprasVentasCtaCte() {
     const nuevaCompra = {
       id: Date.now(),
       fecha: new Date().toISOString().slice(0, 10),
+      stock_item_id: compraForm.stock_item_id || undefined,
+      codigo: compraForm.codigo.trim() || undefined,
       proveedor_id: compraForm.proveedor_id || null,
       proveedor_nombre: provObj?.nombre || "Proveedor general",
       descripcion: compraForm.descripcion.trim(),
@@ -191,6 +346,7 @@ export default function ComprasVentasCtaCte() {
       costo_unitario: unit,
       total,
       condicion: compraForm.condicion,
+      sumar_stock: Boolean(compraForm.sumar_stock),
     };
 
     try {
@@ -225,6 +381,8 @@ export default function ComprasVentasCtaCte() {
       }
 
       setCompraForm({
+        stock_item_id: null,
+        codigo: "",
         proveedor_id: compraForm.proveedor_id,
         descripcion: "",
         cantidad: 1,
@@ -233,6 +391,7 @@ export default function ComprasVentasCtaCte() {
         sumar_stock: compraForm.sumar_stock,
       });
       mostrarNotif("Compra registrada.");
+      cargarDatos();
     } catch (err) {
       setErrorMsg(err.message || "No se pudo registrar la compra.");
     }
@@ -251,6 +410,8 @@ export default function ComprasVentasCtaCte() {
     const nuevaVenta = {
       id: Date.now(),
       fecha: new Date().toISOString().slice(0, 10),
+      stock_item_id: ventaForm.stock_item_id || undefined,
+      codigo: ventaForm.codigo.trim() || undefined,
       cliente_nombre: ventaForm.cliente_nombre.trim() || "Consumidor Final",
       patente: ventaForm.patente.trim().toUpperCase(),
       descripcion: ventaForm.descripcion.trim(),
@@ -259,6 +420,7 @@ export default function ComprasVentasCtaCte() {
       total,
       metodo_pago: ventaForm.metodo_pago,
       condicion: ventaForm.condicion,
+      descontar_stock: Boolean(ventaForm.descontar_stock),
     };
 
     try {
@@ -297,11 +459,14 @@ export default function ComprasVentasCtaCte() {
 
       setVentaForm((prev) => ({
         ...prev,
+        stock_item_id: null,
+        codigo: "",
         descripcion: "",
         cantidad: 1,
         precio_unitario: "",
       }));
       mostrarNotif("Venta de mostrador registrada.");
+      cargarDatos();
     } catch (err) {
       setErrorMsg(err.message || "No se pudo registrar la venta.");
     }
@@ -380,6 +545,9 @@ export default function ComprasVentasCtaCte() {
   const comprasFiltradas = compras.filter(
     (c) =>
       !q ||
+      String(c.codigo || "")
+        .toLowerCase()
+        .includes(q) ||
       String(c.descripcion || "")
         .toLowerCase()
         .includes(q) ||
@@ -400,6 +568,9 @@ export default function ComprasVentasCtaCte() {
   const ventasFiltradas = ventas.filter(
     (v) =>
       !q ||
+      String(v.codigo || "")
+        .toLowerCase()
+        .includes(q) ||
       String(v.descripcion || "")
         .toLowerCase()
         .includes(q) ||
@@ -523,11 +694,21 @@ export default function ComprasVentasCtaCte() {
               type="text"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar..."
+              placeholder="Buscar código, nombre o entidad..."
               className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold focus:outline-none focus:border-stone-900"
             />
           </div>
         </div>
+
+        <datalist id="sugerencias-stock">
+          {stockItems.map((s) => (
+            <option
+              key={s.id}
+              value={s.nombre}
+              label={s.codigo ? `[${s.codigo}] ${s.nombre}` : s.nombre}
+            />
+          ))}
+        </datalist>
 
         {loading ? (
           <p className="text-center font-bold text-stone-500 py-8 text-xs">
@@ -564,29 +745,39 @@ export default function ComprasVentasCtaCte() {
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="block font-extrabold text-stone-700 mb-1">
-                  Repuesto / Insumo *
-                </label>
-                <input
-                  type="text"
-                  required
-                  list="sugerencias-stock"
-                  placeholder="Ej: Filtro aceite 5W30"
-                  value={compraForm.descripcion}
-                  onChange={(e) =>
-                    setCompraForm({
-                      ...compraForm,
-                      descripcion: e.target.value,
-                    })
-                  }
-                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
-                />
-                <datalist id="sugerencias-stock">
-                  {stockItems.map((s) => (
-                    <option key={s.id} value={s.nombre} />
-                  ))}
-                </datalist>
+              <div className="grid grid-cols-12 gap-2">
+                <div className="col-span-5">
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Código / Barras
+                  </label>
+                  <div className="relative">
+                    <Barcode className="w-3.5 h-3.5 text-stone-400 absolute left-2 top-2.5" />
+                    <input
+                      type="text"
+                      placeholder="Escanear..."
+                      value={compraForm.codigo}
+                      onChange={(e) => handleCodigoCompraChange(e.target.value)}
+                      onKeyDown={handleKeyDownCodigoCompra}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-7 pr-2 py-2 font-mono font-bold"
+                    />
+                  </div>
+                </div>
+                <div className="col-span-7">
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Repuesto / Insumo *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    list="sugerencias-stock"
+                    placeholder="Ej: Filtro aceite 5W30"
+                    value={compraForm.descripcion}
+                    onChange={(e) =>
+                      handleSeleccionarStockCompra(e.target.value)
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -637,6 +828,20 @@ export default function ComprasVentasCtaCte() {
                   <option value="CTA_CTE">Cuenta Corriente proveedor</option>
                 </select>
               </div>
+              <label className="inline-flex items-center gap-2 font-bold text-stone-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={compraForm.sumar_stock}
+                  onChange={(e) =>
+                    setCompraForm({
+                      ...compraForm,
+                      sumar_stock: e.target.checked,
+                    })
+                  }
+                  className="rounded border-stone-300"
+                />
+                <span>Sumar cantidad al stock si existe en catálogo</span>
+              </label>
               <button
                 type="submit"
                 className="w-full bg-amber-600 hover:bg-amber-500 text-white font-extrabold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
@@ -680,6 +885,11 @@ export default function ComprasVentasCtaCte() {
                             {c.proveedor_nombre}
                           </td>
                           <td className="py-2 px-3 font-semibold">
+                            {c.codigo ? (
+                              <span className="font-mono text-[11px] bg-stone-100 border border-stone-200 px-1.5 py-0.5 rounded mr-1.5">
+                                {c.codigo}
+                              </span>
+                            ) : null}
                             {c.descripcion}
                           </td>
                           <td className="py-2 px-3 text-center font-mono">
@@ -1031,21 +1241,39 @@ export default function ComprasVentasCtaCte() {
                   />
                 </div>
               </div>
-              <div>
-                <label className="block font-extrabold text-stone-700 mb-1">
-                  Producto / Repuesto *
-                </label>
-                <input
-                  type="text"
-                  required
-                  list="sugerencias-stock"
-                  placeholder="Ej: Aceite sintético 1L"
-                  value={ventaForm.descripcion}
-                  onChange={(e) =>
-                    setVentaForm({ ...ventaForm, descripcion: e.target.value })
-                  }
-                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
-                />
+              <div className="grid grid-cols-12 gap-2">
+                <div className="col-span-5">
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Código / Barras
+                  </label>
+                  <div className="relative">
+                    <Barcode className="w-3.5 h-3.5 text-stone-400 absolute left-2 top-2.5" />
+                    <input
+                      type="text"
+                      placeholder="Escanear..."
+                      value={ventaForm.codigo}
+                      onChange={(e) => handleCodigoVentaChange(e.target.value)}
+                      onKeyDown={handleKeyDownCodigoVenta}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-7 pr-2 py-2 font-mono font-bold"
+                    />
+                  </div>
+                </div>
+                <div className="col-span-7">
+                  <label className="block font-extrabold text-stone-700 mb-1">
+                    Producto / Repuesto *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    list="sugerencias-stock"
+                    placeholder="Ej: Aceite sintético 1L"
+                    value={ventaForm.descripcion}
+                    onChange={(e) =>
+                      handleSeleccionarStockVenta(e.target.value)
+                    }
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1117,6 +1345,20 @@ export default function ComprasVentasCtaCte() {
                   </select>
                 </div>
               </div>
+              <label className="inline-flex items-center gap-2 font-bold text-stone-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ventaForm.descontar_stock}
+                  onChange={(e) =>
+                    setVentaForm({
+                      ...ventaForm,
+                      descontar_stock: e.target.checked,
+                    })
+                  }
+                  className="rounded border-stone-300"
+                />
+                <span>Descontar cantidad del stock si existe en catálogo</span>
+              </label>
               <button
                 type="submit"
                 className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
@@ -1160,6 +1402,11 @@ export default function ComprasVentasCtaCte() {
                             {v.cliente_nombre}
                           </td>
                           <td className="py-2 px-3 font-semibold">
+                            {v.codigo ? (
+                              <span className="font-mono text-[11px] bg-stone-100 border border-stone-200 px-1.5 py-0.5 rounded mr-1.5">
+                                {v.codigo}
+                              </span>
+                            ) : null}
                             {v.descripcion}
                           </td>
                           <td className="py-2 px-3 text-center font-mono">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -17,6 +17,8 @@ import {
   Search,
   X,
   Upload,
+  Barcode,
+  Wrench,
 } from "lucide-react";
 
 const ESTADOS = [
@@ -75,10 +77,15 @@ export default function OrdenesTrabajo() {
   const [notif, setNotif] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
 
-  // Alta densidad: búsqueda, filtro y vista compacta
+  // Alta densidad: búsqueda, escaneo por código, filtro y vista compacta
   const [filtro, setFiltro] = useState("ACTIVOS"); // ACTIVOS | LISTOS | TODOS
   const [busqueda, setBusqueda] = useState("");
+  const [modoEscaneo, setModoEscaneo] = useState(true);
   const [vistaCompacta, setVistaCompacta] = useState(true);
+  const inputBusquedaRef = useRef(null);
+
+  // Modal de detalle / repuestos de la orden
+  const [detalleOT, setDetalleOT] = useState(null);
 
   // Modal de fotos por orden
   const [fotoModalOT, setFotoModalOT] = useState(null);
@@ -119,6 +126,22 @@ export default function OrdenesTrabajo() {
   const mostrarAviso = (texto) => {
     setNotif(texto);
     setTimeout(() => setNotif(null), 4000);
+  };
+
+  const abrirDetalleOT = async (ot) => {
+    setDetalleOT(ot);
+    try {
+      const res = await apiFetch(`/ordenes/${ot.id}`);
+      if (res?.data) {
+        const completa = { ...ot, ...res.data };
+        setDetalleOT(completa);
+        setOrdenes((prev) =>
+          prev.map((item) => (item.id === ot.id ? completa : item)),
+        );
+      }
+    } catch {
+      // Mantiene datos cargados
+    }
   };
 
   const handleCambiarEstado = async (ordenId, nuevoEstado) => {
@@ -283,7 +306,10 @@ export default function OrdenesTrabajo() {
       .map(
         (r) => `
           <tr>
-            <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb;">${r.descripcion || ""}</td>
+            <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb;">
+              ${r.codigo ? `<strong style="font-family:monospace; margin-right:6px;">[${r.codigo}]</strong>` : ""}
+              ${r.descripcion || r.nombre || ""}
+            </td>
             <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:center;">${Number(r.cantidad || 1)}</td>
             <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right;">$${Number(r.precio_unitario || 0).toLocaleString("es-AR")}</td>
             <td style="padding:6px 8px; border-bottom:1px solid #e5e7eb; text-align:right; font-weight:bold;">$${Number(r.subtotal || 0).toLocaleString("es-AR")}</td>
@@ -424,6 +450,16 @@ export default function OrdenesTrabajo() {
       if (filtro === "ACTIVOS" && o.estado === "ENTREGADO") return false;
       if (filtro === "LISTOS" && o.estado !== "LISTO") return false;
       if (!q) return true;
+
+      const textoRepuestos = normalizarRepuestos(o)
+        .map((r) =>
+          [r.codigo, r.codigos_alternativos, r.descripcion, r.nombre]
+            .filter(Boolean)
+            .join(" "),
+        )
+        .join(" ")
+        .toLowerCase();
+
       return (
         String(o.id || "").includes(q) ||
         String(o.patente || "")
@@ -440,10 +476,36 @@ export default function OrdenesTrabajo() {
           .includes(q) ||
         String(o.falla_declarada || "")
           .toLowerCase()
-          .includes(q)
+          .includes(q) ||
+        textoRepuestos.includes(q)
       );
     });
   }, [ordenes, filtro, busqueda]);
+
+  const handleKeyDownBusqueda = (e) => {
+    if (e.key !== "Enter" || !modoEscaneo) return;
+    const raw = busqueda.trim().toLowerCase();
+    if (!raw) return;
+
+    const matchOrden = ordenes.find((o) => {
+      if (String(o.patente || "").toLowerCase() === raw) return true;
+      return normalizarRepuestos(o).some((r) => {
+        const cods = [r.codigo, r.codigos_alternativos]
+          .filter(Boolean)
+          .join(",")
+          .toLowerCase()
+          .split(/[,\s;|]+/)
+          .filter(Boolean);
+        return cods.includes(raw);
+      });
+    });
+
+    if (matchOrden) {
+      e.preventDefault();
+      abrirDetalleOT(matchOrden);
+      setTimeout(() => inputBusquedaRef.current?.focus(), 50);
+    }
+  };
 
   const totalSaldoPendiente = useMemo(
     () =>
@@ -481,8 +543,8 @@ export default function OrdenesTrabajo() {
                 Tablero Operativo de Órdenes de Trabajo
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Estados, fotos del trabajo, WhatsApp al cliente y comprobante A4
-                con hoja fotográfica.
+                Estados, detalle de repuestos/códigos, fotos, WhatsApp y
+                comprobante A4 con hoja fotográfica.
               </p>
             </div>
 
@@ -540,8 +602,8 @@ export default function OrdenesTrabajo() {
           </div>
         </div>
 
-        {/* Barra de filtros, búsqueda y alternancia tabla / grilla */}
-        <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        {/* Barra de filtros, búsqueda por código/patente y alternancia tabla / grilla */}
+        <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             {[
               {
@@ -568,17 +630,35 @@ export default function OrdenesTrabajo() {
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-64">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[210px] sm:w-64">
               <input
+                ref={inputBusquedaRef}
                 type="text"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar patente, cliente, #OT o falla..."
+                onKeyDown={handleKeyDownBusqueda}
+                placeholder="Patente, cliente, código o falla..."
                 className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 font-semibold text-stone-900 focus:outline-none focus:border-stone-900"
               />
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setModoEscaneo((v) => !v)}
+              title="Al escanear código de repuesto o patente exacta y pulsar Enter, abre el detalle de la O.T."
+              className={`px-2.5 py-1.5 rounded-lg font-extrabold border inline-flex items-center gap-1 transition cursor-pointer ${
+                modoEscaneo
+                  ? "bg-stone-900 text-amber-400 border-stone-900"
+                  : "bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100"
+              }`}
+            >
+              <Barcode className="w-3.5 h-3.5" />
+              <span>
+                {modoEscaneo ? "Lector Enter: ON" : "Lector Enter: OFF"}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -622,6 +702,7 @@ export default function OrdenesTrabajo() {
               <tbody className="divide-y divide-stone-200">
                 {ordenesFiltradas.map((ot) => {
                   const cantFotos = normalizarFotos(ot).length;
+                  const cantItems = normalizarRepuestos(ot).length;
                   return (
                     <tr key={ot.id} className="hover:bg-stone-50">
                       <td className="py-2 px-3 whitespace-nowrap">
@@ -685,6 +766,16 @@ export default function OrdenesTrabajo() {
                       </td>
                       <td className="py-2 px-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => abrirDetalleOT(ot)}
+                            className="bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-300 font-bold text-[11px] px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                            title="Repuestos y detalle de la O.T."
+                          >
+                            <Wrench className="w-3.5 h-3.5" />
+                            <span>{cantItems > 0 ? cantItems : "Det."}</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => abrirModalFotos(ot)}
@@ -809,11 +900,20 @@ export default function OrdenesTrabajo() {
                       ))}
                     </select>
 
-                    <div className="grid grid-cols-4 gap-1.5 pt-1">
+                    <div className="grid grid-cols-5 gap-1 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => abrirDetalleOT(ot)}
+                        className="bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-300 font-bold text-xs py-2 rounded-lg flex items-center justify-center cursor-pointer"
+                        title="Detalle / Repuestos"
+                      >
+                        <Wrench className="w-3.5 h-3.5" />
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => abrirModalFotos(ot)}
-                        className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                        className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-0.5 cursor-pointer"
                         title="Fotos de la O.T."
                       >
                         <Camera className="w-3.5 h-3.5" />
@@ -856,6 +956,91 @@ export default function OrdenesTrabajo() {
           </div>
         )}
       </main>
+
+      {/* Modal de Detalle y Repuestos de la Orden */}
+      {detalleOT && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-xl w-full p-5 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto text-xs">
+            <button
+              onClick={() => setDetalleOT(null)}
+              className="absolute right-4 top-4 text-stone-500 hover:text-stone-900 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div>
+              <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded text-[11px]">
+                O.T. #{detalleOT.id} · {detalleOT.patente}
+              </span>
+              <h3 className="text-base font-black text-stone-900 mt-1.5">
+                {detalleOT.marca} {detalleOT.modelo} —{" "}
+                {detalleOT.cliente_nombre}
+              </h3>
+              <p className="text-stone-600 mt-0.5">
+                {detalleOT.falla_declarada || "Sin falla declarada"}
+              </p>
+            </div>
+
+            <div className="border border-stone-200 rounded-xl overflow-hidden">
+              <div className="bg-stone-100 px-3 py-2 font-black text-stone-800 border-b border-stone-200">
+                Repuestos / Trabajos cargados
+              </div>
+              {normalizarRepuestos(detalleOT).length === 0 ? (
+                <div className="p-4 text-center text-stone-500 font-semibold">
+                  No hay ítems detallados en esta orden.
+                </div>
+              ) : (
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-stone-50 border-b border-stone-200 text-[10px] uppercase text-stone-600">
+                      <th className="py-2 px-3">Código</th>
+                      <th className="py-2 px-3">Concepto</th>
+                      <th className="py-2 px-3 text-center">Cant.</th>
+                      <th className="py-2 px-3 text-right">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {normalizarRepuestos(detalleOT).map((r, idx) => (
+                      <tr key={r.id || idx}>
+                        <td className="py-2 px-3 font-mono font-bold text-stone-700">
+                          {r.codigo || "-"}
+                        </td>
+                        <td className="py-2 px-3 font-semibold text-stone-900">
+                          {r.descripcion || r.nombre || "-"}
+                        </td>
+                        <td className="py-2 px-3 text-center font-mono">
+                          {Number(r.cantidad || 1)}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-bold">
+                          ${Number(r.subtotal || 0).toLocaleString("es-AR")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="flex justify-between items-center pt-2 border-t border-stone-200 font-mono">
+              <span>
+                Total:{" "}
+                <strong className="text-stone-900">
+                  ${Number(detalleOT.total_final || 0).toLocaleString("es-AR")}
+                </strong>
+              </span>
+              <span>
+                Saldo:{" "}
+                <strong className="text-amber-900">
+                  $
+                  {Number(detalleOT.saldo_pendiente || 0).toLocaleString(
+                    "es-AR",
+                  )}
+                </strong>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Fotos de la Orden de Trabajo */}
       {fotoModalOT && (

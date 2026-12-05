@@ -1,13 +1,17 @@
 const { z } = require("zod");
 
 const repuestoItemSchema = z.object({
+  stock_item_id: z.number().int().positive().optional().nullable(),
+  codigo: z.string().trim().max(80).optional().nullable(),
   descripcion: z
     .string()
     .trim()
     .min(2, "La descripción del repuesto es requerida"),
   cantidad: z.number().positive("La cantidad debe ser mayor a 0").default(1),
   costo_unitario: z.number().nonnegative().default(0),
-  precio_unitario: z.number().positive("El precio de venta debe ser positivo"),
+  precio_unitario: z
+    .number()
+    .nonnegative("El precio de venta no puede ser negativo"),
 });
 
 const crearOTSchema = z.object({

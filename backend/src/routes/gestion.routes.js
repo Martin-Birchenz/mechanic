@@ -74,4 +74,23 @@ router.get("/pagos", (req, res, next) =>
   gestionController.listarPagosPorFecha(req, res, next),
 );
 
+router.get("/proveedores", (req, res, next) =>
+  gestionController.listarProveedores(req, res, next),
+);
+router.post("/proveedores", (req, res, next) =>
+  gestionController.crearProveedor(req, res, next),
+);
+router.get("/compras", (req, res, next) =>
+  gestionController.listarCompras(req, res, next),
+);
+router.post("/compras", (req, res, next) =>
+  gestionController.crearCompra(req, res, next),
+);
+router.get("/ventas-mostrador", (req, res, next) =>
+  gestionController.listarVentasMostrador(req, res, next),
+);
+router.post("/ventas-mostrador", (req, res, next) =>
+  gestionController.crearVentaMostrador(req, res, next),
+);
+
 module.exports = router;

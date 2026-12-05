@@ -13,6 +13,7 @@ import {
   Search,
   Wrench,
   Trash2,
+  Barcode,
 } from "lucide-react";
 
 function parsearNumero(valor) {
@@ -26,6 +27,33 @@ function parsearNumero(valor) {
   const n = parseFloat(limpio);
   return Number.isNaN(n) ? 0 : n;
 }
+
+function extraerCodigosItem(item) {
+  const rawAlt =
+    item?.codigos_alternativos ??
+    item?.codigo_barras ??
+    item?.codigos_barra ??
+    "";
+  const alternativos = Array.isArray(rawAlt)
+    ? rawAlt
+    : String(rawAlt).split(/[,\n;|]+/);
+  return Array.from(
+    new Set(
+      [item?.codigo, ...alternativos]
+        .map((c) => String(c || "").trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
+const REPUESTO_INICIAL = {
+  stock_item_id: null,
+  codigo: "",
+  stock_disponible: null,
+  descripcion: "",
+  cantidad: 1,
+  precio_unitario: "",
+};
 
 export default function RecordatoriosService() {
   const { user } = useAuth();
@@ -42,11 +70,7 @@ export default function RecordatoriosService() {
 
   // Repuestos y mano de obra dentro del service
   const [repuestosService, setRepuestosService] = useState([]);
-  const [nuevoRepuesto, setNuevoRepuesto] = useState({
-    descripcion: "",
-    cantidad: 1,
-    precio_unitario: "",
-  });
+  const [nuevoRepuesto, setNuevoRepuesto] = useState({ ...REPUESTO_INICIAL });
 
   const [form, setForm] = useState({
     patente: "",
@@ -98,17 +122,70 @@ export default function RecordatoriosService() {
     }));
   };
 
+  const aplicarProductoCatalogo = (prod) => {
+    if (!prod) return;
+    const esServicio = (prod.tipo || "").toUpperCase() === "MANO_DE_OBRA";
+    const cods = extraerCodigosItem(prod);
+    setNuevoRepuesto((prev) => ({
+      ...prev,
+      stock_item_id: prod.id,
+      codigo: prod.codigo || cods[0] || prev.codigo,
+      stock_disponible: esServicio ? null : Number(prod.stock_actual ?? 0),
+      descripcion: prod.marca ? `${prod.nombre} (${prod.marca})` : prod.nombre,
+      precio_unitario: String(
+        Number(prod.precio_venta ?? prod.precio_costo ?? 0),
+      ),
+    }));
+  };
+
   const handleSeleccionarStock = (nombreStock) => {
     const prod = stockItems.find(
       (s) => String(s.nombre || "").toLowerCase() === nombreStock.toLowerCase(),
     );
-    setNuevoRepuesto((prev) => ({
-      ...prev,
-      descripcion: nombreStock,
-      precio_unitario: prod
-        ? String(Number(prod.precio_venta || prod.precio_costo || 0))
-        : prev.precio_unitario,
-    }));
+    if (prod) {
+      aplicarProductoCatalogo(prod);
+    } else {
+      setNuevoRepuesto((prev) => ({
+        ...prev,
+        stock_item_id: null,
+        stock_disponible: null,
+        descripcion: nombreStock,
+      }));
+    }
+  };
+
+  const handleCodigoRepuestoChange = (val) => {
+    const target = String(val || "")
+      .trim()
+      .toLowerCase();
+    const match = stockItems.find((it) =>
+      extraerCodigosItem(it).some((c) => c.toLowerCase() === target),
+    );
+    if (match) {
+      aplicarProductoCatalogo(match);
+    } else {
+      setNuevoRepuesto((prev) => ({
+        ...prev,
+        codigo: val,
+        stock_item_id: null,
+        stock_disponible: null,
+      }));
+    }
+  };
+
+  const handleKeyDownCodigoRepuesto = (e) => {
+    if (e.key !== "Enter") return;
+    const target = String(nuevoRepuesto.codigo || "")
+      .trim()
+      .toLowerCase();
+    if (!target) return;
+    const match = stockItems.find((it) =>
+      extraerCodigosItem(it).some((c) => c.toLowerCase() === target),
+    );
+    if (match) {
+      e.preventDefault();
+      aplicarProductoCatalogo(match);
+    }
   };
 
   const handleAgregarRepuesto = () => {
@@ -120,13 +197,15 @@ export default function RecordatoriosService() {
       ...prev,
       {
         id: Date.now() + Math.random(),
+        stock_item_id: nuevoRepuesto.stock_item_id || undefined,
+        codigo: nuevoRepuesto.codigo.trim() || undefined,
         descripcion: nuevoRepuesto.descripcion.trim(),
         cantidad: cant,
         precio_unitario: unit,
         subtotal: cant * unit,
       },
     ]);
-    setNuevoRepuesto({ descripcion: "", cantidad: 1, precio_unitario: "" });
+    setNuevoRepuesto({ ...REPUESTO_INICIAL });
   };
 
   const totalRepuestos = useMemo(
@@ -167,6 +246,7 @@ export default function RecordatoriosService() {
 
       setModalOpen(false);
       setRepuestosService([]);
+      setNuevoRepuesto({ ...REPUESTO_INICIAL });
       setForm((prev) => ({
         ...prev,
         patente: "",
@@ -524,25 +604,47 @@ export default function RecordatoriosService() {
                 />
               </div>
 
-              {/* Repuestos / Insumos */}
+              {/* Repuestos / Insumos con código/lector o manual */}
               <div className="bg-stone-100 border border-stone-300 rounded-xl p-3 space-y-2">
                 <span className="font-extrabold text-stone-800 block">
-                  Repuestos / Insumos del Service
+                  Repuestos / Insumos del Service (Catálogo o Manual)
                 </span>
                 <div className="grid grid-cols-12 gap-1.5">
+                  <div className="col-span-4 relative">
+                    <Barcode className="w-3.5 h-3.5 text-stone-400 absolute left-2 top-2" />
+                    <input
+                      type="text"
+                      placeholder="Código / Barras"
+                      value={nuevoRepuesto.codigo}
+                      onChange={(e) =>
+                        handleCodigoRepuestoChange(e.target.value)
+                      }
+                      onKeyDown={handleKeyDownCodigoRepuesto}
+                      className="w-full bg-white border border-stone-300 rounded-lg pl-7 pr-2 py-1.5 font-mono font-bold"
+                    />
+                  </div>
                   <input
                     type="text"
                     list="stock-service-list"
-                    placeholder="Repuesto o aceite"
+                    placeholder="Repuesto, aceite o manual"
                     value={nuevoRepuesto.descripcion}
                     onChange={(e) => handleSeleccionarStock(e.target.value)}
-                    className="col-span-6 bg-white border border-stone-300 rounded-lg px-2 py-1.5"
+                    className="col-span-8 bg-white border border-stone-300 rounded-lg px-2 py-1.5"
                   />
                   <datalist id="stock-service-list">
                     {stockItems.map((s) => (
-                      <option key={s.id} value={s.nombre} />
+                      <option
+                        key={s.id}
+                        value={s.nombre}
+                        label={
+                          s.codigo ? `[${s.codigo}] ${s.nombre}` : s.nombre
+                        }
+                      />
                     ))}
                   </datalist>
+                </div>
+
+                <div className="grid grid-cols-12 gap-1.5">
                   <input
                     type="text"
                     placeholder="Cant."
@@ -553,11 +655,11 @@ export default function RecordatoriosService() {
                         cantidad: e.target.value,
                       })
                     }
-                    className="col-span-2 bg-white border border-stone-300 rounded-lg px-2 py-1.5 font-mono text-center"
+                    className="col-span-3 bg-white border border-stone-300 rounded-lg px-2 py-1.5 font-mono text-center"
                   />
                   <input
                     type="text"
-                    placeholder="Precio"
+                    placeholder="Precio $"
                     value={nuevoRepuesto.precio_unitario}
                     onChange={(e) =>
                       setNuevoRepuesto({
@@ -565,16 +667,23 @@ export default function RecordatoriosService() {
                         precio_unitario: e.target.value,
                       })
                     }
-                    className="col-span-3 bg-white border border-stone-300 rounded-lg px-2 py-1.5 font-mono"
+                    className="col-span-6 bg-white border border-stone-300 rounded-lg px-2 py-1.5 font-mono"
                   />
                   <button
                     type="button"
                     onClick={handleAgregarRepuesto}
-                    className="col-span-1 bg-stone-900 text-white rounded-lg font-black flex items-center justify-center cursor-pointer"
+                    className="col-span-3 bg-stone-900 hover:bg-stone-800 text-white rounded-lg font-extrabold flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    +
+                    <Plus className="w-3.5 h-3.5" />
+                    Agregar
                   </button>
                 </div>
+
+                {nuevoRepuesto.stock_disponible !== null && (
+                  <p className="text-[10px] font-bold text-stone-600 px-0.5">
+                    Stock disponible: {nuevoRepuesto.stock_disponible} u.
+                  </p>
+                )}
 
                 {repuestosService.length > 0 && (
                   <div className="space-y-1 pt-1">
@@ -584,6 +693,7 @@ export default function RecordatoriosService() {
                         className="flex items-center justify-between bg-white border border-stone-200 rounded-lg px-2.5 py-1"
                       >
                         <span className="font-semibold">
+                          {r.codigo ? `[${r.codigo}] ` : ""}
                           {r.cantidad}x {r.descripcion}
                         </span>
                         <div className="flex items-center gap-2">

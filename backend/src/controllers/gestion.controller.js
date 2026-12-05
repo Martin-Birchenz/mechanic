@@ -139,6 +139,7 @@ class GestionController {
       const {
         tipo = "REPUESTO",
         codigo,
+        codigos_alternativos,
         nombre,
         marca,
         stock_actual = 0,
@@ -162,22 +163,50 @@ class GestionController {
         );
       }
 
-      const [result] = await pool.query(
-        `INSERT INTO repuestos_stock (taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta, foto_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          req.tallerId,
-          String(tipo || "REPUESTO").toUpperCase(),
-          codigo || null,
-          String(nombre).trim(),
-          marca || null,
-          Number(stock_actual) || 0,
-          Number(stock_minimo) || 0,
-          Number(precio_costo) || 0,
-          Number(precio_venta) || 0,
-          finalFotoUrl,
-        ],
-      );
+      const codAltNormalizado = Array.isArray(codigos_alternativos)
+        ? codigos_alternativos.filter(Boolean).join(", ")
+        : codigos_alternativos
+          ? String(codigos_alternativos).trim()
+          : null;
+
+      let result;
+      try {
+        [result] = await pool.query(
+          `INSERT INTO repuestos_stock (taller_id, tipo, codigo, codigos_alternativos, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta, foto_url)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            req.tallerId,
+            String(tipo || "REPUESTO").toUpperCase(),
+            codigo ? String(codigo).trim() : null,
+            codAltNormalizado,
+            String(nombre).trim(),
+            marca || null,
+            Number(stock_actual) || 0,
+            Number(stock_minimo) || 0,
+            Number(precio_costo) || 0,
+            Number(precio_venta) || 0,
+            finalFotoUrl,
+          ],
+        );
+      } catch (err) {
+        if (err?.code !== "ER_BAD_FIELD_ERROR") throw err;
+        [result] = await pool.query(
+          `INSERT INTO repuestos_stock (taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta, foto_url)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            req.tallerId,
+            String(tipo || "REPUESTO").toUpperCase(),
+            codigo ? String(codigo).trim() : null,
+            String(nombre).trim(),
+            marca || null,
+            Number(stock_actual) || 0,
+            Number(stock_minimo) || 0,
+            Number(precio_costo) || 0,
+            Number(precio_venta) || 0,
+            finalFotoUrl,
+          ],
+        );
+      }
 
       return res.status(201).json({
         status: "success",
@@ -198,6 +227,7 @@ class GestionController {
         delta,
         tipo,
         codigo,
+        codigos_alternativos,
         nombre,
         marca,
         stock_actual,
@@ -262,12 +292,38 @@ class GestionController {
         params.push(finalFotoUrl);
       }
 
-      if (sets.length > 0) {
-        params.push(req.params.id, req.tallerId);
-        await pool.query(
-          `UPDATE repuestos_stock SET ${sets.join(", ")} WHERE id = ? AND taller_id = ?`,
-          params,
-        );
+      const codAltNormalizado =
+        codigos_alternativos !== undefined
+          ? Array.isArray(codigos_alternativos)
+            ? codigos_alternativos.filter(Boolean).join(", ")
+            : codigos_alternativos
+              ? String(codigos_alternativos).trim()
+              : null
+          : undefined;
+
+      if (sets.length > 0 || codAltNormalizado !== undefined) {
+        try {
+          const allSets = [...sets];
+          const allParams = [...params];
+          if (codAltNormalizado !== undefined) {
+            allSets.push("codigos_alternativos = ?");
+            allParams.push(codAltNormalizado);
+          }
+          allParams.push(req.params.id, req.tallerId);
+          await pool.query(
+            `UPDATE repuestos_stock SET ${allSets.join(", ")} WHERE id = ? AND taller_id = ?`,
+            allParams,
+          );
+        } catch (err) {
+          if (err?.code !== "ER_BAD_FIELD_ERROR") throw err;
+          if (sets.length > 0) {
+            params.push(req.params.id, req.tallerId);
+            await pool.query(
+              `UPDATE repuestos_stock SET ${sets.join(", ")} WHERE id = ? AND taller_id = ?`,
+              params,
+            );
+          }
+        }
       }
 
       return res.status(200).json({
@@ -295,7 +351,260 @@ class GestionController {
     }
   }
 
-  // === 3. RECORDATORIOS DE PRÓXIMO SERVICE ===
+  // === 3. PROVEEDORES, COMPRAS Y VENTAS DE MOSTRADOR ===
+  async listarProveedores(req, res, next) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT * FROM proveedores WHERE taller_id = ? ORDER BY nombre ASC",
+        [req.tallerId],
+      );
+      return res.status(200).json({ status: "success", data: rows });
+    } catch (error) {
+      if (error?.code === "ER_NO_SUCH_TABLE") {
+        return res.status(200).json({ status: "success", data: [] });
+      }
+      next(error);
+    }
+  }
+
+  async crearProveedor(req, res, next) {
+    try {
+      const { nombre, telefono, rubro, saldo = 0 } = req.body;
+      if (!nombre || !String(nombre).trim()) {
+        const err = new Error("El nombre del proveedor es obligatorio");
+        err.statusCode = 400;
+        throw err;
+      }
+      const [result] = await pool.query(
+        `INSERT INTO proveedores (taller_id, nombre, telefono, rubro, saldo)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          req.tallerId,
+          String(nombre).trim(),
+          telefono ? String(telefono).trim() : null,
+          rubro ? String(rubro).trim() : null,
+          Number(saldo) || 0,
+        ],
+      );
+      return res.status(201).json({
+        status: "success",
+        data: {
+          id: result.insertId,
+          nombre: String(nombre).trim(),
+          telefono: telefono || "",
+          rubro: rubro || "",
+          saldo: Number(saldo) || 0,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async listarCompras(req, res, next) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT * FROM compras_proveedor WHERE taller_id = ? ORDER BY fecha DESC, id DESC",
+        [req.tallerId],
+      );
+      return res.status(200).json({ status: "success", data: rows });
+    } catch (error) {
+      if (error?.code === "ER_NO_SUCH_TABLE") {
+        return res.status(200).json({ status: "success", data: [] });
+      }
+      next(error);
+    }
+  }
+
+  async crearCompra(req, res, next) {
+    try {
+      const {
+        stock_item_id,
+        codigo,
+        proveedor_id,
+        proveedor_nombre,
+        descripcion,
+        cantidad = 1,
+        costo_unitario = 0,
+        condicion = "CONTADO",
+        sumar_stock = true,
+        fecha,
+      } = req.body;
+
+      const cant = Math.max(1, Number(cantidad) || 1);
+      const unit = Number(costo_unitario) || 0;
+      const total = Number((cant * unit).toFixed(2));
+
+      if (!descripcion || !String(descripcion).trim() || total <= 0) {
+        const err = new Error("Descripción y costo mayor a 0 son obligatorios");
+        err.statusCode = 400;
+        throw err;
+      }
+
+      let result;
+      try {
+        [result] = await pool.query(
+          `INSERT INTO compras_proveedor (taller_id, proveedor_id, proveedor_nombre, stock_item_id, codigo, descripcion, cantidad, costo_unitario, total, condicion, fecha)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
+          [
+            req.tallerId,
+            proveedor_id || null,
+            proveedor_nombre || "Proveedor general",
+            stock_item_id || null,
+            codigo ? String(codigo).trim() : null,
+            String(descripcion).trim(),
+            cant,
+            unit,
+            total,
+            condicion,
+            fecha || null,
+          ],
+        );
+      } catch (err) {
+        if (err?.code === "ER_NO_SUCH_TABLE") {
+          return res.status(201).json({
+            status: "success",
+            data: { id: Date.now(), total },
+          });
+        }
+        throw err;
+      }
+
+      if (sumar_stock) {
+        if (stock_item_id) {
+          await pool.query(
+            `UPDATE repuestos_stock
+             SET stock_actual = stock_actual + ?,
+                 precio_costo = CASE WHEN ? > 0 THEN ? ELSE precio_costo END
+             WHERE id = ? AND taller_id = ?`,
+            [cant, unit, unit, stock_item_id, req.tallerId],
+          );
+        } else if (codigo) {
+          await pool.query(
+            `UPDATE repuestos_stock
+             SET stock_actual = stock_actual + ?,
+                 precio_costo = CASE WHEN ? > 0 THEN ? ELSE precio_costo END
+             WHERE codigo = ? AND taller_id = ?`,
+            [cant, unit, unit, String(codigo).trim(), req.tallerId],
+          );
+        }
+      }
+
+      if (condicion === "CTA_CTE" && proveedor_id) {
+        await pool.query(
+          "UPDATE proveedores SET saldo = saldo + ? WHERE id = ? AND taller_id = ?",
+          [total, proveedor_id, req.tallerId],
+        );
+      }
+
+      return res.status(201).json({
+        status: "success",
+        data: { id: result.insertId, total },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async listarVentasMostrador(req, res, next) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT * FROM ventas_mostrador WHERE taller_id = ? ORDER BY fecha DESC, id DESC",
+        [req.tallerId],
+      );
+      return res.status(200).json({ status: "success", data: rows });
+    } catch (error) {
+      if (error?.code === "ER_NO_SUCH_TABLE") {
+        return res.status(200).json({ status: "success", data: [] });
+      }
+      next(error);
+    }
+  }
+
+  async crearVentaMostrador(req, res, next) {
+    try {
+      const {
+        stock_item_id,
+        codigo,
+        cliente_nombre = "Consumidor Final",
+        patente,
+        descripcion,
+        cantidad = 1,
+        precio_unitario = 0,
+        metodo_pago = "EFECTIVO",
+        condicion = "CONTADO",
+        descontar_stock = true,
+        fecha,
+      } = req.body;
+
+      const cant = Math.max(1, Number(cantidad) || 1);
+      const unit = Number(precio_unitario) || 0;
+      const total = Number((cant * unit).toFixed(2));
+
+      if (!descripcion || !String(descripcion).trim() || total <= 0) {
+        const err = new Error("Producto y precio mayor a 0 son obligatorios");
+        err.statusCode = 400;
+        throw err;
+      }
+
+      let result;
+      try {
+        [result] = await pool.query(
+          `INSERT INTO ventas_mostrador (taller_id, stock_item_id, codigo, cliente_nombre, patente, descripcion, cantidad, precio_unitario, total, metodo_pago, condicion, fecha)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
+          [
+            req.tallerId,
+            stock_item_id || null,
+            codigo ? String(codigo).trim() : null,
+            String(cliente_nombre || "Consumidor Final").trim(),
+            patente ? String(patente).trim().toUpperCase() : null,
+            String(descripcion).trim(),
+            cant,
+            unit,
+            total,
+            metodo_pago,
+            condicion,
+            fecha || null,
+          ],
+        );
+      } catch (err) {
+        if (err?.code === "ER_NO_SUCH_TABLE") {
+          return res.status(201).json({
+            status: "success",
+            data: { id: Date.now(), total },
+          });
+        }
+        throw err;
+      }
+
+      if (descontar_stock) {
+        if (stock_item_id) {
+          await pool.query(
+            `UPDATE repuestos_stock
+             SET stock_actual = GREATEST(0, stock_actual - ?)
+             WHERE id = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'`,
+            [cant, stock_item_id, req.tallerId],
+          );
+        } else if (codigo) {
+          await pool.query(
+            `UPDATE repuestos_stock
+             SET stock_actual = GREATEST(0, stock_actual - ?)
+             WHERE codigo = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'`,
+            [cant, String(codigo).trim(), req.tallerId],
+          );
+        }
+      }
+
+      return res.status(201).json({
+        status: "success",
+        data: { id: result.insertId, total },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // === 4. RECORDATORIOS DE PRÓXIMO SERVICE ===
   async listarRecordatorios(req, res, next) {
     try {
       const [rows] = await pool.query(
@@ -371,7 +680,7 @@ class GestionController {
     }
   }
 
-  // === 4. CONFIGURACIÓN DE MI TALLER ===
+  // === 5. CONFIGURACIÓN DE MI TALLER ===
   async obtenerMiTaller(req, res, next) {
     try {
       const [[taller]] = await pool.query(
@@ -438,7 +747,6 @@ class GestionController {
     }
   }
 
-  // En GestionController (backend/src/controllers/gestion.controller.js)
   async listarPagosPorFecha(req, res, next) {
     try {
       const fecha = req.query.fecha || new Date().toISOString().split("T")[0];

@@ -9,11 +9,43 @@ import {
   Search,
   Car,
   User,
+  Barcode,
 } from "lucide-react";
+
+const ITEM_VACIO = {
+  stock_item_id: null,
+  codigo: "",
+  tipo: "",
+  stock_disponible: null,
+  descripcion: "",
+  cantidad: 1,
+  costo_unitario: 0,
+  precio_unitario: "",
+};
+
+function extraerCodigosItem(item) {
+  const rawAlt =
+    item?.codigos_alternativos ??
+    item?.codigo_barras ??
+    item?.codigos_barra ??
+    "";
+  const alternativos = Array.isArray(rawAlt)
+    ? rawAlt
+    : String(rawAlt).split(/[,\n;|]+/);
+  return Array.from(
+    new Set(
+      [item?.codigo, ...alternativos]
+        .map((c) => String(c || "").trim())
+        .filter(Boolean),
+    ),
+  );
+}
 
 export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
   const [loading, setLoading] = useState(false);
   const [loadingVehiculos, setLoadingVehiculos] = useState(false);
+  const [catalogoStock, setCatalogoStock] = useState([]);
+  const [filaActivaSugerencias, setFilaActivaSugerencias] = useState(null);
   const [error, setError] = useState(null);
   const [vehiculos, setVehiculos] = useState([]);
   const [busquedaAuto, setBusquedaAuto] = useState("");
@@ -30,14 +62,13 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
     pago_notas: "Anticipo de repuestos",
   });
 
-  const [repuestos, setRepuestos] = useState([
-    { descripcion: "", cantidad: 1, costo_unitario: 0, precio_unitario: "" },
-  ]);
+  const [repuestos, setRepuestos] = useState([{ ...ITEM_VACIO }]);
 
   useEffect(() => {
     if (isOpen) {
       setError(null);
       setBusquedaAuto("");
+      setFilaActivaSugerencias(null);
       setFormData({
         vehiculo_id: "",
         falla_declarada: "",
@@ -48,15 +79,9 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
         pago_metodo: "EFECTIVO",
         pago_notas: "Anticipo de repuestos",
       });
-      setRepuestos([
-        {
-          descripcion: "",
-          cantidad: 1,
-          costo_unitario: 0,
-          precio_unitario: "",
-        },
-      ]);
+      setRepuestos([{ ...ITEM_VACIO }]);
       cargarVehiculos();
+      cargarCatalogoStock();
     }
   }, [isOpen]);
 
@@ -69,6 +94,15 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
       setVehiculos([]);
     } finally {
       setLoadingVehiculos(false);
+    }
+  };
+
+  const cargarCatalogoStock = async () => {
+    try {
+      const res = await apiFetch("/gestion/stock");
+      setCatalogoStock(res.data || []);
+    } catch {
+      setCatalogoStock([]);
     }
   };
 
@@ -106,20 +140,106 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
   };
 
   const handleAddRepuesto = () => {
-    setRepuestos([
-      ...repuestos,
-      { descripcion: "", cantidad: 1, costo_unitario: 0, precio_unitario: "" },
-    ]);
+    setRepuestos([...repuestos, { ...ITEM_VACIO }]);
   };
 
   const handleRemoveRepuesto = (index) => {
     setRepuestos(repuestos.filter((_, i) => i !== index));
+    if (filaActivaSugerencias === index) setFilaActivaSugerencias(null);
+  };
+
+  const aplicarItemCatalogo = (index, itemCatalogo) => {
+    const updated = [...repuestos];
+    const actual = updated[index] || { ...ITEM_VACIO };
+    const tipo = (itemCatalogo.tipo || "REPUESTO").toUpperCase();
+    const esServicio = tipo === "MANO_DE_OBRA";
+    const codigos = extraerCodigosItem(itemCatalogo);
+
+    updated[index] = {
+      ...actual,
+      stock_item_id: itemCatalogo.id,
+      codigo: itemCatalogo.codigo || codigos[0] || "",
+      tipo,
+      stock_disponible: esServicio
+        ? null
+        : Number(itemCatalogo.stock_actual ?? 0),
+      descripcion: itemCatalogo.marca
+        ? `${itemCatalogo.nombre} (${itemCatalogo.marca})`
+        : itemCatalogo.nombre,
+      costo_unitario: Number(itemCatalogo.precio_costo || 0),
+      precio_unitario: String(Number(itemCatalogo.precio_venta || 0)),
+    };
+    setRepuestos(updated);
+    setFilaActivaSugerencias(null);
   };
 
   const handleRepuestoChange = (index, field, value) => {
     const updated = [...repuestos];
-    updated[index][field] = field === "descripcion" ? value : value;
+    const nextRow = { ...updated[index], [field]: value };
+
+    if (field === "descripcion") {
+      nextRow.stock_item_id = null;
+      nextRow.stock_disponible = null;
+      setFilaActivaSugerencias(index);
+    }
+
+    if (field === "codigo") {
+      const target = String(value || "")
+        .trim()
+        .toLowerCase();
+      const match = catalogoStock.find((it) =>
+        extraerCodigosItem(it).some((c) => c.toLowerCase() === target),
+      );
+      if (match) {
+        updated[index] = nextRow;
+        setRepuestos(updated);
+        aplicarItemCatalogo(index, match);
+        return;
+      }
+      nextRow.stock_item_id = null;
+      nextRow.stock_disponible = null;
+    }
+
+    updated[index] = nextRow;
     setRepuestos(updated);
+  };
+
+  const handleKeyDownCodigo = (e, index) => {
+    if (e.key !== "Enter") return;
+    const raw = String(repuestos[index]?.codigo || "")
+      .trim()
+      .toLowerCase();
+    if (!raw) return;
+
+    const match = catalogoStock.find((it) =>
+      extraerCodigosItem(it).some((c) => c.toLowerCase() === raw),
+    );
+
+    if (match) {
+      e.preventDefault();
+      aplicarItemCatalogo(index, match);
+    }
+  };
+
+  const obtenerSugerenciasFila = (rep) => {
+    const q = String(rep.descripcion || "")
+      .trim()
+      .toLowerCase();
+    if (!q) return catalogoStock.slice(0, 6);
+    return catalogoStock
+      .filter((it) => {
+        const cods = extraerCodigosItem(it).join(" ").toLowerCase();
+        return (
+          String(it.nombre || "")
+            .toLowerCase()
+            .includes(q) ||
+          String(it.marca || "")
+            .toLowerCase()
+            .includes(q) ||
+          cods.includes(q)
+        );
+      })
+      .slice(0, 6);
   };
 
   const totalRepuestos = repuestos.reduce(
@@ -143,6 +263,8 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
     const repuestosFiltrados = repuestos
       .filter((r) => r.descripcion.trim() !== "")
       .map((r) => ({
+        stock_item_id: r.stock_item_id || undefined,
+        codigo: r.codigo.trim() || undefined,
         descripcion: r.descripcion.trim(),
         cantidad: Number(r.cantidad) || 1,
         costo_unitario: Number(r.costo_unitario) || 0,
@@ -186,7 +308,7 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 text-slate-400 hover:text-slate-800 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+          className="absolute right-4 top-4 text-slate-400 hover:text-slate-800 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -199,8 +321,8 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
             Nueva Orden de Trabajo
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Buscá el vehículo por patente o nombre del dueño para abrir la
-            ficha.
+            Buscá el vehículo y cargá repuestos o servicios escaneando código,
+            buscando en catálogo o a mano.
           </p>
         </div>
 
@@ -255,7 +377,7 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
                         key={v.id}
                         type="button"
                         onClick={() => seleccionarVehiculo(v)}
-                        className="w-full text-left px-3 py-2.5 hover:bg-amber-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2 transition-colors"
+                        className="w-full text-left px-3 py-2.5 hover:bg-amber-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                       >
                         <div>
                           <span className="inline-block bg-slate-900 text-white font-mono font-bold text-xs px-2 py-0.5 rounded mr-2">
@@ -296,7 +418,7 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
                       setBusquedaAuto("");
                       setMostrarLista(true);
                     }}
-                    className="text-[11px] font-bold text-emerald-700 hover:underline"
+                    className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
                   >
                     Cambiar
                   </button>
@@ -341,68 +463,176 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
             />
           </div>
 
-          {/* Repuestos e Insumos */}
+          {/* Repuestos e Insumos conectados al Catálogo */}
           <div className="border-t border-slate-200 pt-3">
             <div className="flex justify-between items-center mb-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Repuestos e Insumos (Opcional)
+                Repuestos e Insumos (Catálogo o Manual)
               </span>
               <button
                 type="button"
                 onClick={handleAddRepuesto}
-                className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 px-2.5 py-1 rounded-md flex items-center gap-1 font-bold transition-colors"
+                className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 px-2.5 py-1 rounded-md flex items-center gap-1 font-bold transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Agregar ítem
               </button>
             </div>
 
-            <div className="space-y-2">
-              {repuestos.map((rep, idx) => (
-                <div key={idx} className="flex gap-2 items-center">
-                  <input
-                    type="text"
-                    placeholder="Ej: Filtro de aceite / 4L Sintético"
-                    value={rep.descripcion}
-                    onChange={(e) =>
-                      handleRepuestoChange(idx, "descripcion", e.target.value)
-                    }
-                    className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-amber-500 focus:bg-white"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Cant"
-                    value={rep.cantidad}
-                    onChange={(e) =>
-                      handleRepuestoChange(idx, "cantidad", e.target.value)
-                    }
-                    className="w-16 bg-slate-50 border border-slate-300 rounded-lg px-2 py-2 text-xs text-slate-900 text-center outline-none focus:border-amber-500 focus:bg-white font-mono"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="Precio $"
-                    value={rep.precio_unitario}
-                    onChange={(e) =>
-                      handleRepuestoChange(
-                        idx,
-                        "precio_unitario",
-                        e.target.value,
-                      )
-                    }
-                    className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-900 text-right outline-none focus:border-amber-500 focus:bg-white font-mono"
-                  />
-                  {repuestos.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRepuesto(idx)}
-                      className="text-slate-400 hover:text-red-600 p-1.5"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
+            <div className="space-y-2.5">
+              {repuestos.map((rep, idx) => {
+                const sugerencias =
+                  filaActivaSugerencias === idx
+                    ? obtenerSugerenciasFila(rep)
+                    : [];
+                const superaStock =
+                  rep.stock_disponible !== null &&
+                  Number(rep.cantidad || 0) > Number(rep.stock_disponible);
+
+                return (
+                  <div
+                    key={idx}
+                    className="bg-slate-50/80 border border-slate-200 rounded-lg p-2 space-y-1.5"
+                  >
+                    <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                      <div className="relative sm:w-32 shrink-0">
+                        <Barcode className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          placeholder="Código / Barras"
+                          value={rep.codigo}
+                          onChange={(e) =>
+                            handleRepuestoChange(idx, "codigo", e.target.value)
+                          }
+                          onKeyDown={(e) => handleKeyDownCodigo(e, idx)}
+                          className="w-full bg-white border border-slate-300 rounded-lg pl-7 pr-2 py-2 text-xs font-mono font-bold text-slate-900 outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          placeholder="Buscar en catálogo o escribir ítem manual..."
+                          value={rep.descripcion}
+                          onFocus={() => setFilaActivaSugerencias(idx)}
+                          onBlur={() =>
+                            setTimeout(() => {
+                              setFilaActivaSugerencias((curr) =>
+                                curr === idx ? null : curr,
+                              );
+                            }, 160)
+                          }
+                          onChange={(e) =>
+                            handleRepuestoChange(
+                              idx,
+                              "descripcion",
+                              e.target.value,
+                            )
+                          }
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-amber-500"
+                        />
+
+                        {sugerencias.length > 0 && (
+                          <div className="absolute z-30 mt-1 w-full bg-white border-2 border-slate-300 rounded-lg shadow-xl max-h-44 overflow-y-auto">
+                            {sugerencias.map((it) => {
+                              const esServ =
+                                (it.tipo || "").toUpperCase() ===
+                                "MANO_DE_OBRA";
+                              return (
+                                <button
+                                  key={it.id}
+                                  type="button"
+                                  onMouseDown={() =>
+                                    aplicarItemCatalogo(idx, it)
+                                  }
+                                  className="w-full text-left px-3 py-2 hover:bg-amber-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-slate-900 truncate">
+                                      {it.codigo ? `[${it.codigo}] ` : ""}
+                                      {it.nombre}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500">
+                                      {it.marca || it.tipo || "Catálogo"} ·{" "}
+                                      {esServ
+                                        ? "Servicio"
+                                        : `Stock: ${it.stock_actual ?? 0}`}
+                                    </div>
+                                  </div>
+                                  <span className="font-mono font-black text-slate-900 shrink-0">
+                                    $
+                                    {Number(
+                                      it.precio_venta || 0,
+                                    ).toLocaleString("es-AR")}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex gap-2 items-center justify-end">
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="Cant"
+                          value={rep.cantidad}
+                          onChange={(e) =>
+                            handleRepuestoChange(
+                              idx,
+                              "cantidad",
+                              e.target.value,
+                            )
+                          }
+                          className="w-16 bg-white border border-slate-300 rounded-lg px-2 py-2 text-xs text-slate-900 text-center outline-none focus:border-amber-500 font-mono"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="Precio $"
+                          value={rep.precio_unitario}
+                          onChange={(e) =>
+                            handleRepuestoChange(
+                              idx,
+                              "precio_unitario",
+                              e.target.value,
+                            )
+                          }
+                          className="w-28 bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-900 text-right outline-none focus:border-amber-500 font-mono"
+                        />
+                        {repuestos.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRepuesto(idx)}
+                            className="text-slate-400 hover:text-red-600 p-1.5 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {rep.stock_disponible !== null && (
+                      <div className="flex items-center justify-between px-1 text-[10px] font-bold">
+                        <span
+                          className={
+                            superaStock ? "text-red-700" : "text-emerald-700"
+                          }
+                        >
+                          Stock en catálogo: {rep.stock_disponible} u.
+                          {superaStock ? " (supera stock actual)" : ""}
+                        </span>
+                        {Number(rep.costo_unitario) > 0 && (
+                          <span className="text-slate-500 font-mono">
+                            Costo: $
+                            {Number(rep.costo_unitario).toLocaleString("es-AR")}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -480,14 +710,14 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+              className="px-4 py-2.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-sm"
+              className="bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               {loading ? "Creando Orden..." : "Abrir Orden de Trabajo"}

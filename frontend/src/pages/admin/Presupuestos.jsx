@@ -15,7 +15,36 @@ import {
   Trash2,
   X,
   AlertCircle,
+  Barcode,
 } from "lucide-react";
+
+const ITEM_PRESUPUESTO_VACIO = {
+  stock_item_id: null,
+  codigo: "",
+  tipo: "",
+  stock_disponible: null,
+  descripcion: "",
+  cantidad: 1,
+  precio_unitario: "",
+};
+
+function extraerCodigosItem(item) {
+  const rawAlt =
+    item?.codigos_alternativos ??
+    item?.codigo_barras ??
+    item?.codigos_barra ??
+    "";
+  const alternativos = Array.isArray(rawAlt)
+    ? rawAlt
+    : String(rawAlt).split(/[,\n;|]+/);
+  return Array.from(
+    new Set(
+      [item?.codigo, ...alternativos]
+        .map((c) => String(c || "").trim())
+        .filter(Boolean),
+    ),
+  );
+}
 
 export default function Presupuestos() {
   const { user } = useAuth();
@@ -23,6 +52,8 @@ export default function Presupuestos() {
 
   const [presupuestos, setPresupuestos] = useState([]);
   const [vehiculos, setVehiculos] = useState([]);
+  const [catalogoStock, setCatalogoStock] = useState([]);
+  const [filaActivaSugerencias, setFilaActivaSugerencias] = useState(null);
   const [tallerInfo, setTallerInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notif, setNotif] = useState(null);
@@ -46,17 +77,16 @@ export default function Presupuestos() {
     total_mano_obra: "",
   });
 
-  const [items, setItems] = useState([
-    { descripcion: "", cantidad: 1, precio_unitario: "" },
-  ]);
+  const [items, setItems] = useState([{ ...ITEM_PRESUPUESTO_VACIO }]);
 
   const cargarTodo = async () => {
     try {
       setLoading(true);
-      const [resPres, resVeh, resTaller] = await Promise.allSettled([
+      const [resPres, resVeh, resTaller, resStock] = await Promise.allSettled([
         apiFetch("/presupuestos"),
         apiFetch("/gestion/vehiculos-lista"),
         apiFetch("/gestion/mi-taller"),
+        apiFetch("/gestion/stock"),
       ]);
 
       if (resPres.status === "fulfilled") {
@@ -71,6 +101,10 @@ export default function Presupuestos() {
 
       if (resTaller.status === "fulfilled" && resTaller.value?.data) {
         setTallerInfo(resTaller.value.data);
+      }
+
+      if (resStock.status === "fulfilled") {
+        setCatalogoStock(resStock.value.data || []);
       }
     } catch (err) {
       setErrorMsg(err.message);
@@ -127,6 +161,97 @@ export default function Presupuestos() {
     });
   }, [presupuestos, filtroEstado, busquedaLista]);
 
+  const aplicarItemCatalogo = (index, itemCatalogo) => {
+    const copy = [...items];
+    const tipo = (itemCatalogo.tipo || "REPUESTO").toUpperCase();
+    const esServicio = tipo === "MANO_DE_OBRA";
+    const codigos = extraerCodigosItem(itemCatalogo);
+
+    copy[index] = {
+      ...copy[index],
+      stock_item_id: itemCatalogo.id,
+      codigo: itemCatalogo.codigo || codigos[0] || "",
+      tipo,
+      stock_disponible: esServicio
+        ? null
+        : Number(itemCatalogo.stock_actual ?? 0),
+      descripcion: itemCatalogo.marca
+        ? `${itemCatalogo.nombre} (${itemCatalogo.marca})`
+        : itemCatalogo.nombre,
+      precio_unitario: String(Number(itemCatalogo.precio_venta || 0)),
+    };
+    setItems(copy);
+    setFilaActivaSugerencias(null);
+  };
+
+  const handleCambioItem = (index, field, value) => {
+    const copy = [...items];
+    const nextRow = { ...copy[index], [field]: value };
+
+    if (field === "descripcion") {
+      nextRow.stock_item_id = null;
+      nextRow.stock_disponible = null;
+      setFilaActivaSugerencias(index);
+    }
+
+    if (field === "codigo") {
+      const target = String(value || "")
+        .trim()
+        .toLowerCase();
+      const match = catalogoStock.find((it) =>
+        extraerCodigosItem(it).some((c) => c.toLowerCase() === target),
+      );
+      if (match) {
+        copy[index] = nextRow;
+        setItems(copy);
+        aplicarItemCatalogo(index, match);
+        return;
+      }
+      nextRow.stock_item_id = null;
+      nextRow.stock_disponible = null;
+    }
+
+    copy[index] = nextRow;
+    setItems(copy);
+  };
+
+  const handleKeyDownCodigo = (e, index) => {
+    if (e.key !== "Enter") return;
+    const raw = String(items[index]?.codigo || "")
+      .trim()
+      .toLowerCase();
+    if (!raw) return;
+
+    const match = catalogoStock.find((it) =>
+      extraerCodigosItem(it).some((c) => c.toLowerCase() === raw),
+    );
+    if (match) {
+      e.preventDefault();
+      aplicarItemCatalogo(index, match);
+    }
+  };
+
+  const obtenerSugerenciasFila = (it) => {
+    const q = String(it.descripcion || "")
+      .trim()
+      .toLowerCase();
+    if (!q) return catalogoStock.slice(0, 6);
+    return catalogoStock
+      .filter((cat) => {
+        const cods = extraerCodigosItem(cat).join(" ").toLowerCase();
+        return (
+          String(cat.nombre || "")
+            .toLowerCase()
+            .includes(q) ||
+          String(cat.marca || "")
+            .toLowerCase()
+            .includes(q) ||
+          cods.includes(q)
+        );
+      })
+      .slice(0, 6);
+  };
+
   const totalRepuestos = items.reduce(
     (acc, it) =>
       acc + (Number(it.cantidad) || 0) * (Number(it.precio_unitario) || 0),
@@ -150,12 +275,23 @@ export default function Presupuestos() {
     try {
       setSubmitting(true);
       setErrorMsg(null);
+      const itemsLimpios = items
+        .filter((it) => String(it.descripcion || "").trim() !== "")
+        .map((it) => ({
+          stock_item_id: it.stock_item_id || undefined,
+          codigo: String(it.codigo || "").trim() || undefined,
+          descripcion: String(it.descripcion || "").trim(),
+          cantidad: Number(it.cantidad) || 1,
+          precio_unitario: Number(it.precio_unitario) || 0,
+        }));
+
       await apiFetch("/presupuestos", {
         method: "POST",
-        body: JSON.stringify({ ...form, items }),
+        body: JSON.stringify({ ...form, items: itemsLimpios }),
       });
       setModalOpen(false);
       setBusquedaAuto("");
+      setFilaActivaSugerencias(null);
       setForm({
         vehiculo_id: "",
         falla_declarada: "",
@@ -163,7 +299,7 @@ export default function Presupuestos() {
         validez_dias: 15,
         total_mano_obra: "",
       });
-      setItems([{ descripcion: "", cantidad: 1, precio_unitario: "" }]);
+      setItems([{ ...ITEM_PRESUPUESTO_VACIO }]);
       mostrarAviso(
         "Presupuesto guardado. Ya podés enviarlo por WhatsApp o imprimirlo.",
       );
@@ -241,7 +377,10 @@ export default function Presupuestos() {
       .map(
         (it) => `
         <tr>
-          <td style="padding:7px 8px; border-bottom:1px solid #ddd;">${it.descripcion}</td>
+          <td style="padding:7px 8px; border-bottom:1px solid #ddd;">
+            ${it.codigo ? `<strong style="font-family:monospace; margin-right:5px;">[${it.codigo}]</strong>` : ""}
+            ${it.descripcion}
+          </td>
           <td style="padding:7px 8px; border-bottom:1px solid #ddd; text-align:center;">${it.cantidad}</td>
           <td style="padding:7px 8px; border-bottom:1px solid #ddd; text-align:right;">$${Number(it.precio_unitario).toLocaleString("es-AR")}</td>
           <td style="padding:7px 8px; border-bottom:1px solid #ddd; text-align:right; font-weight:bold;">$${Number(it.subtotal).toLocaleString("es-AR")}</td>
@@ -338,8 +477,8 @@ export default function Presupuestos() {
                 Presupuestos Previos
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Cotizá sin descontar stock, compartí por WhatsApp o A4 y
-                convertí a Orden de Trabajo en 1 clic.
+                Cotizá con catálogo o carga manual sin descontar stock, enviá
+                por WhatsApp o A4 y convertí a O.T.
               </p>
             </div>
 
@@ -648,15 +787,12 @@ export default function Presupuestos() {
               <div>
                 <div className="flex justify-between items-center mb-1.5">
                   <span className="font-extrabold text-stone-700">
-                    Repuestos Estimados
+                    Repuestos Estimados (Catálogo o Manual)
                   </span>
                   <button
                     type="button"
                     onClick={() =>
-                      setItems([
-                        ...items,
-                        { descripcion: "", cantidad: 1, precio_unitario: "" },
-                      ])
+                      setItems([...items, { ...ITEM_PRESUPUESTO_VACIO }])
                     }
                     className="text-[11px] bg-stone-200 hover:bg-stone-300 px-2.5 py-1 rounded-lg font-bold cursor-pointer"
                   >
@@ -664,54 +800,146 @@ export default function Presupuestos() {
                   </button>
                 </div>
                 <div className="space-y-2">
-                  {items.map((it, idx) => (
-                    <div key={idx} className="flex gap-2 items-center">
-                      <input
-                        type="text"
-                        placeholder="Repuesto"
-                        value={it.descripcion}
-                        onChange={(e) => {
-                          const copy = [...items];
-                          copy[idx].descripcion = e.target.value;
-                          setItems(copy);
-                        }}
-                        className="flex-1 border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs"
-                      />
-                      <input
-                        type="number"
-                        placeholder="Cant"
-                        value={it.cantidad}
-                        onChange={(e) => {
-                          const copy = [...items];
-                          copy[idx].cantidad = e.target.value;
-                          setItems(copy);
-                        }}
-                        className="w-16 border border-stone-300 rounded-lg px-2 py-1.5 text-xs text-center font-mono"
-                      />
-                      <input
-                        type="number"
-                        placeholder="Precio $"
-                        value={it.precio_unitario}
-                        onChange={(e) => {
-                          const copy = [...items];
-                          copy[idx].precio_unitario = e.target.value;
-                          setItems(copy);
-                        }}
-                        className="w-28 border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs text-right font-mono"
-                      />
-                      {items.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setItems(items.filter((_, i) => i !== idx))
-                          }
-                          className="text-stone-400 hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                  {items.map((it, idx) => {
+                    const sugerencias =
+                      filaActivaSugerencias === idx
+                        ? obtenerSugerenciasFila(it)
+                        : [];
+
+                    return (
+                      <div
+                        key={idx}
+                        className="bg-stone-50 border border-stone-200 rounded-lg p-2 space-y-1"
+                      >
+                        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                          <div className="relative sm:w-32 shrink-0">
+                            <Barcode className="w-3.5 h-3.5 text-stone-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              placeholder="Código / Barras"
+                              value={it.codigo}
+                              onChange={(e) =>
+                                handleCambioItem(idx, "codigo", e.target.value)
+                              }
+                              onKeyDown={(e) => handleKeyDownCodigo(e, idx)}
+                              className="w-full bg-white border border-stone-300 rounded-lg pl-7 pr-2 py-1.5 text-xs font-mono font-bold"
+                            />
+                          </div>
+
+                          <div className="relative flex-1">
+                            <input
+                              type="text"
+                              placeholder="Buscar en catálogo o escribir repuesto manual..."
+                              value={it.descripcion}
+                              onFocus={() => setFilaActivaSugerencias(idx)}
+                              onBlur={() =>
+                                setTimeout(() => {
+                                  setFilaActivaSugerencias((curr) =>
+                                    curr === idx ? null : curr,
+                                  );
+                                }, 160)
+                              }
+                              onChange={(e) =>
+                                handleCambioItem(
+                                  idx,
+                                  "descripcion",
+                                  e.target.value,
+                                )
+                              }
+                              className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+
+                            {sugerencias.length > 0 && (
+                              <div className="absolute z-30 mt-1 w-full bg-white border-2 border-stone-300 rounded-lg shadow-xl max-h-44 overflow-y-auto">
+                                {sugerencias.map((cat) => {
+                                  const esServ =
+                                    (cat.tipo || "").toUpperCase() ===
+                                    "MANO_DE_OBRA";
+                                  return (
+                                    <button
+                                      key={cat.id}
+                                      type="button"
+                                      onMouseDown={() =>
+                                        aplicarItemCatalogo(idx, cat)
+                                      }
+                                      className="w-full text-left px-3 py-2 hover:bg-amber-50 border-b border-stone-100 last:border-b-0 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="font-bold text-stone-900 truncate">
+                                          {cat.codigo ? `[${cat.codigo}] ` : ""}
+                                          {cat.nombre}
+                                        </div>
+                                        <div className="text-[10px] text-stone-500">
+                                          {cat.marca || cat.tipo || "Catálogo"}{" "}
+                                          ·{" "}
+                                          {esServ
+                                            ? "Servicio"
+                                            : `Stock: ${cat.stock_actual ?? 0}`}
+                                        </div>
+                                      </div>
+                                      <span className="font-mono font-black text-stone-900 shrink-0">
+                                        $
+                                        {Number(
+                                          cat.precio_venta || 0,
+                                        ).toLocaleString("es-AR")}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex gap-2 items-center justify-end">
+                            <input
+                              type="number"
+                              placeholder="Cant"
+                              value={it.cantidad}
+                              onChange={(e) =>
+                                handleCambioItem(
+                                  idx,
+                                  "cantidad",
+                                  e.target.value,
+                                )
+                              }
+                              className="w-16 bg-white border border-stone-300 rounded-lg px-2 py-1.5 text-xs text-center font-mono"
+                            />
+                            <input
+                              type="number"
+                              placeholder="Precio $"
+                              value={it.precio_unitario}
+                              onChange={(e) =>
+                                handleCambioItem(
+                                  idx,
+                                  "precio_unitario",
+                                  e.target.value,
+                                )
+                              }
+                              className="w-28 bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs text-right font-mono"
+                            />
+                            {items.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setItems(items.filter((_, i) => i !== idx))
+                                }
+                                className="text-stone-400 hover:text-red-600 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {it.stock_disponible !== null && (
+                          <div className="px-1 text-[10px] font-bold text-stone-600">
+                            Stock disponible: {it.stock_disponible} u. (no se
+                            descuenta hasta aprobar/convertir)
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
