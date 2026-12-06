@@ -1,5 +1,6 @@
 const pool = require("../config/db");
 const { subirBufferACloudinary } = require("../config/cloudinary");
+const arcaService = require("../services/arca.service");
 
 class GestionController {
   // === 1. EGRESOS Y BALANCE MENSUAL ===
@@ -76,7 +77,7 @@ class GestionController {
 
   async metricasMensuales(req, res, next) {
     try {
-      const mes = req.query.mes || new Date().toISOString().slice(0, 7); // YYYY-MM
+      const mes = req.query.mes || new Date().toISOString().slice(0, 7);
 
       const [[ingresosRow]] = await pool.query(
         `SELECT COALESCE(SUM(p.monto), 0) AS total_ingresos, COUNT(p.id) AS cant_cobros
@@ -535,6 +536,10 @@ class GestionController {
         condicion = "CONTADO",
         descontar_stock = true,
         fecha,
+        facturar_arca,
+        cbte_tipo,
+        doc_tipo,
+        doc_nro,
       } = req.body;
 
       const cant = Math.max(1, Number(cantidad) || 1);
@@ -595,9 +600,24 @@ class GestionController {
         }
       }
 
+      let comprobanteArca = null;
+      if (facturar_arca) {
+        comprobanteArca = await arcaService.emitirComprobante(req.tallerId, {
+          venta_mostrador_id: result.insertId,
+          cbte_tipo: cbte_tipo || 11,
+          doc_tipo: doc_tipo || 99,
+          doc_nro: doc_nro || "0",
+          importe_total: total,
+        });
+      }
+
       return res.status(201).json({
         status: "success",
-        data: { id: result.insertId, total },
+        data: {
+          id: result.insertId,
+          total,
+          comprobante_arca: comprobanteArca,
+        },
       });
     } catch (error) {
       next(error);
@@ -703,6 +723,10 @@ class GestionController {
         horarios,
         logo_url,
         descripcion_servicios,
+        cuit,
+        condicion_iva,
+        pto_vta,
+        arca_ambiente,
       } = body;
 
       let finalLogoUrl;
@@ -715,6 +739,16 @@ class GestionController {
         finalLogoUrl = logo_url ? String(logo_url).trim() : null;
       }
 
+      const ptoVtaNum =
+        pto_vta !== undefined && pto_vta !== "" && pto_vta !== null
+          ? Number(pto_vta)
+          : null;
+
+      const ambienteValido =
+        arca_ambiente === "PROD" || arca_ambiente === "HOMO"
+          ? arca_ambiente
+          : null;
+
       await pool.query(
         `UPDATE talleres
          SET nombre = COALESCE(?, nombre),
@@ -722,7 +756,11 @@ class GestionController {
              direccion = ?,
              horarios = ?,
              logo_url = CASE WHEN ? THEN ? ELSE logo_url END,
-             descripcion_servicios = ?
+             descripcion_servicios = ?,
+             cuit = COALESCE(?, cuit),
+             condicion_iva = COALESCE(?, condicion_iva),
+             pto_vta = COALESCE(?, pto_vta),
+             arca_ambiente = COALESCE(?, arca_ambiente)
          WHERE id = ?`,
         [
           nombre ? String(nombre).trim() : null,
@@ -732,6 +770,10 @@ class GestionController {
           finalLogoUrl !== undefined ? 1 : 0,
           finalLogoUrl ?? null,
           descripcion_servicios || null,
+          cuit !== undefined ? String(cuit).replace(/\D/g, "") || null : null,
+          condicion_iva ? String(condicion_iva).trim() : null,
+          ptoVtaNum,
+          ambienteValido,
           req.tallerId,
         ],
       );

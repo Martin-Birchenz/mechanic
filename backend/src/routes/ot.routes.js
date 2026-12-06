@@ -34,4 +34,8 @@ router.post("/:id/fotos", uploadImagen.array("fotos", 10), (req, res, next) =>
   controller.agregarFotos(req, res, next),
 );
 
+router.post("/:id/facturar-arca", (req, res, next) =>
+  controller.facturarArca(req, res, next),
+);
+
 module.exports = router;

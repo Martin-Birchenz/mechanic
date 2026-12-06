@@ -9,12 +9,16 @@ import {
   Upload,
   Globe,
   MessageCircle,
+  FileCheck2,
 } from "lucide-react";
 
 export default function MiTallerConfig() {
   const [form, setForm] = useState({
     nombre: "",
     cuit: "",
+    condicion_iva: "MONOTRIBUTO",
+    pto_vta: "",
+    arca_ambiente: "HOMO",
     slug: "",
     telefono: "",
     direccion: "",
@@ -40,6 +44,12 @@ export default function MiTallerConfig() {
           setForm({
             nombre: res.data.nombre || "",
             cuit: res.data.cuit || "",
+            condicion_iva: res.data.condicion_iva || "MONOTRIBUTO",
+            pto_vta:
+              res.data.pto_vta !== undefined && res.data.pto_vta !== null
+                ? String(res.data.pto_vta)
+                : "",
+            arca_ambiente: res.data.arca_ambiente || "HOMO",
             slug: res.data.slug || "",
             telefono: res.data.telefono || "",
             direccion: res.data.direccion || "",
@@ -86,6 +96,9 @@ export default function MiTallerConfig() {
         const fd = new FormData();
         fd.append("nombre", form.nombre);
         fd.append("cuit", form.cuit);
+        fd.append("condicion_iva", form.condicion_iva);
+        fd.append("pto_vta", form.pto_vta);
+        fd.append("arca_ambiente", form.arca_ambiente);
         fd.append("telefono", form.telefono);
         fd.append("direccion", form.direccion);
         fd.append("horarios", form.horarios);
@@ -116,6 +129,7 @@ export default function MiTallerConfig() {
           method: "PUT",
           body: JSON.stringify({
             ...form,
+            pto_vta: form.pto_vta !== "" ? Number(form.pto_vta) : null,
             tiene_portal_publico: form.tiene_portal_publico ? 1 : 0,
             consulta_patente_habilitada: form.consulta_patente_habilitada
               ? 1
@@ -143,11 +157,11 @@ export default function MiTallerConfig() {
           <div>
             <h2 className="text-xl font-black text-stone-900 tracking-tight flex items-center gap-2">
               <Store className="w-5 h-5 text-amber-600" />
-              Configuración del Taller, Portal Público y WhatsApp
+              Configuración del Taller, ARCA, Portal Público y WhatsApp
             </h2>
             <p className="text-xs font-semibold text-stone-600 mt-0.5">
-              Datos fiscales/comerciales, logo, visibilidad de la web y mensajes
-              para clientes.
+              Datos fiscales/comerciales, parámetros ARCA, logo, visibilidad de
+              la web y mensajes para clientes.
             </p>
           </div>
 
@@ -185,7 +199,6 @@ export default function MiTallerConfig() {
             </p>
           ) : (
             <form onSubmit={handleGuardar} className="space-y-5 text-xs">
-              {/* 1. Datos fiscales y comerciales */}
               <div className="space-y-3">
                 <h3 className="text-xs font-black uppercase tracking-wider text-stone-500 border-b border-stone-200 pb-1.5">
                   Datos Fiscales y Comerciales
@@ -219,6 +232,63 @@ export default function MiTallerConfig() {
                       }
                       className="w-full bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 font-mono font-semibold focus:outline-none focus:border-amber-600"
                     />
+                  </div>
+                </div>
+
+                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 space-y-2.5">
+                  <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                    <FileCheck2 className="w-3.5 h-3.5 text-amber-700" />
+                    Facturación Electrónica (ARCA)
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-extrabold text-stone-700 mb-1">
+                        Condición frente al IVA
+                      </label>
+                      <select
+                        value={form.condicion_iva}
+                        onChange={(e) =>
+                          setForm({ ...form, condicion_iva: e.target.value })
+                        }
+                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-2 font-bold text-stone-800 focus:outline-none focus:border-amber-600"
+                      >
+                        <option value="MONOTRIBUTO">Monotributo</option>
+                        <option value="RESPONSABLE_INSCRIPTO">
+                          Responsable Inscripto
+                        </option>
+                        <option value="EXENTO">Exento</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-extrabold text-stone-700 mb-1">
+                        Punto de Venta (Web Service)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Ej: 1"
+                        value={form.pto_vta}
+                        onChange={(e) =>
+                          setForm({ ...form, pto_vta: e.target.value })
+                        }
+                        className="w-full bg-white border border-stone-300 rounded-lg px-3 py-2 font-mono font-semibold focus:outline-none focus:border-amber-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-extrabold text-stone-700 mb-1">
+                        Ambiente ARCA
+                      </label>
+                      <select
+                        value={form.arca_ambiente}
+                        onChange={(e) =>
+                          setForm({ ...form, arca_ambiente: e.target.value })
+                        }
+                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-2 font-bold text-stone-800 focus:outline-none focus:border-amber-600"
+                      >
+                        <option value="HOMO">Homologación (Pruebas)</option>
+                        <option value="PROD">Producción</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
 
@@ -286,7 +356,6 @@ export default function MiTallerConfig() {
                   />
                 </div>
 
-                {/* Logo del taller */}
                 <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 flex-1">
                     {form.logo_url && form.logo_url.startsWith("http") ? (
@@ -329,7 +398,6 @@ export default function MiTallerConfig() {
                 </div>
               </div>
 
-              {/* 2. Parámetros del portal público */}
               <div className="space-y-2.5">
                 <h3 className="text-xs font-black uppercase tracking-wider text-stone-500 border-b border-stone-200 pb-1.5 flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 text-amber-600" />
@@ -373,7 +441,6 @@ export default function MiTallerConfig() {
                 </div>
               </div>
 
-              {/* 3. Opciones de WhatsApp */}
               <div className="space-y-2.5">
                 <h3 className="text-xs font-black uppercase tracking-wider text-stone-500 border-b border-stone-200 pb-1.5 flex items-center gap-1.5">
                   <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />

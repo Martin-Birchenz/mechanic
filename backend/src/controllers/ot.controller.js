@@ -1,5 +1,6 @@
 const otService = require("../services/ot.service");
 const { subirBufferACloudinary } = require("../config/cloudinary");
+const arcaService = require("../services/arca.service");
 
 class OTController {
   async crear(req, res, next) {
@@ -111,6 +112,36 @@ class OTController {
         status: "success",
         message: "Fotos agregadas a la orden de trabajo",
         data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async facturarArca(req, res, next) {
+    try {
+      const { id } = req.params;
+      const orden = await otService.obtenerDetalle(req.tallerId, Number(id));
+
+      const importeBase =
+        req.body?.importe_total !== undefined
+          ? Number(req.body.importe_total)
+          : Number(orden.total_final || 0);
+
+      const comprobante = await arcaService.emitirComprobante(req.tallerId, {
+        orden_id: Number(id),
+        cbte_tipo: req.body?.cbte_tipo || 11, // 11 = Factura C; 1 = Factura A; 6 = Factura B
+        doc_tipo: req.body?.doc_tipo || 99, // 99 = Consumidor Final; 80 = CUIT; 96 = DNI
+        doc_nro: req.body?.doc_nro || "0",
+        importe_total: importeBase,
+        importe_neto: req.body?.importe_neto,
+        importe_iva: req.body?.importe_iva,
+      });
+
+      return res.status(201).json({
+        status: "success",
+        message: `Comprobante #${comprobante.cbte_nro} emitido (CAE: ${comprobante.cae})`,
+        data: comprobante,
       });
     } catch (error) {
       next(error);
