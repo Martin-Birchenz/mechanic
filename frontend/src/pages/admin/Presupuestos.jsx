@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -68,6 +68,7 @@ export default function Presupuestos() {
   const [busquedaAuto, setBusquedaAuto] = useState("");
   const [mostrarLista, setMostrarLista] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const vehiculoDropdownRef = useRef(null);
 
   const [form, setForm] = useState({
     vehiculo_id: "",
@@ -116,6 +117,20 @@ export default function Presupuestos() {
   useEffect(() => {
     cargarTodo();
   }, []);
+
+  useEffect(() => {
+    if (!mostrarLista) return;
+    const handleClickOutside = (e) => {
+      if (
+        vehiculoDropdownRef.current &&
+        !vehiculoDropdownRef.current.contains(e.target)
+      ) {
+        setMostrarLista(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [mostrarLista]);
 
   const mostrarAviso = (texto) => {
     setNotif(texto);
@@ -711,7 +726,10 @@ export default function Presupuestos() {
 
             <form onSubmit={handleCrear} className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="sm:col-span-2 relative">
+                <div
+                  className="sm:col-span-2 relative"
+                  ref={vehiculoDropdownRef}
+                >
                   <label className="block font-extrabold text-stone-700 mb-1">
                     Vehículo (Patente o Cliente) *
                   </label>
@@ -722,9 +740,6 @@ export default function Presupuestos() {
                       placeholder="Buscar patente o dueño..."
                       value={busquedaAuto}
                       onFocus={() => setMostrarLista(true)}
-                      onBlur={() =>
-                        setTimeout(() => setMostrarLista(false), 160)
-                      }
                       onChange={(e) => {
                         setBusquedaAuto(e.target.value);
                         setForm({ ...form, vehiculo_id: "" });
@@ -739,7 +754,7 @@ export default function Presupuestos() {
                         <button
                           key={v.id}
                           type="button"
-                          onMouseDown={() => {
+                          onClick={() => {
                             setForm({ ...form, vehiculo_id: v.id });
                             setBusquedaAuto(
                               `${v.patente} — ${v.marca} ${v.modelo}`,
