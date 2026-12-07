@@ -69,6 +69,7 @@ export default function Presupuestos() {
   const [mostrarLista, setMostrarLista] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const vehiculoDropdownRef = useRef(null);
+  const sugerenciasDropdownRef = useRef(null);
 
   const [form, setForm] = useState({
     vehiculo_id: "",
@@ -131,6 +132,20 @@ export default function Presupuestos() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [mostrarLista]);
+
+  useEffect(() => {
+    if (filaActivaSugerencias === null) return;
+    const handleClickOutside = (e) => {
+      if (
+        sugerenciasDropdownRef.current &&
+        !sugerenciasDropdownRef.current.contains(e.target)
+      ) {
+        setFilaActivaSugerencias(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [filaActivaSugerencias]);
 
   const mostrarAviso = (texto) => {
     setNotif(texto);
@@ -821,14 +836,15 @@ export default function Presupuestos() {
                 </div>
                 <div className="space-y-2">
                   {items.map((it, idx) => {
-                    const sugerencias =
-                      filaActivaSugerencias === idx
-                        ? obtenerSugerenciasFila(it)
-                        : [];
+                    const estaActiva = filaActivaSugerencias === idx;
+                    const sugerencias = estaActiva
+                      ? obtenerSugerenciasFila(it)
+                      : [];
 
                     return (
                       <div
                         key={idx}
+                        ref={estaActiva ? sugerenciasDropdownRef : null}
                         className="bg-stone-50 border border-stone-200 rounded-lg p-2 space-y-1"
                       >
                         <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
@@ -852,13 +868,6 @@ export default function Presupuestos() {
                               placeholder="Buscar en catálogo o escribir repuesto manual..."
                               value={it.descripcion}
                               onFocus={() => setFilaActivaSugerencias(idx)}
-                              onBlur={() =>
-                                setTimeout(() => {
-                                  setFilaActivaSugerencias((curr) =>
-                                    curr === idx ? null : curr,
-                                  );
-                                }, 160)
-                              }
                               onChange={(e) =>
                                 handleCambioItem(
                                   idx,
@@ -879,7 +888,7 @@ export default function Presupuestos() {
                                     <button
                                       key={cat.id}
                                       type="button"
-                                      onMouseDown={() =>
+                                      onClick={() =>
                                         aplicarItemCatalogo(idx, cat)
                                       }
                                       className="w-full text-left px-3 py-2 hover:bg-amber-50 border-b border-stone-100 last:border-b-0 flex items-center justify-between gap-2 text-xs cursor-pointer"
