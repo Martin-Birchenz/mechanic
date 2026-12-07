@@ -14,6 +14,8 @@ import {
   Barcode,
 } from "lucide-react";
 
+const CTA_CTE_STORAGE_KEY = "gestorcar_ctacte_movimientos_v1";
+
 function limpiarNumero(val) {
   if (typeof val === "number") return Number.isFinite(val) ? val : 0;
   if (!val) return 0;
@@ -100,7 +102,25 @@ export default function ComprasVentasCtaCte() {
     metodo_pago: "EFECTIVO",
     notas: "",
   });
-  const [movimientosCtaCte, setMovimientosCtaCte] = useState([]);
+
+  const [movimientosCtaCte, setMovimientosCtaCte] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CTA_CTE_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const guardarMovimientosCtaCte = (lista) => {
+    setMovimientosCtaCte(lista);
+    try {
+      localStorage.setItem(CTA_CTE_STORAGE_KEY, JSON.stringify(lista));
+    } catch {
+      // Ignora si el navegador bloquea storage
+    }
+  };
 
   const mostrarNotif = (texto) => {
     setNotif(texto);
@@ -444,7 +464,7 @@ export default function ComprasVentasCtaCte() {
 
       setVentas((prev) => [nuevaVenta, ...prev]);
       if (ventaForm.condicion === "CTA_CTE") {
-        setMovimientosCtaCte((prev) => [
+        guardarMovimientosCtaCte([
           {
             id: Date.now(),
             fecha: nuevaVenta.fecha,
@@ -453,7 +473,7 @@ export default function ComprasVentasCtaCte() {
             monto: total,
             notas: `Venta mostrador: ${nuevaVenta.descripcion}`,
           },
-          ...prev,
+          ...movimientosCtaCte,
         ]);
       }
 
@@ -520,13 +540,21 @@ export default function ComprasVentasCtaCte() {
         );
       }
 
-      setMovimientosCtaCte((prev) => [mov, ...prev]);
+      guardarMovimientosCtaCte([mov, ...movimientosCtaCte]);
       setCtaCteForm((prev) => ({ ...prev, monto: "", notas: "" }));
       mostrarNotif("Movimiento de cuenta corriente guardado.");
     } catch (err) {
       setErrorMsg(err.message || "No se pudo guardar el movimiento.");
     }
   };
+
+  const saldoClientesCtaCte = useMemo(() => {
+    return movimientosCtaCte.reduce((acc, m) => {
+      if (m.tipo === "CARGO_CLIENTE") return acc + Number(m.monto || 0);
+      if (m.tipo === "COBRO_CLIENTE") return acc - Number(m.monto || 0);
+      return acc;
+    }, 0);
+  }, [movimientosCtaCte]);
 
   const totalCompras = useMemo(
     () => compras.reduce((acc, c) => acc + Number(c.total || 0), 0),
@@ -578,6 +606,19 @@ export default function ComprasVentasCtaCte() {
         .toLowerCase()
         .includes(q) ||
       String(v.patente || "")
+        .toLowerCase()
+        .includes(q),
+  );
+  const movimientosCtaCteFiltrados = movimientosCtaCte.filter(
+    (m) =>
+      !q ||
+      String(m.entidad || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(m.tipo || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(m.notas || "")
         .toLowerCase()
         .includes(q),
   );
@@ -635,10 +676,10 @@ export default function ComprasVentasCtaCte() {
             </div>
             <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
               <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Proveedores
+                Saldo Cta. Cte. clientes
               </span>
-              <span className="font-mono font-black text-sm text-stone-900">
-                {proveedores.length}
+              <span className="font-mono font-black text-sm text-amber-900">
+                ${saldoClientesCtaCte.toLocaleString("es-AR")}
               </span>
             </div>
             <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
@@ -1147,7 +1188,7 @@ export default function ComprasVentasCtaCte() {
 
             <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
               <h3 className="text-sm font-black text-stone-900 mb-3">
-                Movimientos Registrados ({movimientosCtaCte.length})
+                Movimientos Registrados ({movimientosCtaCteFiltrados.length})
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
@@ -1161,17 +1202,17 @@ export default function ComprasVentasCtaCte() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-200">
-                    {movimientosCtaCte.length === 0 ? (
+                    {movimientosCtaCteFiltrados.length === 0 ? (
                       <tr>
                         <td
                           colSpan={5}
                           className="py-6 text-center text-stone-500 font-semibold"
                         >
-                          Sin movimientos de cuenta corriente en esta sesión.
+                          Sin movimientos de cuenta corriente registrados.
                         </td>
                       </tr>
                     ) : (
-                      movimientosCtaCte.map((m) => (
+                      movimientosCtaCteFiltrados.map((m) => (
                         <tr key={m.id} className="hover:bg-stone-50">
                           <td className="py-2 px-3 font-mono">{m.fecha}</td>
                           <td className="py-2 px-3">
