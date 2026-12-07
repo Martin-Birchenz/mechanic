@@ -34,6 +34,26 @@ router.delete("/stock/:id", (req, res, next) =>
   gestionController.eliminarRepuesto(req, res, next),
 );
 
+// Proveedores, Compras y Ventas de Mostrador
+router.get("/proveedores", (req, res, next) =>
+  gestionController.listarProveedores(req, res, next),
+);
+router.post("/proveedores", (req, res, next) =>
+  gestionController.crearProveedor(req, res, next),
+);
+router.get("/compras", (req, res, next) =>
+  gestionController.listarCompras(req, res, next),
+);
+router.post("/compras", (req, res, next) =>
+  gestionController.crearCompra(req, res, next),
+);
+router.get("/ventas-mostrador", (req, res, next) =>
+  gestionController.listarVentasMostrador(req, res, next),
+);
+router.post("/ventas-mostrador", (req, res, next) =>
+  gestionController.crearVentaMostrador(req, res, next),
+);
+
 // Recordatorios de Service
 router.get("/recordatorios", (req, res, next) =>
   gestionController.listarRecordatorios(req, res, next),
@@ -56,7 +76,7 @@ router.put("/mi-taller", uploadImagen.single("logo"), (req, res, next) =>
 router.get("/vehiculos-lista", async (req, res, next) => {
   try {
     const [rows] = await require("../config/db").query(
-      `SELECT v.id, v.patente, v.marca, v.modelo, v.kilometraje,
+      `SELECT v.id, v.patente, v.marca, v.modelo, v.kilometraje, v.foto_url,
               c.nombre_completo AS cliente_nombre, c.telefono
        FROM vehiculos v
        JOIN clientes c ON v.cliente_id = c.id
@@ -72,25 +92,6 @@ router.get("/vehiculos-lista", async (req, res, next) => {
 
 router.get("/pagos", (req, res, next) =>
   gestionController.listarPagosPorFecha(req, res, next),
-);
-
-router.get("/proveedores", (req, res, next) =>
-  gestionController.listarProveedores(req, res, next),
-);
-router.post("/proveedores", (req, res, next) =>
-  gestionController.crearProveedor(req, res, next),
-);
-router.get("/compras", (req, res, next) =>
-  gestionController.listarCompras(req, res, next),
-);
-router.post("/compras", (req, res, next) =>
-  gestionController.crearCompra(req, res, next),
-);
-router.get("/ventas-mostrador", (req, res, next) =>
-  gestionController.listarVentasMostrador(req, res, next),
-);
-router.post("/ventas-mostrador", (req, res, next) =>
-  gestionController.crearVentaMostrador(req, res, next),
 );
 
 module.exports = router;

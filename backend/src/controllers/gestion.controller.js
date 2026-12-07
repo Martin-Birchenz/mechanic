@@ -418,6 +418,7 @@ class GestionController {
   }
 
   async crearCompra(req, res, next) {
+    const connection = await pool.getConnection();
     try {
       const {
         stock_item_id,
@@ -442,9 +443,11 @@ class GestionController {
         throw err;
       }
 
+      await connection.beginTransaction();
+
       let result;
       try {
-        [result] = await pool.query(
+        [result] = await connection.query(
           `INSERT INTO compras_proveedor (taller_id, proveedor_id, proveedor_nombre, stock_item_id, codigo, descripcion, cantidad, costo_unitario, total, condicion, fecha)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
           [
@@ -463,6 +466,7 @@ class GestionController {
         );
       } catch (err) {
         if (err?.code === "ER_NO_SUCH_TABLE") {
+          await connection.rollback();
           return res.status(201).json({
             status: "success",
             data: { id: Date.now(), total },
@@ -473,7 +477,7 @@ class GestionController {
 
       if (sumar_stock) {
         if (stock_item_id) {
-          await pool.query(
+          await connection.query(
             `UPDATE repuestos_stock
              SET stock_actual = stock_actual + ?,
                  precio_costo = CASE WHEN ? > 0 THEN ? ELSE precio_costo END
@@ -481,7 +485,7 @@ class GestionController {
             [cant, unit, unit, stock_item_id, req.tallerId],
           );
         } else if (codigo) {
-          await pool.query(
+          await connection.query(
             `UPDATE repuestos_stock
              SET stock_actual = stock_actual + ?,
                  precio_costo = CASE WHEN ? > 0 THEN ? ELSE precio_costo END
@@ -492,18 +496,26 @@ class GestionController {
       }
 
       if (condicion === "CTA_CTE" && proveedor_id) {
-        await pool.query(
+        await connection.query(
           "UPDATE proveedores SET saldo = saldo + ? WHERE id = ? AND taller_id = ?",
           [total, proveedor_id, req.tallerId],
         );
       }
 
+      await connection.commit();
       return res.status(201).json({
         status: "success",
         data: { id: result.insertId, total },
       });
     } catch (error) {
+      try {
+        await connection.rollback();
+      } catch {
+        // Ignora error de rollback si no había transacción activa
+      }
       next(error);
+    } finally {
+      connection.release();
     }
   }
 
@@ -523,6 +535,7 @@ class GestionController {
   }
 
   async crearVentaMostrador(req, res, next) {
+    const connection = await pool.getConnection();
     try {
       const {
         stock_item_id,
@@ -552,9 +565,11 @@ class GestionController {
         throw err;
       }
 
+      await connection.beginTransaction();
+
       let result;
       try {
-        [result] = await pool.query(
+        [result] = await connection.query(
           `INSERT INTO ventas_mostrador (taller_id, stock_item_id, codigo, cliente_nombre, patente, descripcion, cantidad, precio_unitario, total, metodo_pago, condicion, fecha)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
           [
@@ -574,6 +589,7 @@ class GestionController {
         );
       } catch (err) {
         if (err?.code === "ER_NO_SUCH_TABLE") {
+          await connection.rollback();
           return res.status(201).json({
             status: "success",
             data: { id: Date.now(), total },
@@ -584,14 +600,14 @@ class GestionController {
 
       if (descontar_stock) {
         if (stock_item_id) {
-          await pool.query(
+          await connection.query(
             `UPDATE repuestos_stock
              SET stock_actual = GREATEST(0, stock_actual - ?)
              WHERE id = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'`,
             [cant, stock_item_id, req.tallerId],
           );
         } else if (codigo) {
-          await pool.query(
+          await connection.query(
             `UPDATE repuestos_stock
              SET stock_actual = GREATEST(0, stock_actual - ?)
              WHERE codigo = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'`,
@@ -599,6 +615,8 @@ class GestionController {
           );
         }
       }
+
+      await connection.commit();
 
       let comprobanteArca = null;
       if (facturar_arca) {
@@ -620,7 +638,14 @@ class GestionController {
         },
       });
     } catch (error) {
+      try {
+        await connection.rollback();
+      } catch {
+        // Ignora error de rollback si no había transacción activa
+      }
       next(error);
+    } finally {
+      connection.release();
     }
   }
 
