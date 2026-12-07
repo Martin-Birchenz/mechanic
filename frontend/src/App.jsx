@@ -21,8 +21,9 @@ function RequireSuperAdmin({ children }) {
   const { user, isAuthenticated, loading } = useAuth();
   if (loading) return null;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (user?.rol !== "SUPERADMIN")
+  if (user?.rol !== "SUPERADMIN") {
     return <Navigate to="/admin/ordenes" replace />;
+  }
   return children;
 }
 
@@ -37,14 +38,13 @@ export default function App() {
 
           {/* Portal público del cliente */}
           <Route path="/p/:slug" element={<PublicTracker />} />
-
-          {/* Login unificado */}
-          <Route path="/login" element={<Login />} />
-
           <Route
             path="/p/:slug/historial/:patente"
             element={<PublicHistorial />}
           />
+
+          {/* Login unificado */}
+          <Route path="/login" element={<Login />} />
 
           {/* Consola SuperAdmin (GestorCar) */}
           <Route
@@ -59,6 +59,7 @@ export default function App() {
           {/* Rutas protegidas del Taller */}
           <Route element={<ProtectedRoute />}>
             <Route path="/admin/ordenes" element={<OrdenesTrabajo />} />
+            <Route path="/admin/presupuestos" element={<Presupuestos />} />
             <Route path="/admin/clientes" element={<ClientesVehiculos />} />
             <Route path="/admin/caja" element={<CajaDiaria />} />
             <Route path="/admin/stock" element={<StockRepuestos />} />
@@ -76,7 +77,6 @@ export default function App() {
               path="/admin/tablero"
               element={<Navigate replace to="/admin/ordenes" />}
             />
-            <Route path="/admin/presupuestos" element={<Presupuestos />} />
           </Route>
 
           {/* Redirección por defecto */}
