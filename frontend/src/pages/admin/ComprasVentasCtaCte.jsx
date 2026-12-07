@@ -556,6 +556,40 @@ export default function ComprasVentasCtaCte() {
     }, 0);
   }, [movimientosCtaCte]);
 
+  const resumenPorEntidad = useMemo(() => {
+    const mapa = new Map();
+
+    for (const m of movimientosCtaCte) {
+      const nombre = String(m.entidad || "").trim();
+      if (!nombre) continue;
+      const key = nombre.toLowerCase();
+      const actual = mapa.get(key) || {
+        entidad: nombre,
+        rol: m.tipo === "PAGO_PROVEEDOR" ? "PROVEEDOR" : "CLIENTE",
+        saldo: 0,
+        movimientos: 0,
+      };
+
+      const monto = Number(m.monto || 0);
+      if (m.tipo === "CARGO_CLIENTE") {
+        actual.saldo += monto;
+        actual.rol = "CLIENTE";
+      } else if (m.tipo === "COBRO_CLIENTE") {
+        actual.saldo -= monto;
+        actual.rol = "CLIENTE";
+      } else if (m.tipo === "PAGO_PROVEEDOR") {
+        actual.saldo -= monto;
+        actual.rol = "PROVEEDOR";
+      }
+      actual.movimientos += 1;
+      mapa.set(key, actual);
+    }
+
+    return Array.from(mapa.values()).sort(
+      (a, b) => Math.abs(b.saldo) - Math.abs(a.saldo),
+    );
+  }, [movimientosCtaCte]);
+
   const totalCompras = useMemo(
     () => compras.reduce((acc, c) => acc + Number(c.total || 0), 0),
     [compras],
@@ -619,6 +653,16 @@ export default function ComprasVentasCtaCte() {
         .toLowerCase()
         .includes(q) ||
       String(m.notas || "")
+        .toLowerCase()
+        .includes(q),
+  );
+  const resumenEntidadesFiltrado = resumenPorEntidad.filter(
+    (r) =>
+      !q ||
+      String(r.entidad || "")
+        .toLowerCase()
+        .includes(q) ||
+      String(r.rol || "")
         .toLowerCase()
         .includes(q),
   );
@@ -1186,54 +1230,129 @@ export default function ComprasVentasCtaCte() {
               </button>
             </form>
 
-            <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
-              <h3 className="text-sm font-black text-stone-900 mb-3">
-                Movimientos Registrados ({movimientosCtaCteFiltrados.length})
-              </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
-                      <th className="py-2 px-3">Fecha</th>
-                      <th className="py-2 px-3">Tipo</th>
-                      <th className="py-2 px-3">Entidad</th>
-                      <th className="py-2 px-3">Notas</th>
-                      <th className="py-2 px-3 text-right">Monto</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-200">
-                    {movimientosCtaCteFiltrados.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="py-6 text-center text-stone-500 font-semibold"
-                        >
-                          Sin movimientos de cuenta corriente registrados.
-                        </td>
+            <div className="lg:col-span-8 space-y-4">
+              {/* Resumen de saldo por entidad */}
+              <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
+                <h3 className="text-sm font-black text-stone-900 mb-3">
+                  Saldo por Entidad ({resumenEntidadesFiltrado.length})
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                        <th className="py-2 px-3">Entidad</th>
+                        <th className="py-2 px-3">Tipo</th>
+                        <th className="py-2 px-3 text-center">Mov.</th>
+                        <th className="py-2 px-3 text-right">Saldo Neto</th>
                       </tr>
-                    ) : (
-                      movimientosCtaCteFiltrados.map((m) => (
-                        <tr key={m.id} className="hover:bg-stone-50">
-                          <td className="py-2 px-3 font-mono">{m.fecha}</td>
-                          <td className="py-2 px-3">
-                            <span className="text-[10px] font-black uppercase bg-stone-200 px-2 py-0.5 rounded">
-                              {m.tipo}
-                            </span>
-                          </td>
-                          <td className="py-2 px-3 font-extrabold">
-                            {m.entidad}
-                          </td>
-                          <td className="py-2 px-3 text-stone-600">
-                            {m.notas || "-"}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono font-black">
-                            ${Number(m.monto || 0).toLocaleString("es-AR")}
+                    </thead>
+                    <tbody className="divide-y divide-stone-200">
+                      {resumenEntidadesFiltrado.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="py-5 text-center text-stone-500 font-semibold"
+                          >
+                            Sin saldos registrados por entidad.
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      ) : (
+                        resumenEntidadesFiltrado.map((r) => (
+                          <tr
+                            key={`${r.rol}-${r.entidad}`}
+                            onClick={() =>
+                              setCtaCteForm((prev) => ({
+                                ...prev,
+                                referencia: r.entidad,
+                                direccion_mov:
+                                  r.rol === "PROVEEDOR"
+                                    ? "PAGO_PROVEEDOR"
+                                    : "COBRO_CLIENTE",
+                              }))
+                            }
+                            className="hover:bg-amber-50/60 cursor-pointer"
+                            title="Clic para seleccionar en el formulario"
+                          >
+                            <td className="py-2 px-3 font-extrabold">
+                              {r.entidad}
+                            </td>
+                            <td className="py-2 px-3">
+                              <span className="text-[10px] font-black uppercase bg-stone-200 px-2 py-0.5 rounded">
+                                {r.rol}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-center font-mono">
+                              {r.movimientos}
+                            </td>
+                            <td
+                              className={`py-2 px-3 text-right font-mono font-black ${
+                                r.saldo > 0
+                                  ? "text-amber-900"
+                                  : r.saldo < 0
+                                    ? "text-emerald-800"
+                                    : "text-stone-600"
+                              }`}
+                            >
+                              ${Number(r.saldo || 0).toLocaleString("es-AR")}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Historial de movimientos */}
+              <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
+                <h3 className="text-sm font-black text-stone-900 mb-3">
+                  Movimientos Registrados ({movimientosCtaCteFiltrados.length})
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
+                        <th className="py-2 px-3">Fecha</th>
+                        <th className="py-2 px-3">Tipo</th>
+                        <th className="py-2 px-3">Entidad</th>
+                        <th className="py-2 px-3">Notas</th>
+                        <th className="py-2 px-3 text-right">Monto</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200">
+                      {movimientosCtaCteFiltrados.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="py-6 text-center text-stone-500 font-semibold"
+                          >
+                            Sin movimientos de cuenta corriente registrados.
+                          </td>
+                        </tr>
+                      ) : (
+                        movimientosCtaCteFiltrados.map((m) => (
+                          <tr key={m.id} className="hover:bg-stone-50">
+                            <td className="py-2 px-3 font-mono">{m.fecha}</td>
+                            <td className="py-2 px-3">
+                              <span className="text-[10px] font-black uppercase bg-stone-200 px-2 py-0.5 rounded">
+                                {m.tipo}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 font-extrabold">
+                              {m.entidad}
+                            </td>
+                            <td className="py-2 px-3 text-stone-600">
+                              {m.notas || "-"}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono font-black">
+                              ${Number(m.monto || 0).toLocaleString("es-AR")}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
