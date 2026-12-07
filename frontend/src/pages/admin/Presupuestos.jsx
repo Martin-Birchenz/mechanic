@@ -291,6 +291,7 @@ export default function Presupuestos() {
       });
       setModalOpen(false);
       setBusquedaAuto("");
+      setMostrarLista(false);
       setFilaActivaSugerencias(null);
       setForm({
         vehiculo_id: "",
@@ -364,6 +365,9 @@ export default function Presupuestos() {
     const taller =
       tallerInfo?.nombre || user?.taller_nombre || "GestorCar Taller Mecánico";
     const cuit = tallerInfo?.cuit ? `CUIT: ${tallerInfo.cuit}` : "";
+    const condicionIva = tallerInfo?.condicion_iva
+      ? String(tallerInfo.condicion_iva).replace(/_/g, " ")
+      : "";
     const direccion = tallerInfo?.direccion || "";
     const telefono = tallerInfo?.telefono || "";
     const logoHtml = tallerInfo?.logo_url
@@ -410,7 +414,7 @@ export default function Presupuestos() {
               ${logoHtml}
               <h2 style="margin:0; font-size:18px;">${taller}</h2>
               <p style="margin:3px 0 0; font-size:11px; color:#4b5563;">
-                ${[cuit, direccion, telefono].filter(Boolean).join(" · ")}
+                ${[cuit, condicionIva, direccion, telefono].filter(Boolean).join(" · ")}
               </p>
               <p style="margin:3px 0 0; font-size:11px; font-weight:bold; color:#374151;">PRESUPUESTO PREVIO DE REPARACIÓN</p>
             </div>
@@ -469,7 +473,6 @@ export default function Presupuestos() {
           </div>
         )}
 
-        {/* Cabecera + KPIs compactos */}
         <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -527,7 +530,6 @@ export default function Presupuestos() {
           </div>
         </div>
 
-        {/* Barra de filtros y búsqueda */}
         <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             {[
@@ -720,6 +722,9 @@ export default function Presupuestos() {
                       placeholder="Buscar patente o dueño..."
                       value={busquedaAuto}
                       onFocus={() => setMostrarLista(true)}
+                      onBlur={() =>
+                        setTimeout(() => setMostrarLista(false), 160)
+                      }
                       onChange={(e) => {
                         setBusquedaAuto(e.target.value);
                         setForm({ ...form, vehiculo_id: "" });
@@ -734,7 +739,7 @@ export default function Presupuestos() {
                         <button
                           key={v.id}
                           type="button"
-                          onClick={() => {
+                          onMouseDown={() => {
                             setForm({ ...form, vehiculo_id: v.id });
                             setBusquedaAuto(
                               `${v.patente} — ${v.marca} ${v.modelo}`,

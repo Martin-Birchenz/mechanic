@@ -44,6 +44,14 @@ function mensajeClaro(err, fallback) {
   return msg || fallback;
 }
 
+function normalizarTelAR(telefono) {
+  const limpio = String(telefono || "").replace(/\D/g, "");
+  if (!limpio) return "";
+  if (limpio.startsWith("549")) return limpio;
+  if (limpio.startsWith("54")) return `549${limpio.slice(2)}`;
+  return `549${limpio}`;
+}
+
 const FORM_INICIAL = {
   nombre_completo: "",
   telefono: "",
@@ -495,6 +503,10 @@ export default function ClientesVehiculos() {
     return nombres.size;
   }, [listaVehiculos]);
 
+  const telFichaWA = ficha?.vehiculo?.cliente_telefono
+    ? normalizarTelAR(ficha.vehiculo.cliente_telefono)
+    : "";
+
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
@@ -853,15 +865,17 @@ export default function ClientesVehiculos() {
                   </div>
                 </div>
 
-                <a
-                  href={`https://wa.me/549${String(ficha.vehiculo.cliente_telefono || "").replace(/\D/g, "")}?text=Hola%20${encodeURIComponent(ficha.vehiculo.cliente_nombre)},%20te%20escribimos%20desde%20el%20taller`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  WHATSAPP
-                </a>
+                {telFichaWA && (
+                  <a
+                    href={`https://wa.me/${telFichaWA}?text=Hola%20${encodeURIComponent(ficha.vehiculo.cliente_nombre)},%20te%20escribimos%20desde%20el%20taller`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WHATSAPP
+                  </a>
+                )}
               </div>
             </div>
 

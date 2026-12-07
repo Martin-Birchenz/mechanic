@@ -22,7 +22,14 @@ import {
 function limpiarNumero(valor) {
   if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
   if (!valor) return 0;
-  const limpio = String(valor).trim().replace(/\s+/g, "").replace(",", ".");
+  let limpio = String(valor).trim().replace(/\s+/g, "");
+  if (limpio.includes(",") && limpio.includes(".")) {
+    limpio = limpio.replace(/\./g, "").replace(",", ".");
+  } else if (limpio.includes(",")) {
+    limpio = limpio.replace(",", ".");
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) {
+    limpio = limpio.replace(/\./g, "");
+  }
   const n = parseFloat(limpio);
   return Number.isNaN(n) ? 0 : n;
 }
@@ -52,7 +59,7 @@ export default function CajaDiaria() {
   const [errorMsg, setErrorMsg] = useState(null);
   const [notif, setNotif] = useState(null);
 
-  // Transferencias entre billeteras (persistidas en localStorage por fecha + taller)
+  // Transferencias entre billeteras (persistidas en localStorage por fecha)
   const [transferencias, setTransferencias] = useState([]);
   const [modalTransfOpen, setModalTransfOpen] = useState(false);
   const [transfForm, setTransfForm] = useState({
@@ -227,7 +234,6 @@ export default function CajaDiaria() {
   );
   const balanceNetoDia = totalIngresosDia - totalEgresosDia;
 
-  // Saldos calculados por billetera (ingresos - egresos + transferencias)
   const saldosBilleteras = useMemo(() => {
     const base = {
       EFECTIVO: 0,
@@ -267,6 +273,17 @@ export default function CajaDiaria() {
       ? limpiarNumero(contadoMP) - saldosBilleteras.MERCADO_PAGO
       : null;
 
+  const totalContadoArqueo =
+    limpiarNumero(contadoEfectivo) +
+    limpiarNumero(contadoBanco) +
+    limpiarNumero(contadoMP);
+  const totalSistemaArqueo =
+    saldosBilleteras.EFECTIVO +
+    saldosBilleteras.BANCO +
+    saldosBilleteras.MERCADO_PAGO;
+  const hayAlgunContado =
+    contadoEfectivo !== "" || contadoBanco !== "" || contadoMP !== "";
+
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
@@ -286,7 +303,6 @@ export default function CajaDiaria() {
           </div>
         )}
 
-        {/* Cabecera y barra de acciones compacta */}
         <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-black text-stone-900 tracking-tight">
@@ -338,7 +354,6 @@ export default function CajaDiaria() {
           </div>
         </div>
 
-        {/* Saldos por billetera: Efectivo, Banco y Mercado Pago */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div className="bg-stone-900 text-white border border-stone-800 rounded-xl p-4 flex items-center justify-between shadow-xs">
             <div>
@@ -377,7 +392,6 @@ export default function CajaDiaria() {
           </div>
         </div>
 
-        {/* Resumen del día */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
             <div className="flex items-center justify-between text-emerald-700 mb-1">
@@ -429,7 +443,6 @@ export default function CajaDiaria() {
           </div>
         </div>
 
-        {/* Panel de Arqueo de Caja */}
         {arqueoAbierto && (
           <div className="bg-white border-2 border-stone-900 rounded-xl p-4 shadow-sm space-y-3 text-xs">
             <div className="flex items-center justify-between">
@@ -515,10 +528,30 @@ export default function CajaDiaria() {
                 )}
               </div>
             </div>
+
+            {hayAlgunContado && (
+              <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 font-mono font-bold">
+                <span>
+                  Sistema: ${totalSistemaArqueo.toLocaleString("es-AR")} ·
+                  Contado: ${totalContadoArqueo.toLocaleString("es-AR")}
+                </span>
+                <span
+                  className={
+                    totalContadoArqueo - totalSistemaArqueo === 0
+                      ? "text-emerald-700 font-black"
+                      : "text-amber-900 font-black"
+                  }
+                >
+                  Dif. total: $
+                  {(totalContadoArqueo - totalSistemaArqueo).toLocaleString(
+                    "es-AR",
+                  )}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Transferencias del día (si hay) */}
         {transferencias.length > 0 && (
           <div className="bg-white border border-stone-300 rounded-xl p-3.5 shadow-xs text-xs space-y-2">
             <h3 className="font-black text-stone-800 uppercase text-[11px]">
@@ -558,7 +591,6 @@ export default function CajaDiaria() {
           </div>
         )}
 
-        {/* Métricas mensuales */}
         {metricasMes && (
           <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 text-xs">
             <div className="flex items-center gap-2 text-amber-900 font-black uppercase mb-2.5">
@@ -622,7 +654,6 @@ export default function CajaDiaria() {
           </div>
         )}
 
-        {/* Listados de ingresos y egresos */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="bg-white border border-stone-300 rounded-xl overflow-hidden shadow-xs">
             <div className="bg-emerald-50 border-b border-stone-300 px-4 py-2.5 flex justify-between items-center">
@@ -728,7 +759,6 @@ export default function CajaDiaria() {
         </div>
       </main>
 
-      {/* Modal Transferencia entre billeteras */}
       {modalTransfOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-5 shadow-2xl relative">
@@ -787,7 +817,7 @@ export default function CajaDiaria() {
                 <input
                   type="text"
                   required
-                  placeholder="Ej: 25000"
+                  placeholder="Ej: 25000 o 25.000"
                   value={transfForm.monto}
                   onChange={(e) =>
                     setTransfForm({ ...transfForm, monto: e.target.value })
@@ -831,7 +861,6 @@ export default function CajaDiaria() {
         </div>
       )}
 
-      {/* Modal Gasto */}
       {modalGastoOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">

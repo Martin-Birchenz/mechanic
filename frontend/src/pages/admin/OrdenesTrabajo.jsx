@@ -19,6 +19,7 @@ import {
   Upload,
   Barcode,
   Wrench,
+  FileCheck2,
 } from "lucide-react";
 
 const ESTADOS = [
@@ -78,14 +79,19 @@ export default function OrdenesTrabajo() {
   const [errorMsg, setErrorMsg] = useState(null);
 
   // Alta densidad: búsqueda, escaneo por código, filtro y vista compacta
-  const [filtro, setFiltro] = useState("ACTIVOS"); // ACTIVOS | LISTOS | TODOS
+  const [filtro, setFiltro] = useState("ACTIVOS");
   const [busqueda, setBusqueda] = useState("");
   const [modoEscaneo, setModoEscaneo] = useState(true);
   const [vistaCompacta, setVistaCompacta] = useState(true);
   const inputBusquedaRef = useRef(null);
 
-  // Modal de detalle / repuestos de la orden
+  // Modal de detalle / repuestos / ARCA de la orden
   const [detalleOT, setDetalleOT] = useState(null);
+  const [cbteTipo, setCbteTipo] = useState(11); // 11: Factura C | 6: Factura B | 1: Factura A
+  const [docTipo, setDocTipo] = useState(99); // 99: Cons. Final | 80: CUIT | 96: DNI
+  const [docNro, setDocNro] = useState("0");
+  const [emitiendoArca, setEmitiendoArca] = useState(false);
+  const [comprobanteArca, setComprobanteArca] = useState(null);
 
   // Modal de fotos por orden
   const [fotoModalOT, setFotoModalOT] = useState(null);
@@ -130,17 +136,60 @@ export default function OrdenesTrabajo() {
 
   const abrirDetalleOT = async (ot) => {
     setDetalleOT(ot);
+    setComprobanteArca(ot?.comprobante_arca || null);
+    setCbteTipo(11);
+    setDocTipo(99);
+    setDocNro("0");
     try {
       const res = await apiFetch(`/ordenes/${ot.id}`);
       if (res?.data) {
         const completa = { ...ot, ...res.data };
         setDetalleOT(completa);
+        if (res.data.comprobante_arca) {
+          setComprobanteArca(res.data.comprobante_arca);
+        }
         setOrdenes((prev) =>
           prev.map((item) => (item.id === ot.id ? completa : item)),
         );
       }
     } catch {
       // Mantiene datos cargados
+    }
+  };
+
+  const handleFacturarArca = async () => {
+    if (!detalleOT) return;
+    try {
+      setEmitiendoArca(true);
+      setErrorMsg(null);
+
+      const res = await apiFetch(`/ordenes/${detalleOT.id}/facturar-arca`, {
+        method: "POST",
+        body: JSON.stringify({
+          cbte_tipo: cbteTipo,
+          doc_tipo: docTipo,
+          doc_nro: docNro.trim() || "0",
+          importe_total: Number(detalleOT.total_final || 0),
+        }),
+      });
+
+      const comp = res?.data || null;
+      setComprobanteArca(comp);
+      setDetalleOT((prev) =>
+        prev ? { ...prev, comprobante_arca: comp } : prev,
+      );
+      setOrdenes((prev) =>
+        prev.map((o) =>
+          o.id === detalleOT.id ? { ...o, comprobante_arca: comp } : o,
+        ),
+      );
+      mostrarAviso(
+        res?.message || `Comprobante emitido para O.T. #${detalleOT.id}`,
+      );
+    } catch (err) {
+      setErrorMsg("No se pudo emitir el comprobante ARCA: " + err.message);
+    } finally {
+      setEmitiendoArca(false);
     }
   };
 
@@ -278,7 +327,6 @@ export default function OrdenesTrabajo() {
     );
   };
 
-  // Comprobante A4 con datos del taller, repuestos/mano de obra y hoja anexa de fotos
   const imprimirOrdenPDF = async (otBase) => {
     let ot = otBase;
     try {
@@ -301,6 +349,13 @@ export default function OrdenesTrabajo() {
     const fotos = normalizarFotos(ot);
     const manoObra = Number(ot.total_mano_obra || 0);
     const totalRepuestos = Number(ot.total_repuestos || 0);
+    const compArca = ot.comprobante_arca || null;
+
+    const arcaHtml = compArca
+      ? `<div style="margin-top:8px; padding:6px 10px; border:1px dashed #374151; border-radius:6px; font-size:11px; background:#f9fafb;">
+           <strong>Comprobante ARCA #${String(compArca.pto_vta || 1).padStart(4, "0")}-${String(compArca.cbte_nro || 0).padStart(8, "0")}</strong> (Tipo ${compArca.cbte_tipo}) · CAE: <strong>${compArca.cae}</strong> · Vto: ${compArca.cae_vto}${compArca.simulado ? " [SIMULADO]" : ""}
+         </div>`
+      : "";
 
     const filasItems = repuestos
       .map(
@@ -377,6 +432,7 @@ export default function OrdenesTrabajo() {
               <p style="margin:3px 0 0; font-size:11px; color:#4b5563;">
                 ${[cuit, direccion, telefono].filter(Boolean).join(" · ")}
               </p>
+              ${arcaHtml}
             </div>
             <div style="text-align:right;">
               <div style="font-weight:bold; font-size:14px;">COMPROBANTE O.T. #${ot.id}</div>
@@ -535,7 +591,6 @@ export default function OrdenesTrabajo() {
           </div>
         )}
 
-        {/* Cabecera ERP + KPIs compactos en una banda */}
         <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -543,8 +598,8 @@ export default function OrdenesTrabajo() {
                 Tablero Operativo de Órdenes de Trabajo
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Estados, detalle de repuestos/códigos, fotos, WhatsApp y
-                comprobante A4 con hoja fotográfica.
+                Estados, detalle de repuestos/códigos, facturación ARCA, fotos,
+                WhatsApp y comprobante A4.
               </p>
             </div>
 
@@ -602,7 +657,6 @@ export default function OrdenesTrabajo() {
           </div>
         </div>
 
-        {/* Barra de filtros, búsqueda por código/patente y alternancia tabla / grilla */}
         <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             {[
@@ -670,7 +724,6 @@ export default function OrdenesTrabajo() {
           </div>
         </div>
 
-        {/* Contenido principal */}
         {loading ? (
           <div className="text-center py-10 text-xs font-bold text-stone-600">
             Cargando órdenes en taller...
@@ -770,7 +823,7 @@ export default function OrdenesTrabajo() {
                             type="button"
                             onClick={() => abrirDetalleOT(ot)}
                             className="bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-300 font-bold text-[11px] px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                            title="Repuestos y detalle de la O.T."
+                            title="Repuestos, detalle y facturación ARCA"
                           >
                             <Wrench className="w-3.5 h-3.5" />
                             <span>{cantItems > 0 ? cantItems : "Det."}</span>
@@ -905,7 +958,7 @@ export default function OrdenesTrabajo() {
                         type="button"
                         onClick={() => abrirDetalleOT(ot)}
                         className="bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-300 font-bold text-xs py-2 rounded-lg flex items-center justify-center cursor-pointer"
-                        title="Detalle / Repuestos"
+                        title="Detalle / Repuestos / ARCA"
                       >
                         <Wrench className="w-3.5 h-3.5" />
                       </button>
@@ -957,7 +1010,7 @@ export default function OrdenesTrabajo() {
         )}
       </main>
 
-      {/* Modal de Detalle y Repuestos de la Orden */}
+      {/* Modal de Detalle, Repuestos y Facturación ARCA */}
       {detalleOT && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-stone-300 rounded-2xl max-w-xl w-full p-5 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto text-xs">
@@ -1037,6 +1090,88 @@ export default function OrdenesTrabajo() {
                   )}
                 </strong>
               </span>
+            </div>
+
+            {/* Bloque Facturación Electrónica ARCA */}
+            <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-black text-amber-950 uppercase text-[11px] flex items-center gap-1.5">
+                  <FileCheck2 className="w-3.5 h-3.5 text-amber-700" />
+                  Facturación Electrónica ARCA
+                </span>
+                <span className="font-mono text-[10px] text-amber-800 font-bold">
+                  Importe: $
+                  {Number(detalleOT.total_final || 0).toLocaleString("es-AR")}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Comprobante
+                  </label>
+                  <select
+                    value={cbteTipo}
+                    onChange={(e) => setCbteTipo(Number(e.target.value))}
+                    className="w-full bg-white border border-stone-300 rounded-lg px-2 py-1.5 font-bold"
+                  >
+                    <option value={11}>Factura C (11)</option>
+                    <option value={6}>Factura B (6)</option>
+                    <option value={1}>Factura A (1)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Documento
+                  </label>
+                  <select
+                    value={docTipo}
+                    onChange={(e) => setDocTipo(Number(e.target.value))}
+                    className="w-full bg-white border border-stone-300 rounded-lg px-2 py-1.5 font-bold"
+                  >
+                    <option value={99}>Cons. Final (99)</option>
+                    <option value={80}>CUIT (80)</option>
+                    <option value={96}>DNI (96)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Nro. Doc.
+                  </label>
+                  <input
+                    type="text"
+                    value={docNro}
+                    onChange={(e) => setDocNro(e.target.value)}
+                    placeholder="0"
+                    className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-1.5 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={
+                    emitiendoArca || Number(detalleOT.total_final || 0) <= 0
+                  }
+                  onClick={handleFacturarArca}
+                  className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold px-3.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileCheck2 className="w-3.5 h-3.5 text-amber-400" />
+                  <span>
+                    {emitiendoArca ? "Emitiendo..." : "Emitir Comprobante ARCA"}
+                  </span>
+                </button>
+              </div>
+
+              {comprobanteArca && (
+                <div className="bg-emerald-100 border border-emerald-300 text-emerald-950 rounded-lg px-3 py-2 font-mono text-[11px]">
+                  <strong>Comprobante #{comprobanteArca.cbte_nro}</strong> ·
+                  CAE: <strong>{comprobanteArca.cae}</strong> · Vto:{" "}
+                  {comprobanteArca.cae_vto}
+                  {comprobanteArca.simulado ? " (Simulado)" : ""}
+                </div>
+              )}
             </div>
           </div>
         </div>
