@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
+import SelectorPaquete from "../../components/SelectorPaquete";
+import { filaDesdeItemPaquete } from "../../lib/paquetes";
 import {
   FileText,
   Plus,
@@ -212,6 +214,12 @@ export default function Presupuestos() {
     };
     setItems(copy);
     setFilaActivaSugerencias(null);
+  };
+
+  const agregarPaquete = (paquete) => {
+    const nuevas = paquete.items.map((it) => filaDesdeItemPaquete(it));
+    const sinVacias = items.filter((r) => String(r.descripcion || "").trim() !== "");
+    setItems([...sinVacias, ...nuevas]);
   };
 
   const handleCambioItem = (index, field, value) => {
@@ -949,6 +957,7 @@ export default function Presupuestos() {
                   <span className="font-extrabold text-stone-700">
                     Repuestos Estimados (Catálogo o Manual)
                   </span>
+                  <SelectorPaquete onElegir={agregarPaquete} className="mr-2" />
                   <button
                     type="button"
                     onClick={() =>

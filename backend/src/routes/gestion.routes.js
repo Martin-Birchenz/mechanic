@@ -1,5 +1,6 @@
 const { Router } = require("express");
 const gestionController = require("../controllers/gestion.controller");
+const paqueteController = require("../controllers/paquete.controller");
 const {
   authenticate,
   requireAdmin,
@@ -29,6 +30,17 @@ router.get("/metricas", requireAdmin, (req, res, next) =>
 // Stock de Repuestos
 router.get("/stock", (req, res, next) =>
   gestionController.listarStock(req, res, next),
+);
+// Paquetes de servicio (mano de obra + repuestos que se agregan juntos)
+router.get("/paquetes", (req, res, next) => paqueteController.listar(req, res, next));
+router.post("/paquetes", requireAdmin, auditar("CREAR", "paquete_servicio", {
+  detalle: (req) => ({ nombre: req.body?.nombre }),
+}), (req, res, next) => paqueteController.guardar(req, res, next));
+router.put("/paquetes/:id", requireAdmin, auditar("AJUSTAR", "paquete_servicio", {
+  detalle: (req) => ({ id: req.params.id, nombre: req.body?.nombre }),
+}), (req, res, next) => paqueteController.guardar(req, res, next));
+router.delete("/paquetes/:id", requireAdmin, auditar("ELIMINAR", "paquete_servicio"), (req, res, next) =>
+  paqueteController.eliminar(req, res, next),
 );
 router.post("/stock/ajuste-porcentaje", requireAdmin, auditar("AJUSTAR", "precios", {
   detalle: (req) => ({ tipo: req.body?.tipo, porcentaje: req.body?.porcentaje }),
