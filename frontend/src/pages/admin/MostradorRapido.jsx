@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import SelectorPaquete from "../../components/SelectorPaquete";
 import { filaDesdeItemPaquete } from "../../lib/paquetes";
+import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
 import { Zap, Search, Barcode, X, CheckCircle2, AlertCircle, UserPlus } from "lucide-react";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
@@ -32,6 +33,7 @@ export default function MostradorRapido() {
   const [aviso, setAviso] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [creada, setCreada] = useState(null);
+  const [condicionIva, setCondicionIva] = useState("");
   const escanerRef = useRef(null);
 
   const cargarVehiculos = async () => {
@@ -42,11 +44,12 @@ export default function MostradorRapido() {
 
   useEffect(() => {
     let vivo = true;
-    Promise.all([apiFetch("/gestion/vehiculos-lista"), apiFetch("/gestion/stock")])
-      .then(([v, s]) => {
+    Promise.all([apiFetch("/gestion/vehiculos-lista"), apiFetch("/gestion/stock"), apiFetch("/gestion/mi-taller").catch(() => null)])
+      .then(([v, s, t]) => {
         if (!vivo) return;
         setVehiculos(v.data || []);
         setCatalogo(s.data || []);
+        setCondicionIva(t?.data?.condicion_iva || "");
       })
       .catch((e) => vivo && setError(e.message || "No se pudieron cargar los datos."));
     return () => {
@@ -334,6 +337,11 @@ export default function MostradorRapido() {
             <h2 className="text-sm font-black">3. Total y cobro</h2>
             <span className="text-2xl font-black font-mono" aria-label="Total">{pesos(total)}</span>
           </div>
+          {discriminaIva(condicionIva) && total > 0 && (
+            <p className="text-[11px] font-semibold text-stone-600 font-mono">
+              Neto {pesos(desglosarIva(total).neto)} + IVA {ALICUOTA_IVA}% {pesos(desglosarIva(total).iva)} (los precios incluyen IVA)
+            </p>
+          )}
           <div className="flex flex-wrap items-end gap-2">
             <div>
               <label htmlFor="mr-cobro" className="text-[11px] font-extrabold text-stone-600">Seña o anticipo (opcional)</label>

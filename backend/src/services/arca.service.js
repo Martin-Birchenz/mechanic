@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { desglosarIva, discriminaIva } = require("../utils/iva");
 const pool = require("../config/db");
 const { ARCA_SIMULAR } = require("../config/env");
 
@@ -122,14 +123,22 @@ class ArcaService {
       throw httpError("El importe total debe ser mayor a 0", 400);
     }
 
+    // Responsable Inscripto con Factura A (1) o B (6): el IVA 21% va discriminado y está incluido
+    // en el total. En cualquier otro caso (por ejemplo Factura C) el neto es el total y no hay IVA.
+    const discrimina = discriminaIva(taller.condicion_iva) && [1, 6].includes(cbteTipo);
+    const porDefecto = discrimina
+      ? desglosarIva(importeTotal)
+      : { neto: importeTotal, iva: 0 };
     const importeNeto =
       payload.importe_neto !== undefined
         ? Number(payload.importe_neto)
-        : importeTotal;
+        : porDefecto.neto;
     const importeIva =
       payload.importe_iva !== undefined
         ? Number(payload.importe_iva)
-        : Number((importeTotal - importeNeto).toFixed(2));
+        : discrimina
+          ? porDefecto.iva
+          : Number((importeTotal - importeNeto).toFixed(2));
 
     // --- Una orden (o venta) no se factura dos veces ---
     const existente = payload.orden_id

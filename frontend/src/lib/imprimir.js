@@ -1,3 +1,4 @@
+import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "./iva.js";
 // Impresión de comprobantes internos (recibo de cobro, cierre de caja).
 // Todo texto que viene de datos del usuario pasa por escaparHtml antes de entrar al HTML.
 
@@ -64,8 +65,9 @@ export function abrirImpresion(titulo, cuerpoHtml) {
   return true;
 }
 
-export function htmlRecibo({ taller, orden, cobro }) {
+export function htmlRecibo({ taller, orden, cobro, condicionIva }) {
   const e = escaparHtml;
+  const iva = discriminaIva(condicionIva) ? desglosarIva(orden.total_final) : null;
   return `
     <h1>${e(taller || "Taller")}</h1>
     <p class="sub">Recibo de cobro N° ${e(cobro.pagoId)} · ${e(fechaHora(cobro.fecha))}</p>
@@ -77,6 +79,8 @@ export function htmlRecibo({ taller, orden, cobro }) {
     <h2>Pago</h2>
     <div class="fila"><span>Medio de pago</span><strong>${e(nombreMetodo(cobro.metodo))}</strong></div>
     ${cobro.notas ? `<div class="fila"><span>Detalle</span><strong>${e(cobro.notas)}</strong></div>` : ""}
+    ${iva ? `<div class="fila"><span>Neto gravado</span><strong>${e(dinero(iva.neto))}</strong></div>
+    <div class="fila"><span>IVA ${ALICUOTA_IVA}% (incluido en el total)</span><strong>${e(dinero(iva.iva))}</strong></div>` : ""}
     <div class="fila"><span>Total del trabajo</span><strong>${e(dinero(orden.total_final))}</strong></div>
     <div class="fila"><span>Total cobrado hasta hoy</span><strong>${e(dinero(cobro.totalPagado))}</strong></div>
     <div class="fila total"><span>Este cobro</span><span>${e(dinero(cobro.monto))}</span></div>
