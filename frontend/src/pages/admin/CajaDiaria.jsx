@@ -62,7 +62,7 @@ export default function CajaDiaria() {
   const [notif, setNotif] = useState(null);
   const [tallerNombre, setTallerNombre] = useState("");
 
-  // Transferencias entre billeteras (persistidas en localStorage por fecha)
+  // Transferencias entre billeteras (se guardan en la base, por día)
   const [transferencias, setTransferencias] = useState([]);
   const [modalTransfOpen, setModalTransfOpen] = useState(false);
   const [transfForm, setTransfForm] = useState({
@@ -88,25 +88,18 @@ export default function CajaDiaria() {
     metodo_pago: "EFECTIVO",
   });
 
-  const storageKeyTransf = `gestorcar_transf_${fecha}`;
-
-  useEffect(() => {
+  const cargarTransferencias = useCallback(async () => {
     try {
-      const raw = localStorage.getItem(storageKeyTransf);
-      setTransferencias(raw ? JSON.parse(raw) : []);
+      const res = await apiFetch(`/gestion/transferencias?fecha=${fecha}`);
+      setTransferencias(Array.isArray(res?.data) ? res.data : []);
     } catch {
       setTransferencias([]);
     }
-  }, [storageKeyTransf]);
+  }, [fecha]);
 
-  const guardarTransferencias = (lista) => {
-    setTransferencias(lista);
-    try {
-      localStorage.setItem(storageKeyTransf, JSON.stringify(lista));
-    } catch {
-      // Ignora si el navegador bloquea storage
-    }
-  };
+  useEffect(() => {
+    cargarTransferencias();
+  }, [cargarTransferencias]);
 
   const mostrarAviso = (texto) => {
     setNotif(texto);
@@ -197,7 +190,7 @@ export default function CajaDiaria() {
     }
   };
 
-  const handleCrearTransferencia = (e) => {
+  const handleCrearTransferencia = async (e) => {
     e.preventDefault();
     const montoNum = limpiarNumero(transfForm.monto);
     if (montoNum <= 0 || transfForm.origen === transfForm.destino) {
@@ -207,27 +200,39 @@ export default function CajaDiaria() {
       return;
     }
 
-    const nueva = {
-      id: Date.now(),
-      origen: transfForm.origen,
-      destino: transfForm.destino,
-      monto: montoNum,
-      nota: transfForm.nota.trim(),
-    };
-
-    guardarTransferencias([nueva, ...transferencias]);
-    setModalTransfOpen(false);
-    setTransfForm({
-      origen: "EFECTIVO",
-      destino: "BANCO",
-      monto: "",
-      nota: "",
-    });
-    mostrarAviso("Transferencia entre billeteras registrada");
+    try {
+      setErrorMsg(null);
+      await apiFetch("/gestion/transferencias", {
+        method: "POST",
+        body: JSON.stringify({
+          fecha,
+          origen: transfForm.origen,
+          destino: transfForm.destino,
+          monto: montoNum,
+          nota: transfForm.nota.trim(),
+        }),
+      });
+      await cargarTransferencias();
+      setModalTransfOpen(false);
+      setTransfForm({
+        origen: "EFECTIVO",
+        destino: "BANCO",
+        monto: "",
+        nota: "",
+      });
+      mostrarAviso("Transferencia entre billeteras registrada");
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo registrar la transferencia.");
+    }
   };
 
-  const handleEliminarTransferencia = (id) => {
-    guardarTransferencias(transferencias.filter((t) => t.id !== id));
+  const handleEliminarTransferencia = async (id) => {
+    try {
+      await apiFetch(`/gestion/transferencias/${id}`, { method: "DELETE" });
+      await cargarTransferencias();
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo quitar la transferencia.");
+    }
   };
 
   const totalIngresosDia = ingresos.reduce(
