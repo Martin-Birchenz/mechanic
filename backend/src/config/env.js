@@ -25,7 +25,18 @@ if (JWT_SECRET.length < 32) {
   );
 }
 
+// Facturación ARCA: la emisión SIMULADA (comprobantes de prueba, sin validez fiscal) solo
+// se habilita poniendo ARCA_SIMULAR=true. Nunca se activa sola por falta de certificado.
+const ARCA_SIMULAR = process.env.ARCA_SIMULAR === "true";
+
+if (ARCA_SIMULAR) {
+  console.warn(
+    "[env] AVISO: ARCA_SIMULAR=true. Los comprobantes que se emitan son DE PRUEBA y NO tienen validez fiscal. No lo uses con clientes reales.",
+  );
+}
+
 module.exports = {
+  ARCA_SIMULAR,
   JWT_SECRET,
   JWT_ALGORITHM: "HS256",
   JWT_EXPIRES_IN: "12h",

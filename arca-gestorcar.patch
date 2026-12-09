@@ -1,0 +1,420 @@
+diff --git a/backend/src/config/env.js b/backend/src/config/env.js
+index 77a67e2..1699de4 100644
+--- a/backend/src/config/env.js
++++ b/backend/src/config/env.js
+@@ -25,7 +25,18 @@ if (JWT_SECRET.length < 32) {
+   );
+ }
+ 
++// Facturación ARCA: la emisión SIMULADA (comprobantes de prueba, sin validez fiscal) solo
++// se habilita poniendo ARCA_SIMULAR=true. Nunca se activa sola por falta de certificado.
++const ARCA_SIMULAR = process.env.ARCA_SIMULAR === "true";
++
++if (ARCA_SIMULAR) {
++  console.warn(
++    "[env] AVISO: ARCA_SIMULAR=true. Los comprobantes que se emitan son DE PRUEBA y NO tienen validez fiscal. No lo uses con clientes reales.",
++  );
++}
++
+ module.exports = {
++  ARCA_SIMULAR,
+   JWT_SECRET,
+   JWT_ALGORITHM: "HS256",
+   JWT_EXPIRES_IN: "12h",
+diff --git a/backend/src/controllers/gestion.controller.js b/backend/src/controllers/gestion.controller.js
+index 539b0f2..a944684 100644
+--- a/backend/src/controllers/gestion.controller.js
++++ b/backend/src/controllers/gestion.controller.js
+@@ -1,6 +1,7 @@
+ const pool = require("../config/db");
+ const { subirBufferACloudinary } = require("../config/cloudinary");
+ const arcaService = require("../services/arca.service");
++const { ARCA_SIMULAR } = require("../config/env");
+ 
+ class GestionController {
+   // === 1. EGRESOS Y BALANCE MENSUAL ===
+@@ -618,15 +619,22 @@ class GestionController {
+ 
+       await connection.commit();
+ 
++      // La venta ya quedó guardada (commit de arriba). Si la factura no se puede emitir,
++      // la venta NO se pierde ni se reporta como error: se devuelve con una advertencia.
+       let comprobanteArca = null;
++      let advertenciaArca = null;
+       if (facturar_arca) {
+-        comprobanteArca = await arcaService.emitirComprobante(req.tallerId, {
+-          venta_mostrador_id: result.insertId,
+-          cbte_tipo: cbte_tipo || 11,
+-          doc_tipo: doc_tipo || 99,
+-          doc_nro: doc_nro || "0",
+-          importe_total: total,
+-        });
++        try {
++          comprobanteArca = await arcaService.emitirComprobante(req.tallerId, {
++            venta_mostrador_id: result.insertId,
++            cbte_tipo: cbte_tipo || 11,
++            doc_tipo: doc_tipo || 99,
++            doc_nro: doc_nro || "0",
++            importe_total: total,
++          });
++        } catch (errArca) {
++          advertenciaArca = `La venta se registró, pero no se emitió el comprobante: ${errArca.message}`;
++        }
+       }
+ 
+       return res.status(201).json({
+@@ -635,6 +643,7 @@ class GestionController {
+           id: result.insertId,
+           total,
+           comprobante_arca: comprobanteArca,
++          advertencia_arca: advertenciaArca,
+         },
+       });
+     } catch (error) {
+@@ -738,6 +747,8 @@ class GestionController {
+       if (taller) {
+         const { arca_cert_pem, arca_key_pem, ...tallerSeguro } = taller;
+         tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem);
++        // El panel lo usa para saber si se puede emitir (certificado cargado o modo de prueba).
++        tallerSeguro.arca_simulacion = ARCA_SIMULAR;
+         return res.status(200).json({ status: "success", data: tallerSeguro });
+       }
+ 
+diff --git a/backend/src/controllers/ot.controller.js b/backend/src/controllers/ot.controller.js
+index 3366353..1aa7b3d 100644
+--- a/backend/src/controllers/ot.controller.js
++++ b/backend/src/controllers/ot.controller.js
+@@ -33,7 +33,23 @@ class OTController {
+     try {
+       const { id } = req.params;
+       const data = await otService.obtenerDetalle(req.tallerId, Number(id));
+-      return res.status(200).json({ status: "success", data });
++      // Si la orden ya tiene comprobante, se devuelve para que el panel lo muestre al reabrirla.
++      // Es un dato extra: si la consulta falla, la orden se abre igual.
++      let comprobante_arca = null;
++      try {
++        comprobante_arca = await arcaService.obtenerComprobanteDeOrden(
++          req.tallerId,
++          Number(id),
++        );
++      } catch (errComprobante) {
++        console.error(
++          "No se pudo consultar el comprobante de la orden:",
++          errComprobante.message,
++        );
++      }
++      return res
++        .status(200)
++        .json({ status: "success", data: { ...data, comprobante_arca } });
+     } catch (error) {
+       next(error);
+     }
+@@ -153,7 +169,9 @@ class OTController {
+ 
+       return res.status(201).json({
+         status: "success",
+-        message: `Comprobante #${comprobante.cbte_nro} emitido (CAE: ${comprobante.cae})`,
++        message: comprobante.simulado
++          ? `Comprobante DE PRUEBA #${comprobante.cbte_nro} emitido (sin validez fiscal)`
++          : `Comprobante #${comprobante.cbte_nro} emitido (CAE: ${comprobante.cae})`,
+         data: comprobante,
+       });
+     } catch (error) {
+diff --git a/backend/src/services/arca.service.js b/backend/src/services/arca.service.js
+index 92f70b1..6255bae 100644
+--- a/backend/src/services/arca.service.js
++++ b/backend/src/services/arca.service.js
+@@ -1,5 +1,36 @@
+ const crypto = require("crypto");
+ const pool = require("../config/db");
++const { ARCA_SIMULAR } = require("../config/env");
++
++// Un CAE real de ARCA son 14 dígitos numéricos. Todo lo que no cumpla eso (los CAE
++// inventados por la simulación) se considera de prueba, sin validez fiscal.
++const CAE_REAL = /^\d{14}$/;
++const esCaeSimulado = (cae) => !CAE_REAL.test(String(cae || ""));
++
++function httpError(message, statusCode) {
++  const err = new Error(message);
++  err.statusCode = statusCode;
++  return err;
++}
++
++const formatoNumero = (ptoVta, cbteNro) =>
++  `${String(ptoVta || 1).padStart(4, "0")}-${String(cbteNro || 0).padStart(8, "0")}`;
++
++function mapearComprobante(row) {
++  if (!row) return null;
++  return {
++    id: row.id,
++    pto_vta: row.pto_vta,
++    cbte_tipo: row.cbte_tipo,
++    cbte_nro: row.cbte_nro,
++    numero: formatoNumero(row.pto_vta, row.cbte_nro),
++    importe_total: Number(row.importe_total),
++    cae: row.cae,
++    cae_vto: row.cae_vto,
++    estado: row.estado,
++    simulado: esCaeSimulado(row.cae),
++  };
++}
+ 
+ class ArcaService {
+   async obtenerConfigTaller(tallerId) {
+@@ -31,9 +62,56 @@ class ArcaService {
+     return Number(row?.ultimo_nro || 0) + 1;
+   }
+ 
++  // Último comprobante aprobado de una orden o de una venta de mostrador (o null).
++  async _buscarComprobante(tallerId, campo, id) {
++    // `campo` es siempre uno de estos dos valores fijos, nunca texto del usuario.
++    if (campo !== "orden_id" && campo !== "venta_mostrador_id") {
++      throw new Error("Campo de comprobante inválido");
++    }
++    const [[row]] = await pool.query(
++      `SELECT id, cbte_tipo, pto_vta, cbte_nro, importe_total, cae, cae_vto, estado
++       FROM comprobantes_arca
++       WHERE taller_id = ? AND ${campo} = ? AND estado = 'APROBADO'
++       ORDER BY id DESC
++       LIMIT 1`,
++      [tallerId, id],
++    );
++    return mapearComprobante(row);
++  }
++
++  async obtenerComprobanteDeOrden(tallerId, ordenId) {
++    return this._buscarComprobante(tallerId, "orden_id", ordenId);
++  }
++
+   async emitirComprobante(tallerId, payload = {}) {
+     const taller = await this.obtenerConfigTaller(tallerId);
+ 
++    const tieneCertificado = Boolean(taller.arca_cert_pem && taller.arca_key_pem);
++    const ambiente = String(taller.arca_ambiente || "HOMO").toUpperCase();
++
++    // --- Quién puede emitir y cómo ---
++    // Nunca se inventa un comprobante por falta de certificado: sin el modo de prueba
++    // explícito (ARCA_SIMULAR=true), un taller sin certificado simplemente no puede facturar.
++    if (!ARCA_SIMULAR) {
++      if (!tieneCertificado) {
++        throw httpError(
++          "Este taller todavía no tiene un certificado de ARCA cargado, por eso no se puede emitir un comprobante fiscal.",
++          409,
++        );
++      }
++      throw httpError(
++        "La conexión real con ARCA (WSAA/WSFEv1) todavía no está implementada: no se puede emitir un comprobante fiscal.",
++        501,
++      );
++    }
++    if (ambiente === "PROD") {
++      throw httpError(
++        "La emisión de prueba está deshabilitada para talleres configurados en producción de ARCA.",
++        409,
++      );
++    }
++
++    // --- Datos del comprobante ---
+     const ptoVta = Number(payload.pto_vta || taller.pto_vta || 1);
+     const cbteTipo = Number(payload.cbte_tipo || 11); // 11 = Factura C; 1 = Factura A; 6 = Factura B
+     const docTipo = Number(payload.doc_tipo || 99); // 99 = Consumidor Final; 80 = CUIT; 96 = DNI
+@@ -41,9 +119,7 @@ class ArcaService {
+ 
+     const importeTotal = Number(payload.importe_total || 0);
+     if (importeTotal <= 0) {
+-      const err = new Error("El importe total debe ser mayor a 0");
+-      err.statusCode = 400;
+-      throw err;
++      throw httpError("El importe total debe ser mayor a 0", 400);
+     }
+ 
+     const importeNeto =
+@@ -55,33 +131,36 @@ class ArcaService {
+         ? Number(payload.importe_iva)
+         : Number((importeTotal - importeNeto).toFixed(2));
+ 
++    // --- Una orden (o venta) no se factura dos veces ---
++    const existente = payload.orden_id
++      ? await this._buscarComprobante(tallerId, "orden_id", payload.orden_id)
++      : payload.venta_mostrador_id
++        ? await this._buscarComprobante(
++            tallerId,
++            "venta_mostrador_id",
++            payload.venta_mostrador_id,
++          )
++        : null;
++    if (existente) {
++      throw httpError(
++        `${payload.orden_id ? "Esta orden" : "Esta venta"} ya tiene emitido el comprobante ${existente.numero}.`,
++        409,
++      );
++    }
++
+     const cbteNro = await this.obtenerSiguienteNumero(
+       tallerId,
+       ptoVta,
+       cbteTipo,
+     );
+ 
+-    const usarSimulacion =
+-      process.env.ARCA_SIMULAR === "true" ||
+-      !taller.arca_cert_pem ||
+-      !taller.arca_key_pem;
+-
+-    let cae = null;
+-    let caeVto = null;
++    // CAE de prueba: empieza con "SIM" y tiene letras, así no se puede confundir con uno real
++    // (los reales son 14 dígitos numéricos).
++    const cae = `SIM${crypto.randomBytes(6).toString("hex").toUpperCase().slice(0, 11)}`;
++    const vtoDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
++    const caeVto = vtoDate.toISOString().slice(0, 10).replace(/-/g, "");
+     const estado = "APROBADO";
+ 
+-    if (usarSimulacion) {
+-      cae = crypto.randomBytes(7).toString("hex").toUpperCase();
+-      const vtoDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+-      caeVto = vtoDate.toISOString().slice(0, 10).replace(/-/g, "");
+-    } else {
+-      const err = new Error(
+-        "Conexión SOAP WSAA/WSFEv1 pendiente: configurá ARCA_SIMULAR=true para pruebas o completá la llamada a ARCA",
+-      );
+-      err.statusCode = 501;
+-      throw err;
+-    }
+-
+     const [result] = await pool.query(
+       `INSERT INTO comprobantes_arca (
+          taller_id, orden_id, venta_mostrador_id, cbte_tipo, pto_vta, cbte_nro,
+@@ -108,11 +187,12 @@ class ArcaService {
+     return {
+       id: result.insertId,
+       taller_id: tallerId,
+-      ambiente: taller.arca_ambiente || "HOMO",
+-      simulado: usarSimulacion,
++      ambiente,
++      simulado: true,
+       pto_vta: ptoVta,
+       cbte_tipo: cbteTipo,
+       cbte_nro: cbteNro,
++      numero: formatoNumero(ptoVta, cbteNro),
+       importe_total: importeTotal,
+       importe_neto: importeNeto,
+       importe_iva: importeIva,
+diff --git a/frontend/src/pages/admin/OrdenesTrabajo.jsx b/frontend/src/pages/admin/OrdenesTrabajo.jsx
+index d7d4e72..3063071 100644
+--- a/frontend/src/pages/admin/OrdenesTrabajo.jsx
++++ b/frontend/src/pages/admin/OrdenesTrabajo.jsx
+@@ -157,6 +157,13 @@ export default function OrdenesTrabajo() {
+     }
+   };
+ 
++  // Se puede emitir si el taller tiene certificado de ARCA o si el servidor está en modo de prueba.
++  // Mientras no se cargaron los datos del taller no se bloquea nada (el servidor igual valida).
++  const arcaDisponible = Boolean(
++    tallerInfo?.arca_configurado || tallerInfo?.arca_simulacion,
++  );
++  const arcaBloqueada = Boolean(tallerInfo) && !arcaDisponible;
++
+   const handleFacturarArca = async () => {
+     if (!detalleOT) return;
+     try {
+@@ -368,9 +375,13 @@ export default function OrdenesTrabajo() {
+     const compArca = ot.comprobante_arca || null;
+ 
+     const arcaHtml = compArca
+-      ? `<div style="margin-top:8px; padding:6px 10px; border:1px dashed #374151; border-radius:6px; font-size:11px; background:#f9fafb;">
+-           <strong>Comprobante ARCA #${String(compArca.pto_vta || 1).padStart(4, "0")}-${String(compArca.cbte_nro || 0).padStart(8, "0")}</strong> (Tipo ${compArca.cbte_tipo}) · CAE: <strong>${compArca.cae}</strong> · Vto: ${compArca.cae_vto}${compArca.simulado ? " [SIMULADO]" : ""}
+-         </div>`
++      ? compArca.simulado
++        ? `<div style="margin-top:8px; padding:6px 10px; border:2px solid #b91c1c; border-radius:6px; font-size:11px; background:#fef2f2; color:#7f1d1d;">
++             <strong>COMPROBANTE DE PRUEBA — SIN VALIDEZ FISCAL</strong> · N° ${compArca.numero || compArca.cbte_nro}
++           </div>`
++        : `<div style="margin-top:8px; padding:6px 10px; border:1px dashed #374151; border-radius:6px; font-size:11px; background:#f9fafb;">
++             <strong>Comprobante ARCA #${String(compArca.pto_vta || 1).padStart(4, "0")}-${String(compArca.cbte_nro || 0).padStart(8, "0")}</strong> (Tipo ${compArca.cbte_tipo}) · CAE: <strong>${compArca.cae}</strong> · Vto: ${compArca.cae_vto}
++           </div>`
+       : "";
+ 
+     const filasItems = repuestos
+@@ -1121,6 +1132,21 @@ export default function OrdenesTrabajo() {
+                 </span>
+               </div>
+ 
++              {arcaBloqueada && !comprobanteArca && (
++                <div className="bg-white border border-amber-300 text-amber-950 rounded-lg px-3 py-2 text-[11px] font-bold leading-relaxed">
++                  Este taller todavía no tiene un certificado de ARCA cargado,
++                  por eso por ahora no se pueden emitir comprobantes fiscales
++                  desde acá.
++                </div>
++              )}
++
++              {tallerInfo?.arca_simulacion && !comprobanteArca && (
++                <div className="bg-red-50 border border-red-300 text-red-900 rounded-lg px-3 py-2 text-[11px] font-black leading-relaxed">
++                  MODO DE PRUEBA: los comprobantes que se emitan NO tienen
++                  validez fiscal.
++                </div>
++              )}
++
+               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                 <div>
+                   <label className="block font-bold text-stone-700 mb-1">
+@@ -1168,26 +1194,50 @@ export default function OrdenesTrabajo() {
+                 <button
+                   type="button"
+                   disabled={
+-                    emitiendoArca || Number(detalleOT.total_final || 0) <= 0
++                    emitiendoArca ||
++                    arcaBloqueada ||
++                    Boolean(comprobanteArca) ||
++                    Number(detalleOT.total_final || 0) <= 0
+                   }
+                   onClick={handleFacturarArca}
+                   className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold px-3.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                 >
+                   <FileCheck2 className="w-3.5 h-3.5 text-amber-400" />
+                   <span>
+-                    {emitiendoArca ? "Emitiendo..." : "Emitir Comprobante ARCA"}
++                    {emitiendoArca
++                      ? "Emitiendo..."
++                      : comprobanteArca
++                        ? "Esta orden ya tiene comprobante"
++                        : tallerInfo?.arca_simulacion
++                          ? "Emitir comprobante DE PRUEBA"
++                          : "Emitir Comprobante ARCA"}
+                   </span>
+                 </button>
+               </div>
+ 
+-              {comprobanteArca && (
+-                <div className="bg-emerald-100 border border-emerald-300 text-emerald-950 rounded-lg px-3 py-2 font-mono text-[11px]">
+-                  <strong>Comprobante #{comprobanteArca.cbte_nro}</strong> ·
+-                  CAE: <strong>{comprobanteArca.cae}</strong> · Vto:{" "}
+-                  {comprobanteArca.cae_vto}
+-                  {comprobanteArca.simulado ? " (Simulado)" : ""}
+-                </div>
+-              )}
++              {comprobanteArca &&
++                (comprobanteArca.simulado ? (
++                  <div className="bg-red-50 border-2 border-red-400 text-red-950 rounded-lg px-3 py-2 text-[11px] space-y-0.5">
++                    <p className="font-black uppercase">
++                      Comprobante de prueba — sin validez fiscal
++                    </p>
++                    <p className="font-mono">
++                      N° {comprobanteArca.numero || comprobanteArca.cbte_nro} ·
++                      CAE: {comprobanteArca.cae} · Vto: {comprobanteArca.cae_vto}
++                    </p>
++                    <p className="font-bold">
++                      No se lo entregues al cliente como si fuera una factura.
++                    </p>
++                  </div>
++                ) : (
++                  <div className="bg-emerald-100 border border-emerald-300 text-emerald-950 rounded-lg px-3 py-2 font-mono text-[11px]">
++                    <strong>
++                      Comprobante {comprobanteArca.numero || comprobanteArca.cbte_nro}
++                    </strong>{" "}
++                    · CAE: <strong>{comprobanteArca.cae}</strong> · Vto:{" "}
++                    {comprobanteArca.cae_vto}
++                  </div>
++                ))}
+             </div>
+           </div>
+         </div>

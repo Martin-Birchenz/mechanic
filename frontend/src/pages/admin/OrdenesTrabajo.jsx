@@ -157,6 +157,13 @@ export default function OrdenesTrabajo() {
     }
   };
 
+  // Se puede emitir si el taller tiene certificado de ARCA o si el servidor está en modo de prueba.
+  // Mientras no se cargaron los datos del taller no se bloquea nada (el servidor igual valida).
+  const arcaDisponible = Boolean(
+    tallerInfo?.arca_configurado || tallerInfo?.arca_simulacion,
+  );
+  const arcaBloqueada = Boolean(tallerInfo) && !arcaDisponible;
+
   const handleFacturarArca = async () => {
     if (!detalleOT) return;
     try {
@@ -368,9 +375,13 @@ export default function OrdenesTrabajo() {
     const compArca = ot.comprobante_arca || null;
 
     const arcaHtml = compArca
-      ? `<div style="margin-top:8px; padding:6px 10px; border:1px dashed #374151; border-radius:6px; font-size:11px; background:#f9fafb;">
-           <strong>Comprobante ARCA #${String(compArca.pto_vta || 1).padStart(4, "0")}-${String(compArca.cbte_nro || 0).padStart(8, "0")}</strong> (Tipo ${compArca.cbte_tipo}) · CAE: <strong>${compArca.cae}</strong> · Vto: ${compArca.cae_vto}${compArca.simulado ? " [SIMULADO]" : ""}
-         </div>`
+      ? compArca.simulado
+        ? `<div style="margin-top:8px; padding:6px 10px; border:2px solid #b91c1c; border-radius:6px; font-size:11px; background:#fef2f2; color:#7f1d1d;">
+             <strong>COMPROBANTE DE PRUEBA — SIN VALIDEZ FISCAL</strong> · N° ${compArca.numero || compArca.cbte_nro}
+           </div>`
+        : `<div style="margin-top:8px; padding:6px 10px; border:1px dashed #374151; border-radius:6px; font-size:11px; background:#f9fafb;">
+             <strong>Comprobante ARCA #${String(compArca.pto_vta || 1).padStart(4, "0")}-${String(compArca.cbte_nro || 0).padStart(8, "0")}</strong> (Tipo ${compArca.cbte_tipo}) · CAE: <strong>${compArca.cae}</strong> · Vto: ${compArca.cae_vto}
+           </div>`
       : "";
 
     const filasItems = repuestos
@@ -1121,6 +1132,21 @@ export default function OrdenesTrabajo() {
                 </span>
               </div>
 
+              {arcaBloqueada && !comprobanteArca && (
+                <div className="bg-white border border-amber-300 text-amber-950 rounded-lg px-3 py-2 text-[11px] font-bold leading-relaxed">
+                  Este taller todavía no tiene un certificado de ARCA cargado,
+                  por eso por ahora no se pueden emitir comprobantes fiscales
+                  desde acá.
+                </div>
+              )}
+
+              {tallerInfo?.arca_simulacion && !comprobanteArca && (
+                <div className="bg-red-50 border border-red-300 text-red-900 rounded-lg px-3 py-2 text-[11px] font-black leading-relaxed">
+                  MODO DE PRUEBA: los comprobantes que se emitan NO tienen
+                  validez fiscal.
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">
@@ -1168,26 +1194,50 @@ export default function OrdenesTrabajo() {
                 <button
                   type="button"
                   disabled={
-                    emitiendoArca || Number(detalleOT.total_final || 0) <= 0
+                    emitiendoArca ||
+                    arcaBloqueada ||
+                    Boolean(comprobanteArca) ||
+                    Number(detalleOT.total_final || 0) <= 0
                   }
                   onClick={handleFacturarArca}
                   className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold px-3.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileCheck2 className="w-3.5 h-3.5 text-amber-400" />
                   <span>
-                    {emitiendoArca ? "Emitiendo..." : "Emitir Comprobante ARCA"}
+                    {emitiendoArca
+                      ? "Emitiendo..."
+                      : comprobanteArca
+                        ? "Esta orden ya tiene comprobante"
+                        : tallerInfo?.arca_simulacion
+                          ? "Emitir comprobante DE PRUEBA"
+                          : "Emitir Comprobante ARCA"}
                   </span>
                 </button>
               </div>
 
-              {comprobanteArca && (
-                <div className="bg-emerald-100 border border-emerald-300 text-emerald-950 rounded-lg px-3 py-2 font-mono text-[11px]">
-                  <strong>Comprobante #{comprobanteArca.cbte_nro}</strong> ·
-                  CAE: <strong>{comprobanteArca.cae}</strong> · Vto:{" "}
-                  {comprobanteArca.cae_vto}
-                  {comprobanteArca.simulado ? " (Simulado)" : ""}
-                </div>
-              )}
+              {comprobanteArca &&
+                (comprobanteArca.simulado ? (
+                  <div className="bg-red-50 border-2 border-red-400 text-red-950 rounded-lg px-3 py-2 text-[11px] space-y-0.5">
+                    <p className="font-black uppercase">
+                      Comprobante de prueba — sin validez fiscal
+                    </p>
+                    <p className="font-mono">
+                      N° {comprobanteArca.numero || comprobanteArca.cbte_nro} ·
+                      CAE: {comprobanteArca.cae} · Vto: {comprobanteArca.cae_vto}
+                    </p>
+                    <p className="font-bold">
+                      No se lo entregues al cliente como si fuera una factura.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-emerald-100 border border-emerald-300 text-emerald-950 rounded-lg px-3 py-2 font-mono text-[11px]">
+                    <strong>
+                      Comprobante {comprobanteArca.numero || comprobanteArca.cbte_nro}
+                    </strong>{" "}
+                    · CAE: <strong>{comprobanteArca.cae}</strong> · Vto:{" "}
+                    {comprobanteArca.cae_vto}
+                  </div>
+                ))}
             </div>
           </div>
         </div>

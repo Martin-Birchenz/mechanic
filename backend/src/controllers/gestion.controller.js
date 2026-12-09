@@ -1,6 +1,7 @@
 const pool = require("../config/db");
 const { subirBufferACloudinary } = require("../config/cloudinary");
 const arcaService = require("../services/arca.service");
+const { ARCA_SIMULAR } = require("../config/env");
 
 class GestionController {
   // === 1. EGRESOS Y BALANCE MENSUAL ===
@@ -618,15 +619,22 @@ class GestionController {
 
       await connection.commit();
 
+      // La venta ya quedó guardada (commit de arriba). Si la factura no se puede emitir,
+      // la venta NO se pierde ni se reporta como error: se devuelve con una advertencia.
       let comprobanteArca = null;
+      let advertenciaArca = null;
       if (facturar_arca) {
-        comprobanteArca = await arcaService.emitirComprobante(req.tallerId, {
-          venta_mostrador_id: result.insertId,
-          cbte_tipo: cbte_tipo || 11,
-          doc_tipo: doc_tipo || 99,
-          doc_nro: doc_nro || "0",
-          importe_total: total,
-        });
+        try {
+          comprobanteArca = await arcaService.emitirComprobante(req.tallerId, {
+            venta_mostrador_id: result.insertId,
+            cbte_tipo: cbte_tipo || 11,
+            doc_tipo: doc_tipo || 99,
+            doc_nro: doc_nro || "0",
+            importe_total: total,
+          });
+        } catch (errArca) {
+          advertenciaArca = `La venta se registró, pero no se emitió el comprobante: ${errArca.message}`;
+        }
       }
 
       return res.status(201).json({
@@ -635,6 +643,7 @@ class GestionController {
           id: result.insertId,
           total,
           comprobante_arca: comprobanteArca,
+          advertencia_arca: advertenciaArca,
         },
       });
     } catch (error) {
@@ -738,6 +747,8 @@ class GestionController {
       if (taller) {
         const { arca_cert_pem, arca_key_pem, ...tallerSeguro } = taller;
         tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem);
+        // El panel lo usa para saber si se puede emitir (certificado cargado o modo de prueba).
+        tallerSeguro.arca_simulacion = ARCA_SIMULAR;
         return res.status(200).json({ status: "success", data: tallerSeguro });
       }
 

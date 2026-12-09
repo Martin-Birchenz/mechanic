@@ -33,7 +33,23 @@ class OTController {
     try {
       const { id } = req.params;
       const data = await otService.obtenerDetalle(req.tallerId, Number(id));
-      return res.status(200).json({ status: "success", data });
+      // Si la orden ya tiene comprobante, se devuelve para que el panel lo muestre al reabrirla.
+      // Es un dato extra: si la consulta falla, la orden se abre igual.
+      let comprobante_arca = null;
+      try {
+        comprobante_arca = await arcaService.obtenerComprobanteDeOrden(
+          req.tallerId,
+          Number(id),
+        );
+      } catch (errComprobante) {
+        console.error(
+          "No se pudo consultar el comprobante de la orden:",
+          errComprobante.message,
+        );
+      }
+      return res
+        .status(200)
+        .json({ status: "success", data: { ...data, comprobante_arca } });
     } catch (error) {
       next(error);
     }
@@ -153,7 +169,9 @@ class OTController {
 
       return res.status(201).json({
         status: "success",
-        message: `Comprobante #${comprobante.cbte_nro} emitido (CAE: ${comprobante.cae})`,
+        message: comprobante.simulado
+          ? `Comprobante DE PRUEBA #${comprobante.cbte_nro} emitido (sin validez fiscal)`
+          : `Comprobante #${comprobante.cbte_nro} emitido (CAE: ${comprobante.cae})`,
         data: comprobante,
       });
     } catch (error) {

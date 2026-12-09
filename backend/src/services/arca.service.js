@@ -1,5 +1,36 @@
 const crypto = require("crypto");
 const pool = require("../config/db");
+const { ARCA_SIMULAR } = require("../config/env");
+
+// Un CAE real de ARCA son 14 dígitos numéricos. Todo lo que no cumpla eso (los CAE
+// inventados por la simulación) se considera de prueba, sin validez fiscal.
+const CAE_REAL = /^\d{14}$/;
+const esCaeSimulado = (cae) => !CAE_REAL.test(String(cae || ""));
+
+function httpError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+const formatoNumero = (ptoVta, cbteNro) =>
+  `${String(ptoVta || 1).padStart(4, "0")}-${String(cbteNro || 0).padStart(8, "0")}`;
+
+function mapearComprobante(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    pto_vta: row.pto_vta,
+    cbte_tipo: row.cbte_tipo,
+    cbte_nro: row.cbte_nro,
+    numero: formatoNumero(row.pto_vta, row.cbte_nro),
+    importe_total: Number(row.importe_total),
+    cae: row.cae,
+    cae_vto: row.cae_vto,
+    estado: row.estado,
+    simulado: esCaeSimulado(row.cae),
+  };
+}
 
 class ArcaService {
   async obtenerConfigTaller(tallerId) {
@@ -31,9 +62,56 @@ class ArcaService {
     return Number(row?.ultimo_nro || 0) + 1;
   }
 
+  // Último comprobante aprobado de una orden o de una venta de mostrador (o null).
+  async _buscarComprobante(tallerId, campo, id) {
+    // `campo` es siempre uno de estos dos valores fijos, nunca texto del usuario.
+    if (campo !== "orden_id" && campo !== "venta_mostrador_id") {
+      throw new Error("Campo de comprobante inválido");
+    }
+    const [[row]] = await pool.query(
+      `SELECT id, cbte_tipo, pto_vta, cbte_nro, importe_total, cae, cae_vto, estado
+       FROM comprobantes_arca
+       WHERE taller_id = ? AND ${campo} = ? AND estado = 'APROBADO'
+       ORDER BY id DESC
+       LIMIT 1`,
+      [tallerId, id],
+    );
+    return mapearComprobante(row);
+  }
+
+  async obtenerComprobanteDeOrden(tallerId, ordenId) {
+    return this._buscarComprobante(tallerId, "orden_id", ordenId);
+  }
+
   async emitirComprobante(tallerId, payload = {}) {
     const taller = await this.obtenerConfigTaller(tallerId);
 
+    const tieneCertificado = Boolean(taller.arca_cert_pem && taller.arca_key_pem);
+    const ambiente = String(taller.arca_ambiente || "HOMO").toUpperCase();
+
+    // --- Quién puede emitir y cómo ---
+    // Nunca se inventa un comprobante por falta de certificado: sin el modo de prueba
+    // explícito (ARCA_SIMULAR=true), un taller sin certificado simplemente no puede facturar.
+    if (!ARCA_SIMULAR) {
+      if (!tieneCertificado) {
+        throw httpError(
+          "Este taller todavía no tiene un certificado de ARCA cargado, por eso no se puede emitir un comprobante fiscal.",
+          409,
+        );
+      }
+      throw httpError(
+        "La conexión real con ARCA (WSAA/WSFEv1) todavía no está implementada: no se puede emitir un comprobante fiscal.",
+        501,
+      );
+    }
+    if (ambiente === "PROD") {
+      throw httpError(
+        "La emisión de prueba está deshabilitada para talleres configurados en producción de ARCA.",
+        409,
+      );
+    }
+
+    // --- Datos del comprobante ---
     const ptoVta = Number(payload.pto_vta || taller.pto_vta || 1);
     const cbteTipo = Number(payload.cbte_tipo || 11); // 11 = Factura C; 1 = Factura A; 6 = Factura B
     const docTipo = Number(payload.doc_tipo || 99); // 99 = Consumidor Final; 80 = CUIT; 96 = DNI
@@ -41,9 +119,7 @@ class ArcaService {
 
     const importeTotal = Number(payload.importe_total || 0);
     if (importeTotal <= 0) {
-      const err = new Error("El importe total debe ser mayor a 0");
-      err.statusCode = 400;
-      throw err;
+      throw httpError("El importe total debe ser mayor a 0", 400);
     }
 
     const importeNeto =
@@ -55,32 +131,35 @@ class ArcaService {
         ? Number(payload.importe_iva)
         : Number((importeTotal - importeNeto).toFixed(2));
 
+    // --- Una orden (o venta) no se factura dos veces ---
+    const existente = payload.orden_id
+      ? await this._buscarComprobante(tallerId, "orden_id", payload.orden_id)
+      : payload.venta_mostrador_id
+        ? await this._buscarComprobante(
+            tallerId,
+            "venta_mostrador_id",
+            payload.venta_mostrador_id,
+          )
+        : null;
+    if (existente) {
+      throw httpError(
+        `${payload.orden_id ? "Esta orden" : "Esta venta"} ya tiene emitido el comprobante ${existente.numero}.`,
+        409,
+      );
+    }
+
     const cbteNro = await this.obtenerSiguienteNumero(
       tallerId,
       ptoVta,
       cbteTipo,
     );
 
-    const usarSimulacion =
-      process.env.ARCA_SIMULAR === "true" ||
-      !taller.arca_cert_pem ||
-      !taller.arca_key_pem;
-
-    let cae = null;
-    let caeVto = null;
+    // CAE de prueba: empieza con "SIM" y tiene letras, así no se puede confundir con uno real
+    // (los reales son 14 dígitos numéricos).
+    const cae = `SIM${crypto.randomBytes(6).toString("hex").toUpperCase().slice(0, 11)}`;
+    const vtoDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    const caeVto = vtoDate.toISOString().slice(0, 10).replace(/-/g, "");
     const estado = "APROBADO";
-
-    if (usarSimulacion) {
-      cae = crypto.randomBytes(7).toString("hex").toUpperCase();
-      const vtoDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
-      caeVto = vtoDate.toISOString().slice(0, 10).replace(/-/g, "");
-    } else {
-      const err = new Error(
-        "Conexión SOAP WSAA/WSFEv1 pendiente: configurá ARCA_SIMULAR=true para pruebas o completá la llamada a ARCA",
-      );
-      err.statusCode = 501;
-      throw err;
-    }
 
     const [result] = await pool.query(
       `INSERT INTO comprobantes_arca (
@@ -108,11 +187,12 @@ class ArcaService {
     return {
       id: result.insertId,
       taller_id: tallerId,
-      ambiente: taller.arca_ambiente || "HOMO",
-      simulado: usarSimulacion,
+      ambiente,
+      simulado: true,
       pto_vta: ptoVta,
       cbte_tipo: cbteTipo,
       cbte_nro: cbteNro,
+      numero: formatoNumero(ptoVta, cbteNro),
       importe_total: importeTotal,
       importe_neto: importeNeto,
       importe_iva: importeIva,
