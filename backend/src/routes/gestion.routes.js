@@ -53,6 +53,11 @@ router.post("/proveedores", requireAdmin, auditar("CREAR", "proveedor", {
 }), (req, res, next) =>
   gestionController.crearProveedor(req, res, next),
 );
+router.post("/proveedores/:id/pagos", requireAdmin, auditar("CREAR", "pago_proveedor", {
+  detalle: (req) => ({ proveedor_id: req.params.id, monto: req.body?.monto }),
+}), (req, res, next) =>
+  gestionController.pagarProveedor(req, res, next),
+);
 router.get("/compras", requireAdmin, (req, res, next) =>
   gestionController.listarCompras(req, res, next),
 );
