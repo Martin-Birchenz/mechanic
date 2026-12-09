@@ -8,7 +8,12 @@ const TOKEN_REGEX = /^[A-Za-z0-9_-]{20,64}$/;
 const TABLAS = {
   orden: "ordenes_trabajo",
   vehiculo: "vehiculos",
+  presupuesto: "presupuestos",
 };
+
+// La tabla de presupuestos no tiene borrado lógico (deleted_at); las demás sí.
+const filtroBorrado = (tipo) =>
+  tipo === "presupuesto" ? "" : "AND deleted_at IS NULL";
 
 const generarToken = () => crypto.randomBytes(24).toString("base64url");
 
@@ -30,7 +35,7 @@ async function obtenerOCrearToken(tipo, tallerId, id) {
   const [[row]] = await pool.query(
     `SELECT token_publico
        FROM ${tabla}
-      WHERE id = ? AND taller_id = ? AND deleted_at IS NULL
+      WHERE id = ? AND taller_id = ? ${filtroBorrado(tipo)}
       LIMIT 1`,
     [id, tallerId],
   );
@@ -67,7 +72,7 @@ async function regenerarToken(tipo, tallerId, id) {
   const [resultado] = await pool.query(
     `UPDATE ${tabla}
         SET token_publico = ?
-      WHERE id = ? AND taller_id = ? AND deleted_at IS NULL`,
+      WHERE id = ? AND taller_id = ? ${filtroBorrado(tipo)}`,
     [nuevo, id, tallerId],
   );
   if (!resultado || resultado.affectedRows === 0) {
@@ -87,7 +92,7 @@ async function revocarToken(tipo, tallerId, id) {
   const [resultado] = await pool.query(
     `UPDATE ${tabla}
         SET token_publico = NULL
-      WHERE id = ? AND taller_id = ? AND deleted_at IS NULL`,
+      WHERE id = ? AND taller_id = ? ${filtroBorrado(tipo)}`,
     [id, tallerId],
   );
   if (!resultado || resultado.affectedRows === 0) {
@@ -142,6 +147,23 @@ class PublicLinkService {
 
   async revocarLinkHistorial(tallerId, vehiculoId) {
     await revocarToken("vehiculo", tallerId, vehiculoId);
+  }
+
+  // Link de un presupuesto para que el cliente lo vea y responda: /p/:slug/presupuesto/:token
+  async obtenerLinkPresupuesto(tallerId, presupuestoId) {
+    const slug = await slugDelTaller(tallerId);
+    const token = await obtenerOCrearToken("presupuesto", tallerId, presupuestoId);
+    return { token, ruta: `/p/${slug}/presupuesto/${token}` };
+  }
+
+  async regenerarLinkPresupuesto(tallerId, presupuestoId) {
+    const slug = await slugDelTaller(tallerId);
+    const token = await regenerarToken("presupuesto", tallerId, presupuestoId);
+    return { token, ruta: `/p/${slug}/presupuesto/${token}` };
+  }
+
+  async revocarLinkPresupuesto(tallerId, presupuestoId) {
+    await revocarToken("presupuesto", tallerId, presupuestoId);
   }
 
   // Solo el token (para incluirlo en respuestas públicas ya verificadas).

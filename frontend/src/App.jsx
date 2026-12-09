@@ -13,6 +13,7 @@ import StockRepuestos from "./pages/admin/StockRepuestos";
 import RecordatoriosService from "./pages/admin/RecordatoriosService";
 import MiTallerConfig from "./pages/admin/MiTallerConfig";
 import PublicHistorial from "./pages/public/PublicHistorial";
+import PublicPresupuesto from "./pages/public/PublicPresupuesto";
 import Presupuestos from "./pages/admin/Presupuestos";
 import CalendarioOperativo from "./pages/admin/CalendarioOperativo";
 import ComprasVentasCtaCte from "./pages/admin/ComprasVentasCtaCte";
@@ -45,6 +46,11 @@ export default function App() {
           <Route
             path="/p/:slug/seguimiento/:token"
             element={<PublicTracker />}
+          />
+          {/* Link único de un presupuesto: el cliente lo ve y lo acepta o rechaza */}
+          <Route
+            path="/p/:slug/presupuesto/:token"
+            element={<PublicPresupuesto />}
           />
           {/* Link único de la libreta de historial de un vehículo */}
           <Route

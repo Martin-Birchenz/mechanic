@@ -4,6 +4,8 @@ const portalRepository = require("../repositories/portal.repository");
 const portalController = require("../controllers/portal.controller");
 const validate = require("../middlewares/validate.middleware");
 const { detallePorPatenteSchema } = require("../schemas/portal.schema");
+const { respuestaPresupuestoSchema } = require("../schemas/presupuesto-publico.schema");
+const presupuestoPublicoService = require("../services/presupuesto-publico.service");
 const {
   detallePatenteLimiter,
   detalleIpLimiter,
@@ -57,6 +59,41 @@ router.get("/:slug/seguimiento/:token", (req, res, next) =>
 );
 
 // Historial público compartible por link único del vehículo (solo lectura)
+// Presupuesto con link único: el cliente lo ve y responde (acepta o rechaza).
+router.get("/:slug/presupuesto/:token", async (req, res, next) => {
+  try {
+    const data = await presupuestoPublicoService.obtener(
+      req.params.slug,
+      req.params.token,
+    );
+    return res.status(200).json({ status: "success", data });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post(
+  "/:slug/presupuesto/:token/respuesta",
+  validate(respuestaPresupuestoSchema),
+  async (req, res, next) => {
+    try {
+      const data = await presupuestoPublicoService.responder(
+        req.params.slug,
+        req.params.token,
+        req.body,
+        req.ip,
+      );
+      return res.status(200).json({
+        status: "success",
+        message: "Registramos tu respuesta. El taller se va a comunicar con vos.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 router.get("/:slug/historial/:token", async (req, res, next) => {
   try {
     const slug = String(req.params.slug || "")

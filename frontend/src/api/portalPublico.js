@@ -53,3 +53,25 @@ export async function consultarDetallePorToken(slug, token) {
   const res = await apiFetch(`/public/${enc(slug)}/seguimiento/${enc(token)}`);
   return armarResultado(res.data);
 }
+
+// Presupuesto con link único: el cliente lo ve y lo acepta o rechaza.
+export async function obtenerPresupuestoPublico(slug, token) {
+  const res = await apiFetch(`/public/${enc(slug)}/presupuesto/${enc(token)}`);
+  return res.data;
+}
+
+export async function responderPresupuestoPublico(
+  slug,
+  token,
+  respuesta,
+  comentario,
+) {
+  const res = await apiFetch(
+    `/public/${enc(slug)}/presupuesto/${enc(token)}/respuesta`,
+    {
+      method: "POST",
+      body: JSON.stringify({ respuesta, comentario: comentario || null }),
+    },
+  );
+  return res;
+}
