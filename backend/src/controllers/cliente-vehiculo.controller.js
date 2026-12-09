@@ -1,6 +1,7 @@
 const service = require("../services/cliente-vehiculo.service");
 const repo = require("../repositories/cliente-vehiculo.repository");
 const { subirBufferACloudinary } = require("../config/cloudinary");
+const publicLinkService = require("../services/public-link.service");
 
 function toEnteroSeguro(valor, fallback = null) {
   if (valor === undefined || valor === null || valor === "") return fallback;
@@ -10,6 +11,18 @@ function toEnteroSeguro(valor, fallback = null) {
 }
 
 class ClienteVehiculoController {
+  async obtenerLinkHistorial(req, res, next) {
+    try {
+      const data = await publicLinkService.obtenerLinkHistorial(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({ status: "success", data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async obtenerPorPatente(req, res, next) {
     try {
       const { patente } = req.params;

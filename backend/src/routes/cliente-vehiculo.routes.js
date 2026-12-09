@@ -16,6 +16,11 @@ router.get("/patente/:patente", (req, res, next) =>
   controller.obtenerPorPatente(req, res, next),
 );
 
+// Link público de la libreta de historial del vehículo (se crea la primera vez que se pide)
+router.post("/:id/link-historial", (req, res, next) =>
+  controller.obtenerLinkHistorial(req, res, next),
+);
+
 router.post(
   "/",
   uploadImagen.single("foto"),

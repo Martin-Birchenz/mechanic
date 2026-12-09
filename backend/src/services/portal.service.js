@@ -1,37 +1,108 @@
 const portalRepository = require("../repositories/portal.repository");
+const publicLinkService = require("./public-link.service");
 const { GoogleGenAI, Type } = require("@google/genai");
+
+const { TOKEN_REGEX } = publicLinkService;
+
+const MENSAJE_LINK_INVALIDO =
+  "Link inválido o vencido. Pedile al taller que te envíe uno nuevo.";
+
+function httpError(message, statusCode) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+const soloDigitos = (valor) => String(valor || "").replace(/\D/g, "");
+
+// ¿El celular guardado en el taller termina en estos 4 dígitos?
+function telefonoTerminaEn(telefonoGuardado, ultimos4) {
+  const digitos = soloDigitos(telefonoGuardado);
+  return (
+    digitos.length >= 8 &&
+    /^\d{4}$/.test(String(ultimos4 || "")) &&
+    digitos.slice(-4) === String(ultimos4)
+  );
+}
+
+// ¿El mensaje de WhatsApp llegó desde el celular registrado del cliente?
+function mismoTelefono(a, b) {
+  const x = soloDigitos(a);
+  const y = soloDigitos(b);
+  return x.length >= 8 && y.length >= 8 && x.slice(-8) === y.slice(-8);
+}
+
+// Texto del bot: nombre y saldo solo si el mensaje viene del celular registrado.
+function textoEstadoVehiculo(orden, telefonoRemitente) {
+  const verificado = mismoTelefono(telefonoRemitente, orden.cliente_telefono);
+  const auto = `${orden.marca} ${orden.modelo} (${orden.patente})`;
+
+  if (!verificado) {
+    let texto = `El ${auto} está en estado: *${orden.estado}*.`;
+    if (orden.estado === "LISTO") {
+      texto += " Ya puede pasar a retirarlo.";
+    }
+    return `${texto} Para ver el detalle de importes escribinos desde el celular registrado en el taller.`;
+  }
+
+  let texto = `Hola ${orden.cliente_nombre}! Tu ${auto} está en estado: *${orden.estado}*.`;
+  if (orden.estado === "LISTO") {
+    texto += ` Ya podés pasar a retirarlo. Saldo pendiente: $${orden.saldo_pendiente}.`;
+  }
+  return texto;
+}
 
 class PortalService {
   constructor() {
     this.ai = new GoogleGenAI();
   }
 
-  async consultarSeguimiento(slug, patente) {
+  async _tallerPublico(slug) {
     const taller = await portalRepository.findTallerBySlug(slug);
     if (!taller) {
-      const error = new Error("Taller no encontrado o inactivo");
-      error.statusCode = 404;
-      throw error;
+      throw httpError("Taller no encontrado o inactivo", 404);
     }
+    return taller;
+  }
 
+  async _ordenPorPatente(taller, patente) {
+    const limpia = String(patente || "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, "");
+    if (!/^[A-Z0-9]{5,10}$/.test(limpia)) {
+      throw httpError("Formato de patente inválido", 400);
+    }
     const orden = await portalRepository.findEstadoVehiculoPublico(
       taller.id,
-      patente.toUpperCase(),
+      limpia,
     );
     if (!orden) {
-      const error = new Error(
-        `No se encontró ninguna orden para la patente ${patente}`,
+      throw httpError(
+        `No se encontró ninguna orden para la patente ${limpia}`,
+        404,
       );
-      error.statusCode = 404;
-      throw error;
     }
+    return orden;
+  }
+
+  _datosTaller(taller) {
+    return {
+      nombre: taller.nombre,
+      telefono: taller.telefono,
+      direccion: taller.direccion,
+    };
+  }
+
+  // Detalle completo: solo se arma después de verificar el token o los 4 dígitos.
+  async _armarDetalle(taller, orden) {
+    const historialToken = await publicLinkService.obtenerTokenVehiculo(
+      taller.id,
+      orden.vehiculo_id,
+    );
 
     return {
-      taller: {
-        nombre: taller.nombre,
-        telefono: taller.telefono,
-        direccion: taller.direccion,
-      },
+      taller: this._datosTaller(taller),
       vehiculo: {
         patente: orden.patente,
         marca: orden.marca,
@@ -49,7 +120,59 @@ class PortalService {
         trabajos: orden.trabajos_realizados,
         fotos: orden.fotos || [],
       },
+      historial_token: historialToken,
+      detalle_completo: true,
     };
+  }
+
+  // Consulta pública SOLO por patente: únicamente el estado. Sin importes, fotos,
+  // repuestos ni datos del cliente (las patentes se pueden adivinar).
+  async consultarEstadoBasico(slug, patente) {
+    const taller = await this._tallerPublico(slug);
+    const orden = await this._ordenPorPatente(taller, patente);
+
+    return {
+      taller: this._datosTaller(taller),
+      vehiculo: {
+        patente: orden.patente,
+        marca: orden.marca,
+        modelo: orden.modelo,
+      },
+      orden: {
+        estado: orden.estado,
+        fecha_ingreso: orden.fecha_ingreso,
+        fecha_entrega: orden.fecha_entrega,
+      },
+      detalle_completo: false,
+    };
+  }
+
+  // Detalle completo con patente + últimos 4 dígitos del celular registrado.
+  async consultarDetallePorPatente(slug, patente, ultimos4) {
+    const taller = await this._tallerPublico(slug);
+    const orden = await this._ordenPorPatente(taller, patente);
+
+    if (!telefonoTerminaEn(orden.cliente_telefono, ultimos4)) {
+      throw httpError(
+        "Los datos no coinciden. Si no tenés tu celular cargado en el taller, pedí el link de seguimiento por WhatsApp.",
+        403,
+      );
+    }
+    return this._armarDetalle(taller, orden);
+  }
+
+  // Detalle completo con el link único de la orden.
+  async consultarDetallePorToken(slug, token) {
+    const taller = await this._tallerPublico(slug);
+
+    if (!TOKEN_REGEX.test(String(token || ""))) {
+      throw httpError(MENSAJE_LINK_INVALIDO, 404);
+    }
+    const orden = await portalRepository.findOrdenPorToken(taller.id, token);
+    if (!orden) {
+      throw httpError(MENSAJE_LINK_INVALIDO, 404);
+    }
+    return this._armarDetalle(taller, orden);
   }
 
   async procesarMensajeWhatsApp(slug, { telefono, mensaje }) {
@@ -81,11 +204,10 @@ class PortalService {
         };
       }
 
-      let text = `Hola ${orden.cliente_nombre}! Tu ${orden.marca} ${orden.modelo} (${orden.patente}) está en estado: *${orden.estado}*.`;
-      if (orden.estado === "LISTO") {
-        text += ` Ya podés pasar a retirarlo. Saldo pendiente: $${orden.saldo_pendiente}.`;
-      }
-      return { reply: text, orden_id: orden.orden_id, estado: orden.estado };
+      return {
+        reply: textoEstadoVehiculo(orden, telefono),
+        estado: orden.estado,
+      };
     }
 
     // Tool Definition para Gemini Flash
@@ -167,16 +289,24 @@ Nunca inventes estados de reparación que no provengan de la herramienta.
               encontrado: false,
               mensaje: `No hay reparaciones registradas para la patente ${patente}`,
             }
-          : {
-              encontrado: true,
-              cliente: orden.cliente_nombre,
-              vehiculo: `${orden.marca} ${orden.modelo}`,
-              patente: orden.patente,
-              estado: orden.estado,
-              falla: orden.falla_declarada,
-              total: Number(orden.total_final),
-              saldo_pendiente: Number(orden.saldo_pendiente),
-            };
+          : mismoTelefono(telefono, orden.cliente_telefono)
+            ? {
+                encontrado: true,
+                cliente: orden.cliente_nombre,
+                vehiculo: `${orden.marca} ${orden.modelo}`,
+                patente: orden.patente,
+                estado: orden.estado,
+                falla: orden.falla_declarada,
+                total: Number(orden.total_final),
+                saldo_pendiente: Number(orden.saldo_pendiente),
+              }
+            : {
+                encontrado: true,
+                vehiculo: `${orden.marca} ${orden.modelo}`,
+                patente: orden.patente,
+                estado: orden.estado,
+                nota: "No compartas nombre del cliente, importes ni saldo: el mensaje no llegó desde el celular registrado en el taller. Informá solo el estado y sugerí escribir desde el celular registrado.",
+              };
 
         // 3. Devolver los datos de MySQL al modelo para redactar la respuesta
         const followUp = await llamarGeminiConReintento({
@@ -216,11 +346,7 @@ Nunca inventes estados de reparación que no provengan de la herramienta.
           match[0],
         );
         if (orden) {
-          let text = `Hola ${orden.cliente_nombre}! Tu ${orden.marca} ${orden.modelo} (${orden.patente}) está en estado: *${orden.estado}*.`;
-          if (orden.estado === "LISTO") {
-            text += ` Ya podés pasar a retirarlo. Saldo pendiente: $${orden.saldo_pendiente}.`;
-          }
-          return { reply: text };
+          return { reply: textoEstadoVehiculo(orden, telefono) };
         }
         return {
           reply: `No encontramos órdenes activas para la patente ${match[0]} en ${taller.nombre}.`,

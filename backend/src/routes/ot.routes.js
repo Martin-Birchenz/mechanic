@@ -35,6 +35,11 @@ router.post(
     controller.registrarCobro(req, res, next),
 );
 
+// Link de seguimiento para compartir con el cliente (se crea la primera vez que se pide)
+router.post("/:id/link-publico", (req, res, next) =>
+  controller.obtenerLinkPublico(req, res, next),
+);
+
 router.get("/", (req, res, next) => controller.listar(req, res, next));
 
 router.post("/:id/fotos", uploadImagen.array("fotos", 10), (req, res, next) =>

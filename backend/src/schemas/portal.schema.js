@@ -16,4 +16,15 @@ const webhookWhatsAppSchema = z.object({
   mensaje: z.string().trim().min(1),
 });
 
-module.exports = { consultaPublicaSchema, webhookWhatsAppSchema };
+const detallePorPatenteSchema = z.object({
+  ultimos4: z
+    .string({ required_error: "Ingresá los últimos 4 dígitos de tu celular" })
+    .trim()
+    .regex(/^\d{4}$/, "Ingresá los últimos 4 dígitos de tu celular"),
+});
+
+module.exports = {
+  consultaPublicaSchema,
+  webhookWhatsAppSchema,
+  detallePorPatenteSchema,
+};

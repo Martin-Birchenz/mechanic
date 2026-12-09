@@ -155,16 +155,26 @@ export default function ClientesVehiculos() {
   };
 
   const handleCopiarLinkHistorial = async () => {
-    if (!ficha?.vehiculo?.patente) return;
+    const vehiculoId = ficha?.vehiculo?.vehiculo_id;
+    if (!vehiculoId) return;
+    let link = null;
     try {
-      const res = await apiFetch("/gestion/mi-taller");
-      const slugTaller = res.data?.slug || "taller";
-      const link = `${window.location.origin}/p/${slugTaller}/historial/${ficha.vehiculo.patente}`;
+      // El link usa un código único del vehículo (no la patente), así que no se puede adivinar.
+      const res = await apiFetch(
+        `/clientes-vehiculos/${vehiculoId}/link-historial`,
+        { method: "POST" },
+      );
+      link = `${window.location.origin}${res.data.ruta}`;
       await navigator.clipboard.writeText(link);
       setCopiadoOk(true);
       setTimeout(() => setCopiadoOk(false), 3000);
     } catch {
-      setError("No se pudo copiar el enlace al portapapeles.");
+      if (link) {
+        // Algunos navegadores bloquean copiar automáticamente: se muestra para copiar a mano.
+        window.prompt("Copiá este enlace:", link);
+      } else {
+        setError("No se pudo generar el enlace del historial.");
+      }
     }
   };
 

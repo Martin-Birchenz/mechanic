@@ -2,16 +2,18 @@ const { Router } = require("express");
 const pool = require("../config/db");
 const portalRepository = require("../repositories/portal.repository");
 const portalController = require("../controllers/portal.controller");
+const validate = require("../middlewares/validate.middleware");
+const { detallePorPatenteSchema } = require("../schemas/portal.schema");
+const {
+  detallePatenteLimiter,
+  detalleIpLimiter,
+} = require("../middlewares/rateLimit.middleware");
+const { TOKEN_REGEX } = require("../services/public-link.service");
 
 const router = Router();
 
-// Normaliza patentes argentinas o generales: quita espacios y pasa a mayúsculas
-function normalizarPatente(patente) {
-  return String(patente || "")
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, "");
-}
+const MENSAJE_LINK_INVALIDO =
+  "Link inválido o vencido. Pedile al taller que te envíe uno nuevo.";
 
 // Datos públicos del taller por slug
 router.get("/:slug", async (req, res, next) => {
@@ -35,18 +37,32 @@ router.get("/:slug", async (req, res, next) => {
   }
 });
 
-// Estado del vehículo por patente en el portal público
+// Estado del vehículo por patente: SOLO el estado (sin importes, fotos ni datos del cliente)
 router.get("/:slug/patente/:patente", (req, res, next) =>
   portalController.obtenerEstadoPublico(req, res, next),
 );
 
-// Historial público compartible por patente (solo lectura)
-router.get("/:slug/historial/:patente", async (req, res, next) => {
+// Detalle completo con patente + últimos 4 dígitos del celular registrado (POST: no queda en la URL)
+router.post(
+  "/:slug/patente/:patente/detalle",
+  detalleIpLimiter,
+  detallePatenteLimiter,
+  validate(detallePorPatenteSchema),
+  (req, res, next) => portalController.obtenerDetallePorPatente(req, res, next),
+);
+
+// Detalle completo con el link único de la orden
+router.get("/:slug/seguimiento/:token", (req, res, next) =>
+  portalController.obtenerDetallePorToken(req, res, next),
+);
+
+// Historial público compartible por link único del vehículo (solo lectura)
+router.get("/:slug/historial/:token", async (req, res, next) => {
   try {
     const slug = String(req.params.slug || "")
       .trim()
       .toLowerCase();
-    const patenteClean = normalizarPatente(req.params.patente);
+    const token = String(req.params.token || "");
 
     const taller = await portalRepository.findTallerBySlug(slug);
     if (!taller) {
@@ -55,20 +71,24 @@ router.get("/:slug/historial/:patente", async (req, res, next) => {
       return next(err);
     }
 
+    if (!TOKEN_REGEX.test(token)) {
+      const err = new Error(MENSAJE_LINK_INVALIDO);
+      err.statusCode = 404;
+      return next(err);
+    }
+
     const [[vehiculo]] = await pool.query(
       `SELECT id, patente, marca, modelo, anio, kilometraje
        FROM vehiculos
        WHERE taller_id = ?
-         AND REPLACE(UPPER(TRIM(patente)), ' ', '') = ?
+         AND token_publico = ?
          AND deleted_at IS NULL
        LIMIT 1`,
-      [taller.id, patenteClean],
+      [taller.id, token],
     );
 
     if (!vehiculo) {
-      const err = new Error(
-        `No se encontró historial para la patente ${patenteClean} en este taller`,
-      );
+      const err = new Error(MENSAJE_LINK_INVALIDO);
       err.statusCode = 404;
       return next(err);
     }

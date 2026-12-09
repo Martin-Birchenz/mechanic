@@ -62,7 +62,42 @@ const loginFailureLimiter = rateLimit({
   ),
 });
 
+// Detalle por patente + 4 dígitos. Hay solo 10.000 combinaciones posibles, así que el
+// bloqueo es POR PATENTE (sin importar la IP): 5 fallos y esa patente queda bloqueada
+// 15 minutos para este método. Rotar de IP no sirve para saltearlo.
+// Contrapartida: alguien podría bloquear a propósito esta vía para una patente ajena;
+// el cliente siempre puede usar el link de seguimiento que le manda el taller.
+const detallePatenteLimiter = rateLimit({
+  ...comunes,
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const slug = String(req.params?.slug || "").toLowerCase();
+    const patente = String(req.params?.patente || "")
+      .toUpperCase()
+      .replace(/\s+/g, "");
+    return `detalle|${slug}|${patente}`;
+  },
+  message: respuesta429(
+    "Demasiados intentos con esta patente. Usá el link de seguimiento que te envió el taller o probá de nuevo en 15 minutos.",
+  ),
+});
+
+// Además, por IP: frena a quien prueba muchas patentes distintas desde un mismo lugar.
+const detalleIpLimiter = rateLimit({
+  ...comunes,
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  skipSuccessfulRequests: true,
+  message: respuesta429(
+    "Demasiados intentos fallidos. Probá de nuevo en 15 minutos.",
+  ),
+});
+
 module.exports = {
+  detallePatenteLimiter,
+  detalleIpLimiter,
   apiLimiter,
   publicLimiter,
   loginIpLimiter,

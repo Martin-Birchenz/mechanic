@@ -15,10 +15,13 @@ class PortalRepository {
     return rows[0] || null;
   }
 
-  async findEstadoVehiculoPublico(tallerId, patente) {
+  // `condicion` es SIEMPRE un fragmento fijo definido en este archivo (nunca texto del usuario);
+  // los valores del usuario viajan en `params`.
+  async _buscarOrden(tallerId, condicion, params) {
     const query = `
       SELECT 
         ot.id AS orden_id,
+        ot.vehiculo_id,
         ot.estado,
         ot.falla_declarada,
         ot.total_final,
@@ -64,14 +67,14 @@ class PortalRepository {
       FROM ordenes_trabajo ot
       INNER JOIN vehiculos v ON ot.vehiculo_id = v.id
       INNER JOIN clientes c ON v.cliente_id = c.id
-      WHERE ot.taller_id = ? 
-        AND REPLACE(UPPER(TRIM(v.patente)), ' ', '') = REPLACE(UPPER(TRIM(?)), ' ', '')
+      WHERE ot.taller_id = ?
+        AND ${condicion}
         AND ot.deleted_at IS NULL
         AND v.deleted_at IS NULL
       ORDER BY ot.fecha_ingreso DESC
       LIMIT 1
     `;
-    const [rows] = await pool.execute(query, [tallerId, patente]);
+    const [rows] = await pool.execute(query, [tallerId, ...params]);
     const row = rows[0];
     if (!row) return null;
 
@@ -88,6 +91,20 @@ class PortalRepository {
       trabajos_realizados: trabajos,
       fotos,
     };
+  }
+
+  // Última orden del vehículo con esa patente (la consulta pública por patente).
+  async findEstadoVehiculoPublico(tallerId, patente) {
+    return this._buscarOrden(
+      tallerId,
+      "REPLACE(UPPER(TRIM(v.patente)), ' ', '') = REPLACE(UPPER(TRIM(?)), ' ', '')",
+      [patente],
+    );
+  }
+
+  // Orden identificada por su token público (el link que recibe el cliente).
+  async findOrdenPorToken(tallerId, token) {
+    return this._buscarOrden(tallerId, "ot.token_publico = ?", [token]);
   }
 }
 

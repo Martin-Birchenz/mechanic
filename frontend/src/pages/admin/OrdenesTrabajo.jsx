@@ -308,7 +308,7 @@ export default function OrdenesTrabajo() {
     }
   };
 
-  const abrirWhatsAppCliente = (ot) => {
+  const abrirWhatsAppCliente = async (ot) => {
     const telLimpio = String(ot.cliente_telefono || "").replace(/\D/g, "");
     const telefonoAR = telLimpio.startsWith("54")
       ? telLimpio
@@ -321,10 +321,26 @@ export default function OrdenesTrabajo() {
         ? `Hola ${ot.cliente_nombre}, te avisamos desde ${tallerNombre} que tu ${ot.marca} ${ot.modelo} (${ot.patente}) ya está LISTO para retirar. Total: $${Number(ot.total_final).toLocaleString("es-AR")} (Saldo pendiente: $${Number(ot.saldo_pendiente).toLocaleString("es-AR")}).`
         : `Hola ${ot.cliente_nombre}, te escribimos desde ${tallerNombre} por tu ${ot.marca} ${ot.modelo} (${ot.patente}). Estado actual: ${ot.estado.replace(/_/g, " ")}.`;
 
-    window.open(
-      `https://wa.me/${telefonoAR}?text=${encodeURIComponent(texto)}`,
-      "_blank",
-    );
+    // Se abre la pestaña ya, con el clic, para que el navegador no la bloquee
+    // mientras se pide el link de seguimiento.
+    const ventana = window.open("about:blank", "_blank");
+
+    let textoFinal = texto;
+    try {
+      const res = await apiFetch(`/ordenes/${ot.id}/link-publico`, {
+        method: "POST",
+      });
+      textoFinal = `${texto}\n\nSeguí tu auto desde este link: ${window.location.origin}${res.data.ruta}`;
+    } catch {
+      // Sin link, el mensaje igual se manda.
+    }
+
+    const url = `https://wa.me/${telefonoAR}?text=${encodeURIComponent(textoFinal)}`;
+    if (ventana) {
+      ventana.location.href = url;
+    } else {
+      window.open(url, "_blank");
+    }
   };
 
   const imprimirOrdenPDF = async (otBase) => {

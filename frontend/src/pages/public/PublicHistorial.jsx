@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 export default function PublicHistorial() {
-  const { slug, patente } = useParams();
+  const { slug, token } = useParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -20,7 +20,7 @@ export default function PublicHistorial() {
     const cargar = async () => {
       try {
         setLoading(true);
-        const res = await apiFetch(`/public/${slug}/historial/${patente}`);
+        const res = await apiFetch(`/public/${slug}/historial/${token}`);
         setData(res.data);
       } catch (err) {
         setError(err.message || "No se encontró el historial solicitado.");
@@ -29,7 +29,7 @@ export default function PublicHistorial() {
       }
     };
     cargar();
-  }, [slug, patente]);
+  }, [slug, token]);
 
   if (loading) {
     return (

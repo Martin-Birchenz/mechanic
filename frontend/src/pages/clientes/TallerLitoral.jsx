@@ -1,6 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
-import { apiFetch } from "../../api/client";
+import {
+  consultarEstadoBasico,
+  consultarDetallePorPatente,
+  consultarDetallePorToken,
+} from "../../api/portalPublico";
+import VerificarDetalle from "../../components/public/VerificarDetalle";
 import {
   Anchor,
   Search,
@@ -84,7 +89,7 @@ const GALERIA_TALLER = [
 ];
 
 export default function TallerLitoral() {
-  const { slug } = useParams();
+  const { slug, token } = useParams();
   const activeSlug = (slug || TALLER.slug).trim().toLowerCase();
 
   const [patenteConsulta, setPatenteConsulta] = useState("");
@@ -111,32 +116,7 @@ export default function TallerLitoral() {
     setResultadoPatente(null);
 
     try {
-      const res = await apiFetch(
-        `/public/${encodeURIComponent(activeSlug)}/patente/${encodeURIComponent(limpia)}`,
-      );
-      const raw = res.data || {};
-      const vehiculo = {
-        ...(raw.vehiculo || {}),
-        patente: raw.vehiculo?.patente || raw.patente || limpia,
-        marca: raw.vehiculo?.marca || raw.marca || "",
-        modelo: raw.vehiculo?.modelo || raw.modelo || "",
-        foto_url: raw.vehiculo?.foto_url || raw.foto_url || null,
-      };
-      const ordenObj = raw.orden || raw;
-      const fotosOrden = Array.isArray(ordenObj.fotos) ? ordenObj.fotos : [];
-
-      setResultadoPatente({
-        vehiculo,
-        orden: {
-          id: ordenObj.id || ordenObj.orden_id,
-          estado: ordenObj.estado || "INGRESADO",
-          falla_declarada: ordenObj.falla_declarada || "En revisión técnica",
-          trabajos: ordenObj.trabajos || ordenObj.trabajos_realizados || [],
-          fotos: fotosOrden,
-          total: Number(ordenObj.total ?? ordenObj.total_final ?? 0),
-          saldo_pendiente: Number(ordenObj.saldo_pendiente ?? 0),
-        },
-      });
+      setResultadoPatente(await consultarEstadoBasico(activeSlug, limpia));
     } catch (err) {
       setErrorPatente(
         err.message ||
@@ -145,6 +125,47 @@ export default function TallerLitoral() {
     } finally {
       setBuscandoPatente(false);
     }
+  };
+
+  // Link único de la orden (/p/:slug/seguimiento/:token): carga el detalle completo directo.
+  useEffect(() => {
+    if (!token) return undefined;
+    let cancelado = false;
+    const cargarPorLink = async () => {
+      setBuscandoPatente(true);
+      setErrorPatente(null);
+      setResultadoPatente(null);
+      try {
+        const detalle = await consultarDetallePorToken(activeSlug, token);
+        if (!cancelado) {
+          setResultadoPatente(detalle);
+          setPatenteConsulta(detalle.vehiculo.patente || "");
+        }
+      } catch (err) {
+        if (!cancelado) {
+          setErrorPatente(
+            err.message ||
+              "Link inválido o vencido. Pedile al taller que te envíe uno nuevo.",
+          );
+        }
+      } finally {
+        if (!cancelado) setBuscandoPatente(false);
+      }
+    };
+    cargarPorLink();
+    return () => {
+      cancelado = true;
+    };
+  }, [activeSlug, token]);
+
+  // Patente + últimos 4 dígitos del celular: pasa del estado básico al detalle completo.
+  const handleVerificarDetalle = async (ultimos4) => {
+    const detalle = await consultarDetallePorPatente(
+      activeSlug,
+      resultadoPatente.vehiculo.patente,
+      ultimos4,
+    );
+    setResultadoPatente(detalle);
   };
 
   const handlePedirTurno = (e) => {
@@ -387,6 +408,14 @@ export default function TallerLitoral() {
                   </div>
                 )}
 
+              {!resultadoPatente.completo && (
+                <VerificarDetalle
+                  tema="azul"
+                  onVerificar={handleVerificarDetalle}
+                />
+              )}
+
+              {resultadoPatente.completo && (
               <div className="bg-[#f4f7fb] border border-[#0b1d36]/15 rounded-xl p-4">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#1e3a8a] flex items-center gap-1.5 mb-1">
                   <FileText className="w-4 h-4" />
@@ -396,6 +425,7 @@ export default function TallerLitoral() {
                   {resultadoPatente.orden.falla_declarada}
                 </p>
               </div>
+              )}
 
               {resultadoPatente.orden.trabajos?.length > 0 && (
                 <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
@@ -447,6 +477,7 @@ export default function TallerLitoral() {
                 </div>
               )}
 
+              {resultadoPatente.completo && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-[#f4f7fb] border border-[#0b1d36]/15 rounded-xl p-3.5">
                   <span className="text-[11px] font-bold uppercase text-slate-500 block">
@@ -474,6 +505,7 @@ export default function TallerLitoral() {
                   </span>
                 </div>
               </div>
+              )}
             </div>
           </section>
         )}

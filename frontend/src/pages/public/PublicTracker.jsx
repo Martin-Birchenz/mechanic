@@ -1,6 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import {
+  consultarEstadoBasico,
+  consultarDetallePorPatente,
+  consultarDetallePorToken,
+} from "../../api/portalPublico";
+import VerificarDetalle from "../../components/public/VerificarDetalle";
 import TallerLitoral from "../clientes/TallerLitoral";
 import {
   Wrench,
@@ -29,23 +35,26 @@ const ESTADOS_ORDEN = [
   { key: "LISTO", label: "Listo" },
 ];
 
-function resolverPaginaMedida(slug) {
-  if (!slug) return null;
+function tienePaginaMedida(slug) {
+  if (!slug) return false;
   const s = slug.toLowerCase();
-  if (s.includes("litoral") || s.includes("diego")) {
-    return TallerLitoral;
-  }
-  return null;
+  return s.includes("litoral") || s.includes("diego");
 }
 
+// Algunos talleres tienen una página a medida; el resto usa el portal genérico.
+// Están separados en dos componentes para que los hooks se llamen siempre en el mismo orden.
 export default function PublicTracker() {
   const { slug } = useParams();
-  const [searchParams] = useSearchParams();
 
-  const PaginaEspecializada = resolverPaginaMedida(slug);
-  if (PaginaEspecializada) {
-    return <PaginaEspecializada />;
+  if (tienePaginaMedida(slug)) {
+    return <TallerLitoral />;
   }
+  return <PortalGenerico />;
+}
+
+function PortalGenerico() {
+  const { slug, token } = useParams();
+  const [searchParams] = useSearchParams();
 
   const [taller, setTaller] = useState(null);
   const [loadingTaller, setLoadingTaller] = useState(true);
@@ -78,7 +87,7 @@ export default function PublicTracker() {
         if (
           dataTaller &&
           dataTaller.tiene_portal_publico !== undefined &&
-          !Boolean(dataTaller.tiene_portal_publico)
+          !dataTaller.tiene_portal_publico
         ) {
           setTaller(null);
           setErrorTaller(
@@ -120,31 +129,7 @@ export default function PublicTracker() {
     setResultado(null);
 
     try {
-      const res = await apiFetch(`/public/${slug}/patente/${cleanPatente}`);
-      const raw = res.data || {};
-      const vehiculo = {
-        ...(raw.vehiculo || {}),
-        patente: raw.vehiculo?.patente || raw.patente || cleanPatente,
-        marca: raw.vehiculo?.marca || raw.marca || "",
-        modelo: raw.vehiculo?.modelo || raw.modelo || "",
-        foto_url: raw.vehiculo?.foto_url || raw.foto_url || null,
-      };
-      const ordenObj = raw.orden || raw;
-      const fotosOrden = Array.isArray(ordenObj.fotos) ? ordenObj.fotos : [];
-
-      setResultado({
-        vehiculo,
-        orden: {
-          id: ordenObj.id || ordenObj.orden_id,
-          estado: ordenObj.estado || "INGRESADO",
-          falla_declarada: ordenObj.falla_declarada || "En revisión técnica",
-          trabajos: ordenObj.trabajos || ordenObj.trabajos_realizados || [],
-          fotos: fotosOrden,
-          total: Number(ordenObj.total ?? ordenObj.total_final ?? 0),
-          total_pagado: Number(ordenObj.total_pagado ?? 0),
-          saldo_pendiente: Number(ordenObj.saldo_pendiente ?? 0),
-        },
-      });
+      setResultado(await consultarEstadoBasico(slug, cleanPatente));
     } catch (err) {
       setErrorBusqueda(
         err.message ||
@@ -153,6 +138,47 @@ export default function PublicTracker() {
     } finally {
       setBuscando(false);
     }
+  };
+
+  // Link único de la orden (/p/:slug/seguimiento/:token): carga el detalle completo directo.
+  useEffect(() => {
+    if (!token) return undefined;
+    let cancelado = false;
+    const cargarPorLink = async () => {
+      setBuscando(true);
+      setErrorBusqueda(null);
+      setResultado(null);
+      try {
+        const detalle = await consultarDetallePorToken(slug, token);
+        if (!cancelado) {
+          setResultado(detalle);
+          setPatente(detalle.vehiculo.patente || "");
+        }
+      } catch (err) {
+        if (!cancelado) {
+          setErrorBusqueda(
+            err.message ||
+              "Link inválido o vencido. Pedile al taller que te envíe uno nuevo.",
+          );
+        }
+      } finally {
+        if (!cancelado) setBuscando(false);
+      }
+    };
+    cargarPorLink();
+    return () => {
+      cancelado = true;
+    };
+  }, [slug, token]);
+
+  // Patente + últimos 4 dígitos del celular: pasa del estado básico al detalle completo.
+  const handleVerificarDetalle = async (ultimos4) => {
+    const detalle = await consultarDetallePorPatente(
+      slug,
+      resultado.vehiculo.patente,
+      ultimos4,
+    );
+    setResultado(detalle);
   };
 
   const handleSendChat = async (e) => {
@@ -315,7 +341,8 @@ export default function PublicTracker() {
           </h2>
           <p className="text-xs sm:text-sm text-stone-600 font-semibold max-w-xl mx-auto mb-6 leading-relaxed">
             Ingresá la patente de tu auto para ver en qué etapa se encuentra el
-            trabajo, el detalle de repuestos y el presupuesto actualizado.
+            trabajo. Para ver repuestos, fotos y saldo, usá el link que te
+            envió el taller o verificá con los últimos 4 dígitos de tu celular.
           </p>
 
           {consultaHabilitada ? (
@@ -371,9 +398,11 @@ export default function PublicTracker() {
                   >
                     {resultado.vehiculo.patente}
                   </span>
-                  <span className="text-xs font-bold text-stone-400">
-                    Orden #{resultado.orden.id}
-                  </span>
+                  {resultado.orden.id && (
+                    <span className="text-xs font-bold text-stone-400">
+                      Orden #{resultado.orden.id}
+                    </span>
+                  )}
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-white">
                   {resultado.vehiculo.marca} {resultado.vehiculo.modelo}
@@ -431,6 +460,11 @@ export default function PublicTracker() {
                 </div>
               )}
 
+              {!resultado.completo && (
+                <VerificarDetalle onVerificar={handleVerificarDetalle} />
+              )}
+
+              {resultado.completo && (
               <div className="bg-stone-100 border border-stone-300 rounded-xl p-3.5">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-600 flex items-center gap-1.5 mb-1">
                   <FileText className="w-3.5 h-3.5 text-amber-700" />
@@ -440,6 +474,7 @@ export default function PublicTracker() {
                   {resultado.orden.falla_declarada}
                 </p>
               </div>
+              )}
 
               {resultado.orden.trabajos?.length > 0 && (
                 <div>
@@ -496,6 +531,7 @@ export default function PublicTracker() {
                 </div>
               )}
 
+              {resultado.completo && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-stone-100 border border-stone-300 rounded-xl p-3">
                   <span className="text-[10px] font-extrabold uppercase text-stone-600 block">
@@ -520,20 +556,25 @@ export default function PublicTracker() {
                   </span>
                 </div>
               </div>
+              )}
 
               <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                {resultado.historialToken ? (
                 <Link
-                  to={`/p/${slug}/historial/${resultado.vehiculo.patente}`}
+                  to={`/p/${slug}/historial/${resultado.historialToken}`}
                   className="inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-900 font-extrabold text-xs px-4 py-2.5 rounded-xl transition-colors"
                 >
                   <History className="w-4 h-4 text-amber-700" />
                   Ver Libreta de Historial
                 </Link>
+                ) : (
+                  <span />
+                )}
 
                 {waNumber && (
                   <a
                     href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-                      `Hola ${taller.nombre}, te consulto por mi ${resultado.vehiculo.marca} ${resultado.vehiculo.modelo} (Patente ${resultado.vehiculo.patente} - Orden #${resultado.orden.id}).`,
+                      `Hola ${taller.nombre}, te consulto por mi ${resultado.vehiculo.marca} ${resultado.vehiculo.modelo} (Patente ${resultado.vehiculo.patente}${resultado.orden.id ? ` - Orden #${resultado.orden.id}` : ""}).`,
                     )}`}
                     target="_blank"
                     rel="noreferrer"

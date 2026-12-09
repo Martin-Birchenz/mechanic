@@ -40,8 +40,14 @@ export default function App() {
 
           {/* Portal público del cliente */}
           <Route path="/p/:slug" element={<PublicTracker />} />
+          {/* Link único de una orden: detalle completo sin pedir datos */}
           <Route
-            path="/p/:slug/historial/:patente"
+            path="/p/:slug/seguimiento/:token"
+            element={<PublicTracker />}
+          />
+          {/* Link único de la libreta de historial de un vehículo */}
+          <Route
+            path="/p/:slug/historial/:token"
             element={<PublicHistorial />}
           />
 

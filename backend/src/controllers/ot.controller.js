@@ -1,8 +1,21 @@
 const otService = require("../services/ot.service");
 const { subirBufferACloudinary } = require("../config/cloudinary");
 const arcaService = require("../services/arca.service");
+const publicLinkService = require("../services/public-link.service");
 
 class OTController {
+  async obtenerLinkPublico(req, res, next) {
+    try {
+      const data = await publicLinkService.obtenerLinkOrden(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({ status: "success", data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async crear(req, res, next) {
     try {
       const result = await otService.crearOrden(req.tallerId, req.body);
