@@ -9,10 +9,19 @@ const presupuestoPublicoService = require("../services/presupuesto-publico.servi
 const {
   detallePatenteLimiter,
   detalleIpLimiter,
+  linkIpLimiter,
 } = require("../middlewares/rateLimit.middleware");
 const { TOKEN_REGEX } = require("../services/public-link.service");
 
 const router = Router();
+
+// Los links personales llevan datos privados: que no se guarden en caches ni se
+// filtren por el "referer" a otros sitios.
+const privado = (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  next();
+};
 
 const MENSAJE_LINK_INVALIDO =
   "Link inválido o vencido. Pedile al taller que te envíe uno nuevo.";
@@ -54,13 +63,13 @@ router.post(
 );
 
 // Detalle completo con el link único de la orden
-router.get("/:slug/seguimiento/:token", (req, res, next) =>
+router.get("/:slug/seguimiento/:token", privado, linkIpLimiter, (req, res, next) =>
   portalController.obtenerDetallePorToken(req, res, next),
 );
 
 // Historial público compartible por link único del vehículo (solo lectura)
 // Presupuesto con link único: el cliente lo ve y responde (acepta o rechaza).
-router.get("/:slug/presupuesto/:token", async (req, res, next) => {
+router.get("/:slug/presupuesto/:token", privado, linkIpLimiter, async (req, res, next) => {
   try {
     const data = await presupuestoPublicoService.obtener(
       req.params.slug,
@@ -94,7 +103,7 @@ router.post(
   },
 );
 
-router.get("/:slug/historial/:token", async (req, res, next) => {
+router.get("/:slug/historial/:token", privado, linkIpLimiter, async (req, res, next) => {
   try {
     const slug = String(req.params.slug || "")
       .trim()

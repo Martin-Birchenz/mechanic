@@ -285,10 +285,6 @@ export default function TallerFischer({ demo = false }) {
     };
   }, [activeSlug, token, demo]);
 
-  const verificarDetalle = async (ultimos4) => {
-    setResultado(await api.detalle(activeSlug, resultado.vehiculo.patente, ultimos4));
-  };
-
   const pedirTurno = (e) => {
     e.preventDefault();
     if (!turno.cliente.trim() || !turno.patente.trim()) {
@@ -444,7 +440,7 @@ export default function TallerFischer({ demo = false }) {
                 </ol>
               )}
 
-              {!resultado.completo && <VerificarDetalle tema="fischer" onVerificar={verificarDetalle} />}
+              {!resultado.completo && <VerificarDetalle tema="fischer" whatsapp={whatsapp} patente={resultado.vehiculo.patente} tallerNombre={taller?.nombre} />}
 
               {resultado.completo && (
                 <div className="rounded-lg bg-[#eeeff1] p-4">

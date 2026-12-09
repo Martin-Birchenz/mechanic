@@ -109,7 +109,7 @@ async function main() {
     const res = await fetch(base + url, { method, headers, body: body !== undefined && !["GET", "HEAD"].includes(method) ? JSON.stringify(body) : undefined });
     let json = {};
     try { json = await res.json(); } catch {}
-    return { status: res.status, json, texto: JSON.stringify(json) };
+    return { status: res.status, json, texto: JSON.stringify(json), headers: res.headers };
   };
 
   console.log("\n== Solo por patente: únicamente el estado ==");
@@ -125,7 +125,8 @@ async function main() {
   r = await call("GET", "/api/public/taller-uno/patente/%27%20OR%201%3D1");
   check("patente con caracteres raros -> 400 (no llega a la base)", r.status === 400, r.status);
 
-  console.log("\n== Patente + 4 dígitos ==");
+  console.log("\n== Patente + 4 dígitos (vía legacy, solo si se reactiva) ==");
+  process.env.PORTAL_DETALLE_POR_CELULAR = "true";
   r = await call("POST", "/api/public/taller-uno/patente/AB123CD/detalle", { body: { ultimos4: "0000" } });
   check("dígitos incorrectos -> 403", r.status === 403, r.status);
   check("el 403 no revela datos", !/Juan|50000|3456/.test(r.texto));
@@ -156,6 +157,13 @@ async function main() {
   check("bloqueada: ni los dígitos correctos pasan desde otra IP", r.status === 429, r.status);
   r = await call("POST", "/api/public/taller-uno/patente/NP000AA/detalle", { body: { ultimos4: "0000" } });
   check("otra patente NO queda bloqueada por eso (sigue en 403)", r.status === 403, r.status);
+
+  delete process.env.PORTAL_DETALLE_POR_CELULAR;
+  console.log("\n== Por defecto: patente + 4 dígitos ya NO da detalle ==");
+  r = await call("POST", "/api/public/taller-uno/patente/NP000AA/detalle", { body: { ultimos4: "0000" } });
+  check("apagado: 403 que manda a pedir el link", r.status === 403 && /link personal/.test(r.json.message), r.status);
+  r = await call("POST", "/api/public/taller-uno/patente/AB123CD/detalle", { body: { ultimos4: "3456" } });
+  check("apagado: ni con los dígitos correctos entrega datos", [403, 429].includes(r.status) && !/50000|Juan|150000/.test(r.texto), r.status);
 
   console.log("\n== Link único por orden (admin) ==");
   r = await call("POST", "/api/ordenes/1/link-publico");
@@ -202,6 +210,22 @@ async function main() {
   check("el link viejo con la PATENTE ya no funciona -> 404", r.status === 404, r.status);
   r = await call("GET", `/api/public/taller-dos/historial/${tokenVeh}`);
   check("token de vehículo bajo el slug de otro taller -> 404", r.status === 404, r.status);
+
+  console.log("\n== Links personales: no se cachean y se frena a quien prueba tokens ==");
+  {
+    const tokenOk = ordenes[0].token_publico;
+    r = await call("GET", `/api/public/taller-uno/seguimiento/${tokenOk}`, { ip: "10.9.9.9" });
+    check("link válido: Cache-Control no-store y sin referer", r.status === 200 && r.headers.get("cache-control") === "no-store" && r.headers.get("referrer-policy") === "no-referrer", r.status);
+    let ultimo = 0;
+    for (let i = 0; i < 40; i += 1) {
+      ultimo = (await call("GET", `/api/public/taller-uno/seguimiento/${"x".repeat(30)}${i}`, { ip: "10.8.8.8" })).status;
+    }
+    check("probar links al azar desde una IP termina en 429", ultimo === 429, ultimo);
+    r = await call("GET", `/api/public/taller-uno/seguimiento/${tokenOk}`, { ip: "10.8.8.8" });
+    check("esa IP bloqueada no entra ni con un link bueno", r.status === 429, r.status);
+    r = await call("GET", `/api/public/taller-uno/seguimiento/${tokenOk}`, { ip: "10.7.7.7" });
+    check("otra IP con link bueno entra normal", r.status === 200, r.status);
+  }
 
   console.log("\n== Bot de WhatsApp (sin API de IA, camino de respaldo) ==");
   let b = await portalService.procesarMensajeWhatsApp("taller-uno", { telefono: "5493435999999", mensaje: "AB123CD" });

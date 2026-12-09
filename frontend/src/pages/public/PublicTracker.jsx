@@ -3,7 +3,6 @@ import { useParams, useSearchParams, Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import {
   consultarEstadoBasico,
-  consultarDetallePorPatente,
   consultarDetallePorToken,
 } from "../../api/portalPublico";
 import VerificarDetalle from "../../components/public/VerificarDetalle";
@@ -174,16 +173,6 @@ function PortalGenerico() {
       cancelado = true;
     };
   }, [slug, token]);
-
-  // Patente + últimos 4 dígitos del celular: pasa del estado básico al detalle completo.
-  const handleVerificarDetalle = async (ultimos4) => {
-    const detalle = await consultarDetallePorPatente(
-      slug,
-      resultado.vehiculo.patente,
-      ultimos4,
-    );
-    setResultado(detalle);
-  };
 
   const handleSendChat = async (e) => {
     e.preventDefault();
@@ -465,7 +454,11 @@ function PortalGenerico() {
               )}
 
               {!resultado.completo && (
-                <VerificarDetalle onVerificar={handleVerificarDetalle} />
+                <VerificarDetalle
+                  whatsapp={waNumber}
+                  patente={resultado.vehiculo.patente}
+                  tallerNombre={taller.nombre}
+                />
               )}
 
               {resultado.completo && (

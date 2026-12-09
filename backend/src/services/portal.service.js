@@ -149,7 +149,16 @@ class PortalService {
   }
 
   // Detalle completo con patente + últimos 4 dígitos del celular registrado.
+  // DESACTIVADO por defecto: son solo 10.000 combinaciones y el celular de un cliente
+  // lo conoce mucha gente. El detalle se ve con el link personal que manda el taller.
+  // Se puede reactivar con PORTAL_DETALLE_POR_CELULAR=true (no recomendado).
   async consultarDetallePorPatente(slug, patente, ultimos4) {
+    if (process.env.PORTAL_DETALLE_POR_CELULAR !== "true") {
+      throw httpError(
+        "El detalle se ve con el link personal que te manda el taller por WhatsApp. Pedilo y te lo enviamos.",
+        403,
+      );
+    }
     const taller = await this._tallerPublico(slug);
     const orden = await this._ordenPorPatente(taller, patente);
 
