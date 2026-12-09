@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   Wrench,
+  Hammer,
   LayoutDashboard,
   Users,
   DollarSign,
@@ -51,6 +52,7 @@ export default function AdminNavbar() {
     { to: "/admin/clientes", label: "Clientes", icon: Users },
     { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
     { to: "/admin/stock", label: "Stock", icon: Package },
+    { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
     {
       to: "/admin/compras-ventas",
       label: "Compras / Cta. Cte.",

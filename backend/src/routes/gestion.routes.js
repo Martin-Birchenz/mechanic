@@ -30,6 +30,11 @@ router.get("/metricas", requireAdmin, (req, res, next) =>
 router.get("/stock", (req, res, next) =>
   gestionController.listarStock(req, res, next),
 );
+router.post("/stock/ajuste-porcentaje", requireAdmin, auditar("AJUSTAR", "precios", {
+  detalle: (req) => ({ tipo: req.body?.tipo, porcentaje: req.body?.porcentaje }),
+}), (req, res, next) =>
+  gestionController.ajustarPreciosPorcentaje(req, res, next),
+);
 router.post("/stock", requireAdmin, uploadImagen.single("foto"), auditar("CREAR", "repuesto", {
   detalle: (req) => ({ nombre: req.body?.nombre, stock: req.body?.stock_actual ?? req.body?.stock }),
 }), (req, res, next) =>
