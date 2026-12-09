@@ -4,7 +4,7 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import NuevaOTModal from "../../components/NuevaOTModal";
-import { abrirImpresion, htmlRecibo, dinero } from "../../lib/imprimir";
+import { abrirImpresion, htmlRecibo, htmlLineasIva, dinero } from "../../lib/imprimir";
 import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
 import {
   Plus,
@@ -646,6 +646,7 @@ export default function OrdenesTrabajo() {
                   ? `<div class="row"><span>Subtotal repuestos:</span> <strong>$${totalRepuestos.toLocaleString("es-AR")}</strong></div>`
                   : ""
               }
+              ${htmlLineasIva(ot.total_final, tallerInfo?.condicion_iva, "row")}
               <div class="row"><span>Total del trabajo:</span> <strong>$${Number(ot.total_final || 0).toLocaleString("es-AR")}</strong></div>
               <div class="row total"><span>SALDO PENDIENTE:</span> <span>$${Number(ot.saldo_pendiente || 0).toLocaleString("es-AR")}</span></div>
             </div>

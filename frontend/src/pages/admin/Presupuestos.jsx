@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import SelectorPaquete from "../../components/SelectorPaquete";
 import { filaDesdeItemPaquete } from "../../lib/paquetes";
+import { htmlLineasIva } from "../../lib/imprimir";
 import {
   FileText,
   Plus,
@@ -558,6 +559,7 @@ export default function Presupuestos() {
           <div class="totales">
             <div>Repuestos estimados: <strong>$${Number(p.total_repuestos).toLocaleString("es-AR")}</strong></div>
             <div>Mano de obra: <strong>$${Number(p.total_mano_obra).toLocaleString("es-AR")}</strong></div>
+            ${htmlLineasIva(p.total_final, tallerInfo?.condicion_iva, "iva")}
             <div class="final">TOTAL PRESUPUESTADO: $${Number(p.total_final).toLocaleString("es-AR")}</div>
             <p style="font-size:11px; color:#555;">Validez del presupuesto: ${p.validez_dias} días corridos.</p>
           </div>
