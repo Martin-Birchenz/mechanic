@@ -364,10 +364,74 @@ export default function Presupuestos() {
     }
   };
 
-  const enviarPresupuestoWhatsApp = (p) => {
+  const esAdmin = user?.rol === "ADMIN" || user?.rol === "SUPERADMIN";
+
+  // Pide (o crea) el link único del presupuesto para que el cliente lo vea y responda.
+  const pedirLinkPresupuesto = async (p, metodo = "POST", sufijo = "") => {
+    const res = await apiFetch(
+      `/presupuestos/${p.id}/link-publico${sufijo}`,
+      { method: metodo },
+    );
+    return `${window.location.origin}${res.data.ruta}`;
+  };
+
+  const copiarLink = async (p) => {
+    try {
+      const link = await pedirLinkPresupuesto(p);
+      try {
+        await navigator.clipboard.writeText(link);
+        setNotif("Link del presupuesto copiado.");
+        setTimeout(() => setNotif(null), 4000);
+      } catch {
+        window.prompt("Copiá este link:", link);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo obtener el link del presupuesto.");
+    }
+  };
+
+  // Genera un link nuevo: el anterior deja de funcionar.
+  const regenerarLink = async (p) => {
+    const seguro = window.confirm(
+      "Se va a generar un link nuevo y el anterior va a dejar de funcionar.\n\nSi ya se lo mandaste al cliente, tenés que enviarle el nuevo. ¿Continuar?",
+    );
+    if (!seguro) return;
+    try {
+      const link = await pedirLinkPresupuesto(p, "POST", "/regenerar");
+      try {
+        await navigator.clipboard.writeText(link);
+        setNotif("Link nuevo generado y copiado. El anterior ya no funciona.");
+        setTimeout(() => setNotif(null), 4000);
+      } catch {
+        window.prompt("Link nuevo (copialo):", link);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo generar el link nuevo.");
+    }
+  };
+
+  const anularLink = async (p) => {
+    const seguro = window.confirm(
+      "El link actual va a dejar de funcionar y el cliente ya no va a poder ver ni responder el presupuesto con él. ¿Anularlo?",
+    );
+    if (!seguro) return;
+    try {
+      await apiFetch(`/presupuestos/${p.id}/link-publico`, { method: "DELETE" });
+      setNotif("Link anulado. El cliente ya no puede entrar con él.");
+      setTimeout(() => setNotif(null), 4000);
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo anular el link.");
+    }
+  };
+
+  const enviarPresupuestoWhatsApp = async (p) => {
     const tel = String(p.cliente_telefono || "").replace(/\D/g, "");
     const telAR = tel.startsWith("54") ? tel : `549${tel}`;
     const taller = tallerInfo?.nombre || user?.taller_nombre || "el taller";
+
+    // Se abre la pestaña ya, con el clic, para que el navegador no la bloquee
+    // mientras se pide el link del presupuesto.
+    const ventana = window.open("about:blank", "_blank");
 
     const detalleItems =
       p.items?.length > 0
@@ -383,12 +447,24 @@ export default function Presupuestos() {
       ? `\n\n_${tallerInfo.mensaje_presupuesto_wa}_`
       : "";
 
-    const msg = `Hola ${p.cliente_nombre}, te pasamos el presupuesto desde *${taller}* para tu *${p.marca} ${p.modelo} (${p.patente})*:\n\n*Trabajo:* ${p.falla_declarada}\n\n*Repuestos estimados:*\n${detalleItems}\n\n*Mano de obra:* $${Number(p.total_mano_obra).toLocaleString("es-AR")}\n*TOTAL ESTIMADO:* $${Number(p.total_final).toLocaleString("es-AR")}\n_(Validez: ${p.validez_dias} días)_${notaExtra}\n\n¿Confirmás para que avancemos con el trabajo?`;
+    let cierre = "¿Confirmás para que avancemos con el trabajo?";
+    if (p.estado === "PENDIENTE") {
+      try {
+        const link = await pedirLinkPresupuesto(p);
+        cierre = `Mirá el presupuesto y aceptalo desde acá: ${link}`;
+      } catch {
+        // Sin link, el mensaje igual se manda.
+      }
+    }
 
-    window.open(
-      `https://wa.me/${telAR}?text=${encodeURIComponent(msg)}`,
-      "_blank",
-    );
+    const msg = `Hola ${p.cliente_nombre}, te pasamos el presupuesto desde *${taller}* para tu *${p.marca} ${p.modelo} (${p.patente})*:\n\n*Trabajo:* ${p.falla_declarada}\n\n*Repuestos estimados:*\n${detalleItems}\n\n*Mano de obra:* $${Number(p.total_mano_obra).toLocaleString("es-AR")}\n*TOTAL ESTIMADO:* $${Number(p.total_final).toLocaleString("es-AR")}\n_(Validez: ${p.validez_dias} días)_${notaExtra}\n\n${cierre}`;
+
+    const url = `https://wa.me/${telAR}?text=${encodeURIComponent(msg)}`;
+    if (ventana) {
+      ventana.location.href = url;
+    } else {
+      window.open(url, "_blank");
+    }
   };
 
   const imprimirPresupuestoPDF = (p) => {
@@ -673,6 +749,25 @@ export default function Presupuestos() {
                     </span>
                   </div>
 
+                  {p.estado === "PENDIENTE" && p.respuesta_cliente && (
+                    <div
+                      className={`rounded-lg border px-2.5 py-2 text-[11px] font-extrabold ${
+                        p.respuesta_cliente === "ACEPTADO"
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                          : "border-red-300 bg-red-50 text-red-900"
+                      }`}
+                    >
+                      {p.respuesta_cliente === "ACEPTADO"
+                        ? "El cliente aceptó este presupuesto desde el link."
+                        : "El cliente no quiere avanzar con este presupuesto."}
+                      {p.respuesta_comentario && (
+                        <span className="mt-0.5 block font-semibold">
+                          Comentario: {p.respuesta_comentario}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
@@ -691,6 +786,36 @@ export default function Presupuestos() {
                       A4 / PDF
                     </button>
                   </div>
+
+                  {p.estado === "PENDIENTE" && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => copiarLink(p)}
+                        className="text-stone-700 underline underline-offset-2 hover:text-stone-950 cursor-pointer"
+                      >
+                        Copiar link para el cliente
+                      </button>
+                      {esAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => regenerarLink(p)}
+                            className="text-stone-500 underline underline-offset-2 hover:text-stone-900 cursor-pointer"
+                          >
+                            Link nuevo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => anularLink(p)}
+                            className="text-red-700 underline underline-offset-2 hover:text-red-900 cursor-pointer"
+                          >
+                            Anular link
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {p.estado === "PENDIENTE" && (
                     <div className="flex gap-1.5">

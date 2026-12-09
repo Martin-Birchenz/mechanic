@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const publicLinkService = require("../services/public-link.service");
 
 class PresupuestoController {
   async listar(req, res, next) {
@@ -32,13 +33,57 @@ class PresupuestoController {
         [req.tallerId],
       );
 
-      const parsed = rows.map((r) => ({
+      // El token del link público no hace falta en el listado: se pide cuando se necesita.
+      const parsed = rows.map(({ token_publico: _token, ...r }) => ({
         ...r,
         items:
           typeof r.items === "string" ? JSON.parse(r.items) : r.items || [],
       }));
 
       return res.status(200).json({ status: "success", data: parsed });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async obtenerLinkPublico(req, res, next) {
+    try {
+      const data = await publicLinkService.obtenerLinkPresupuesto(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({ status: "success", data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async regenerarLinkPublico(req, res, next) {
+    try {
+      const data = await publicLinkService.regenerarLinkPresupuesto(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({
+        status: "success",
+        message: "Link nuevo generado. El anterior ya no funciona.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async revocarLinkPublico(req, res, next) {
+    try {
+      await publicLinkService.revocarLinkPresupuesto(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({
+        status: "success",
+        message: "Link anulado. El cliente ya no puede entrar con él.",
+      });
     } catch (error) {
       next(error);
     }
