@@ -13,6 +13,7 @@ const {
   loginSchema,
   registerUsuarioSchema,
 } = require("../schemas/auth.schema");
+const { auditar } = require("../middlewares/audit.middleware");
 
 const router = Router();
 
@@ -32,6 +33,9 @@ router.post(
   authenticate,
   requireAdmin,
   validate(registerUsuarioSchema),
+  auditar("CREAR_USUARIO", "usuario", {
+    detalle: (req) => ({ email: req.body?.email, rol: req.body?.rol }),
+  }),
   (req, res, next) => authController.register(req, res, next),
 );
 

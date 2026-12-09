@@ -15,6 +15,7 @@ const portalRoutes = require("./routes/portal.routes");
 const superAdminRoutes = require("./routes/superadmin.routes");
 const gestionRoutes = require("./routes/gestion.routes");
 const presupuestoRoutes = require("./routes/presupuesto.routes");
+const auditRoutes = require("./routes/audit.routes");
 
 const app = express();
 
@@ -81,6 +82,7 @@ app.use("/api/public", publicLimiter, portalRoutes);
 app.use("/api/superadmin", superAdminRoutes);
 app.use("/api/gestion", gestionRoutes);
 app.use("/api/presupuestos", presupuestoRoutes);
+app.use("/api/auditoria", auditRoutes);
 
 // Manejador central de errores
 app.use(errorHandler);

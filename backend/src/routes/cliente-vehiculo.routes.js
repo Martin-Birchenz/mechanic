@@ -3,6 +3,7 @@ const controller = require("../controllers/cliente-vehiculo.controller");
 const validate = require("../middlewares/validate.middleware");
 const { authenticate } = require("../middlewares/auth.middleware");
 const { uploadImagen } = require("../middlewares/upload.middleware");
+const { auditar } = require("../middlewares/audit.middleware");
 const {
   crearClienteVehiculoSchema,
   actualizarClienteVehiculoSchema,
@@ -17,7 +18,7 @@ router.get("/patente/:patente", (req, res, next) =>
 );
 
 // Link público de la libreta de historial del vehículo (se crea la primera vez que se pide)
-router.post("/:id/link-historial", (req, res, next) =>
+router.post("/:id/link-historial", auditar("GENERAR_LINK_PUBLICO", "vehiculo"), (req, res, next) =>
   controller.obtenerLinkHistorial(req, res, next),
 );
 
@@ -25,6 +26,9 @@ router.post(
   "/",
   uploadImagen.single("foto"),
   validate(crearClienteVehiculoSchema),
+  auditar("CREAR", "cliente_vehiculo", {
+    detalle: (req) => ({ patente: req.body?.patente }),
+  }),
   (req, res, next) => controller.registrar(req, res, next),
 );
 
@@ -32,6 +36,9 @@ router.patch(
   "/:id",
   uploadImagen.single("foto"),
   validate(actualizarClienteVehiculoSchema),
+  auditar("ACTUALIZAR", "vehiculo", {
+    detalle: (req) => ({ campos: Object.keys(req.body || {}).join(", ") }),
+  }),
   (req, res, next) => controller.actualizar(req, res, next),
 );
 

@@ -5,6 +5,7 @@ const {
   requireAdmin,
 } = require("../middlewares/auth.middleware");
 const { uploadImagen } = require("../middlewares/upload.middleware");
+const { auditar } = require("../middlewares/audit.middleware");
 
 const router = Router();
 router.use(authenticate);
@@ -13,10 +14,12 @@ router.use(authenticate);
 router.get("/egresos", requireAdmin, (req, res, next) =>
   gestionController.listarEgresos(req, res, next),
 );
-router.post("/egresos", requireAdmin, (req, res, next) =>
+router.post("/egresos", requireAdmin, auditar("CREAR", "egreso", {
+  detalle: (req) => ({ monto: req.body?.monto, concepto: req.body?.concepto }),
+}), (req, res, next) =>
   gestionController.crearEgreso(req, res, next),
 );
-router.delete("/egresos/:id", requireAdmin, (req, res, next) =>
+router.delete("/egresos/:id", requireAdmin, auditar("ELIMINAR", "egreso"), (req, res, next) =>
   gestionController.eliminarEgreso(req, res, next),
 );
 router.get("/metricas", requireAdmin, (req, res, next) =>
@@ -27,13 +30,17 @@ router.get("/metricas", requireAdmin, (req, res, next) =>
 router.get("/stock", (req, res, next) =>
   gestionController.listarStock(req, res, next),
 );
-router.post("/stock", requireAdmin, uploadImagen.single("foto"), (req, res, next) =>
+router.post("/stock", requireAdmin, uploadImagen.single("foto"), auditar("CREAR", "repuesto", {
+  detalle: (req) => ({ nombre: req.body?.nombre, stock: req.body?.stock_actual ?? req.body?.stock }),
+}), (req, res, next) =>
   gestionController.crearRepuesto(req, res, next),
 );
-router.patch("/stock/:id", requireAdmin, uploadImagen.single("foto"), (req, res, next) =>
+router.patch("/stock/:id", requireAdmin, uploadImagen.single("foto"), auditar("AJUSTAR", "repuesto", {
+  detalle: (req) => ({ campos: Object.keys(req.body || {}).join(", ") }),
+}), (req, res, next) =>
   gestionController.ajustarStock(req, res, next),
 );
-router.delete("/stock/:id", requireAdmin, (req, res, next) =>
+router.delete("/stock/:id", requireAdmin, auditar("ELIMINAR", "repuesto"), (req, res, next) =>
   gestionController.eliminarRepuesto(req, res, next),
 );
 
@@ -41,19 +48,25 @@ router.delete("/stock/:id", requireAdmin, (req, res, next) =>
 router.get("/proveedores", requireAdmin, (req, res, next) =>
   gestionController.listarProveedores(req, res, next),
 );
-router.post("/proveedores", requireAdmin, (req, res, next) =>
+router.post("/proveedores", requireAdmin, auditar("CREAR", "proveedor", {
+  detalle: (req) => ({ nombre: req.body?.nombre }),
+}), (req, res, next) =>
   gestionController.crearProveedor(req, res, next),
 );
 router.get("/compras", requireAdmin, (req, res, next) =>
   gestionController.listarCompras(req, res, next),
 );
-router.post("/compras", requireAdmin, (req, res, next) =>
+router.post("/compras", requireAdmin, auditar("CREAR", "compra", {
+  detalle: (req) => ({ descripcion: req.body?.descripcion, proveedor_id: req.body?.proveedor_id }),
+}), (req, res, next) =>
   gestionController.crearCompra(req, res, next),
 );
 router.get("/ventas-mostrador", requireAdmin, (req, res, next) =>
   gestionController.listarVentasMostrador(req, res, next),
 );
-router.post("/ventas-mostrador", requireAdmin, (req, res, next) =>
+router.post("/ventas-mostrador", requireAdmin, auditar("CREAR", "venta_mostrador", {
+  detalle: (req, body) => ({ total: body?.data?.total }),
+}), (req, res, next) =>
   gestionController.crearVentaMostrador(req, res, next),
 );
 
@@ -72,7 +85,11 @@ router.patch("/recordatorios/:id/contactado", (req, res, next) =>
 router.get("/mi-taller", (req, res, next) =>
   gestionController.obtenerMiTaller(req, res, next),
 );
-router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), (req, res, next) =>
+// Se guardan solo los NOMBRES de los campos tocados, nunca sus valores (hay claves de ARCA).
+router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), auditar("ACTUALIZAR", "taller", {
+  entidadId: (req) => req.tallerId,
+  detalle: (req) => ({ campos: Object.keys(req.body || {}).join(", ") }),
+}), (req, res, next) =>
   gestionController.actualizarMiTaller(req, res, next),
 );
 

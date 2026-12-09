@@ -16,6 +16,7 @@ import {
   Menu,
   X,
   FileText,
+  History,
   ChevronDown,
 } from "lucide-react";
 
@@ -71,6 +72,12 @@ export default function AdminNavbar() {
       icon: Settings,
       adminOnly: true,
     },
+    {
+      to: "/admin/auditoria",
+      label: "Historial",
+      icon: History,
+      adminOnly: true,
+    },
   ];
 
   // El mecánico no ve las secciones de plata ni la configuración del taller.
@@ -117,7 +124,7 @@ export default function AdminNavbar() {
         </div>
 
         {/* Navegación escritorio */}
-        <nav className="hidden xl:flex items-center gap-1">
+        <nav className="hidden 2xl:flex items-center gap-1">
           {allNavItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -129,8 +136,8 @@ export default function AdminNavbar() {
           })}
         </nav>
 
-        {/* Navegación intermedia (lg a xl) con desplegable "Más" */}
-        <nav className="hidden lg:flex xl:hidden items-center gap-1">
+        {/* Navegación intermedia (lg a 2xl) con desplegable "Más" */}
+        <nav className="hidden lg:flex 2xl:hidden items-center gap-1">
           {mainNavItems.map((item) => {
             const Icon = item.icon;
             return (
