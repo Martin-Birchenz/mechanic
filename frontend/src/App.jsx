@@ -13,6 +13,7 @@ import ClientesVehiculos from "./pages/admin/ClientesVehiculos";
 import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
 import StockRepuestos from "./pages/admin/StockRepuestos";
 import ManoDeObra from "./pages/admin/ManoDeObra";
+import PaquetesServicio from "./pages/admin/PaquetesServicio";
 import RecordatoriosService from "./pages/admin/RecordatoriosService";
 import MiTallerConfig from "./pages/admin/MiTallerConfig";
 import PublicHistorial from "./pages/public/PublicHistorial";
@@ -83,6 +84,7 @@ export default function App() {
             <Route path="/admin/clientes" element={<ClientesVehiculos />} />
             <Route path="/admin/stock" element={<StockRepuestos />} />
             <Route path="/admin/mano-de-obra" element={<ManoDeObra />} />
+            <Route path="/admin/paquetes" element={<PaquetesServicio />} />
             <Route
               path="/admin/recordatorios"
               element={<RecordatoriosService />}

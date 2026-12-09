@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import {
   Wrench,
   Hammer,
+  Boxes,
   LayoutDashboard,
   Users,
   DollarSign,
@@ -53,6 +54,7 @@ export default function AdminNavbar() {
     { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
     { to: "/admin/stock", label: "Stock", icon: Package },
     { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
+    { to: "/admin/paquetes", label: "Paquetes", icon: Boxes },
     {
       to: "/admin/compras-ventas",
       label: "Compras / Cta. Cte.",

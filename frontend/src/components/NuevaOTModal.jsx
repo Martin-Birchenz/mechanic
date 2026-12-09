@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
+import SelectorPaquete from "./SelectorPaquete";
+import { filaDesdeItemPaquete } from "../lib/paquetes";
 import { apiFetch } from "../api/client";
 import {
   X,
@@ -137,6 +139,15 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
     }));
     setBusquedaAuto(`${v.patente} — ${v.marca} ${v.modelo}`);
     setMostrarLista(false);
+  };
+
+  const agregarPaquete = (paquete) => {
+    const nuevas = paquete.items.map((it) =>
+      filaDesdeItemPaquete(it, { conCosto: true }),
+    );
+    // Si la única fila está vacía, el paquete la reemplaza
+    const sinVacias = repuestos.filter((r) => String(r.descripcion || "").trim() !== "");
+    setRepuestos([...sinVacias, ...nuevas]);
   };
 
   const handleAddRepuesto = () => {
@@ -469,6 +480,7 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                 Repuestos e Insumos (Catálogo o Manual)
               </span>
+              <SelectorPaquete onElegir={agregarPaquete} />
               <button
                 type="button"
                 onClick={handleAddRepuesto}
