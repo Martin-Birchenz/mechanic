@@ -8,7 +8,7 @@ import { Zap, Search, Barcode, X, CheckCircle2, AlertCircle, UserPlus } from "lu
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 const normPatente = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-const PATENTE_OK = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2})$/;
+const PATENTE_OK = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|\d{3}[A-Z]{3}|[A-Z]\d{3}[A-Z]{3})$/;
 
 function codigosDe(it) {
   const alt = String(it?.codigos_alternativos || "").split(/[,\n;|]+/);
@@ -81,7 +81,7 @@ export default function MostradorRapido() {
   const crearYElegir = async (e) => {
     e.preventDefault();
     setError(null);
-    if (!PATENTE_OK.test(pat)) return setError("La patente debe ser como AB123CD o ABC123.");
+    if (!PATENTE_OK.test(pat)) return setError("La patente debe ser como AB123CD, ABC123, A123BCD (moto) o 123ABC (moto).");
     if (nuevo.nombre_completo.trim().length < 3) return setError("Poné el nombre del cliente.");
     if (nuevo.telefono.trim().length < 6) return setError("Poné un teléfono del cliente.");
     if (!nuevo.marca.trim() || !nuevo.modelo.trim()) return setError("Poné marca y modelo del vehículo.");

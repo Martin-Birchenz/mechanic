@@ -1,6 +1,6 @@
 const { z } = require("zod");
 
-const regexPatente = /^[A-Z]{3}\d{3}$|^[A-Z]{2}\d{3}[A-Z]{2}$/;
+const { PATENTE_REGEX, MENSAJE_PATENTE, normalizarPatente } = require("../utils/patente");
 
 const enteroOpcionalSchema = z.preprocess((val) => {
   if (val === undefined || val === null || val === "") return undefined;
@@ -32,9 +32,8 @@ const crearClienteVehiculoSchema = z.object({
   email: z.string().email("Email inválido").trim().optional().or(z.literal("")),
   patente: z
     .string({ required_error: "La patente es obligatoria" })
-    .trim()
-    .toUpperCase()
-    .regex(regexPatente, "Formato de patente inválido (AAA123 o AA123BB)"),
+    .transform(normalizarPatente)
+    .refine((v) => PATENTE_REGEX.test(v), MENSAJE_PATENTE),
   marca: z.string().trim().min(2, "La marca es requerida"),
   modelo: z.string().trim().min(1, "El modelo es requerido"),
   anio: enteroOpcionalSchema,
@@ -53,9 +52,8 @@ const actualizarClienteVehiculoSchema = z.object({
     .nullable(),
   patente: z
     .string()
-    .trim()
-    .toUpperCase()
-    .regex(regexPatente, "Formato de patente inválido (AAA123 o AA123BB)")
+    .transform(normalizarPatente)
+    .refine((v) => PATENTE_REGEX.test(v), MENSAJE_PATENTE)
     .optional(),
   marca: z.string().trim().min(2, "La marca es requerida").optional(),
   modelo: z.string().trim().min(1, "El modelo es requerido").optional(),

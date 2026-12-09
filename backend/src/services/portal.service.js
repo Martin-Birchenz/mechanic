@@ -1,4 +1,5 @@
 const portalRepository = require("../repositories/portal.repository");
+const { PATENTE_EN_TEXTO } = require("../utils/patente");
 const publicLinkService = require("./public-link.service");
 const { GoogleGenAI, Type } = require("@google/genai");
 
@@ -185,7 +186,7 @@ class PortalService {
 
     // Si no configuraste GEMINI_API_KEY todavía, fallback automático por Regex
     if (!process.env.GEMINI_API_KEY) {
-      const regexPatente = /[A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}/i;
+      const regexPatente = PATENTE_EN_TEXTO;
       const match = mensaje.toUpperCase().match(regexPatente);
 
       if (!match) {
@@ -337,7 +338,7 @@ Nunca inventes estados de reparación que no provengan de la herramienta.
       console.error("Fallback activado en el bot:", err.message);
 
       // 1. Si menciona una patente, consulta directo a MySQL
-      const regexPatente = /[A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}/i;
+      const regexPatente = PATENTE_EN_TEXTO;
       const match = mensaje.toUpperCase().match(regexPatente);
 
       if (match) {

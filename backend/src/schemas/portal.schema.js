@@ -1,14 +1,11 @@
 const { z } = require("zod");
+const { PATENTE_REGEX, normalizarPatente } = require("../utils/patente");
 
 const consultaPublicaSchema = z.object({
   patente: z
     .string({ required_error: "La patente es obligatoria" })
-    .trim()
-    .toUpperCase()
-    .regex(
-      /^[A-Z]{3}\d{3}$|^[A-Z]{2}\d{3}[A-Z]{2}$/,
-      "Formato de patente inválido",
-    ),
+    .transform(normalizarPatente)
+    .refine((v) => PATENTE_REGEX.test(v), "Formato de patente inválido"),
 });
 
 const webhookWhatsAppSchema = z.object({
