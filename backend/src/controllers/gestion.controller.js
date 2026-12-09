@@ -90,6 +90,20 @@ class GestionController {
         [req.tallerId, mes],
       );
 
+      let ventasMostrador = { total: 0, cant: 0 };
+      try {
+        const [[vm]] = await pool.query(
+          `SELECT COALESCE(SUM(total), 0) AS total, COUNT(id) AS cant
+             FROM ventas_mostrador
+            WHERE taller_id = ? AND condicion = 'CONTADO'
+              AND DATE_FORMAT(fecha, '%Y-%m') = ?`,
+          [req.tallerId, mes],
+        );
+        ventasMostrador = { total: Number(vm.total || 0), cant: Number(vm.cant || 0) };
+      } catch (error) {
+        if (error?.code !== "ER_NO_SUCH_TABLE") throw error;
+      }
+
       const [[egresosRow]] = await pool.query(
         `SELECT COALESCE(SUM(monto), 0) AS total_egresos
          FROM egresos_caja
@@ -104,7 +118,8 @@ class GestionController {
         [req.tallerId, mes],
       );
 
-      const totalIngresos = Number(ingresosRow.total_ingresos || 0);
+      const totalIngresos =
+        Number(ingresosRow.total_ingresos || 0) + ventasMostrador.total;
       const totalEgresos = Number(egresosRow.total_egresos || 0);
 
       return res.status(200).json({
@@ -857,7 +872,37 @@ class GestionController {
          ORDER BY p.created_at DESC`,
         [req.tallerId, fecha],
       );
-      return res.status(200).json({ status: "success", data: rows });
+
+      // Las ventas de mostrador al contado también son ingresos de caja. Se piden aparte
+      // (no con UNION) porque esas tablas usan collations distintas.
+      let ventas = [];
+      try {
+        const [filas] = await pool.query(
+          `SELECT id, descripcion, cliente_nombre, patente, total, metodo_pago, created_at
+             FROM ventas_mostrador
+            WHERE taller_id = ? AND condicion = 'CONTADO' AND fecha = ?
+            ORDER BY id DESC`,
+          [req.tallerId, fecha],
+        );
+        ventas = filas.map((v) => ({
+          id: `vm-${v.id}`,
+          orden_id: null,
+          monto: v.total,
+          metodo_pago: v.metodo_pago,
+          notas: `Venta mostrador: ${v.descripcion}`,
+          created_at: v.created_at,
+          patente: v.patente || null,
+          cliente_nombre: v.cliente_nombre || "Mostrador",
+          origen: "MOSTRADOR",
+        }));
+      } catch (error) {
+        if (error?.code !== "ER_NO_SUCH_TABLE") throw error;
+      }
+
+      const data = [...rows, ...ventas].sort(
+        (a, b) => new Date(b.created_at) - new Date(a.created_at),
+      );
+      return res.status(200).json({ status: "success", data });
     } catch (error) {
       next(error);
     }

@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import NuevaOTModal from "../../components/NuevaOTModal";
+import { abrirImpresion, htmlRecibo, dinero } from "../../lib/imprimir";
 import {
   Plus,
   CheckCircle,
@@ -93,6 +94,13 @@ export default function OrdenesTrabajo() {
   const [docNro, setDocNro] = useState("0");
   const [emitiendoArca, setEmitiendoArca] = useState(false);
   const [comprobanteArca, setComprobanteArca] = useState(null);
+
+  // Cobro de la orden abierta en el detalle
+  const [cobroMonto, setCobroMonto] = useState("");
+  const [cobroMetodo, setCobroMetodo] = useState("EFECTIVO");
+  const [cobroNotas, setCobroNotas] = useState("");
+  const [cobrando, setCobrando] = useState(false);
+  const [ultimoCobro, setUltimoCobro] = useState(null);
 
   // Modal de fotos por orden
   const [fotoModalOT, setFotoModalOT] = useState(null);
@@ -193,6 +201,11 @@ export default function OrdenesTrabajo() {
 
   const abrirDetalleOT = async (ot) => {
     setDetalleOT(ot);
+    // El monto sugerido para cobrar es el saldo pendiente de la orden que se abre.
+    const saldoInicial = Number(ot?.saldo_pendiente || 0);
+    setCobroMonto(saldoInicial > 0 ? String(saldoInicial) : "");
+    setCobroNotas("");
+    setUltimoCobro(null);
     setComprobanteArca(ot?.comprobante_arca || null);
     setCbteTipo(11);
     setDocTipo(99);
@@ -220,6 +233,71 @@ export default function OrdenesTrabajo() {
     tallerInfo?.arca_configurado || tallerInfo?.arca_simulacion,
   );
   const arcaBloqueada = Boolean(tallerInfo) && !arcaDisponible;
+
+  const handleRegistrarCobro = async (e) => {
+    e.preventDefault();
+    if (!detalleOT || cobrando) return;
+    const saldo = Number(detalleOT.saldo_pendiente || 0);
+    const monto = Number(String(cobroMonto).replace(",", "."));
+    if (!(monto > 0)) {
+      setErrorMsg("Ingresá un monto mayor a 0 para registrar el cobro.");
+      return;
+    }
+    if (monto > saldo + 0.009) {
+      setErrorMsg(`El monto supera el saldo pendiente (${dinero(saldo)}).`);
+      return;
+    }
+    try {
+      setCobrando(true);
+      setErrorMsg(null);
+      const res = await apiFetch(`/ordenes/${detalleOT.id}/pagos`, {
+        method: "POST",
+        body: JSON.stringify({
+          monto,
+          metodo_pago: cobroMetodo,
+          notas: cobroNotas.trim() || null,
+        }),
+      });
+      const r = res.data || {};
+      const nuevoSaldo = Number(r.saldoPendiente ?? saldo - monto);
+      const nuevoPagado = Number(r.totalPagado ?? 0);
+      const actualizar = (o) =>
+        o.id === detalleOT.id
+          ? { ...o, saldo_pendiente: nuevoSaldo, total_pagado: nuevoPagado }
+          : o;
+      setDetalleOT((prev) => (prev ? actualizar(prev) : prev));
+      setOrdenes((prev) => prev.map(actualizar));
+      setUltimoCobro({
+        pagoId: r.pagoId,
+        monto,
+        metodo: cobroMetodo,
+        notas: cobroNotas.trim(),
+        totalPagado: nuevoPagado,
+        saldoPendiente: nuevoSaldo,
+        fecha: new Date(),
+      });
+      setCobroMonto(nuevoSaldo > 0 ? String(nuevoSaldo) : "");
+      setCobroNotas("");
+      mostrarAviso("Cobro registrado. Ya figura en Caja.");
+    } catch (err) {
+      setErrorMsg("No se pudo registrar el cobro: " + err.message);
+    } finally {
+      setCobrando(false);
+    }
+  };
+
+  const imprimirRecibo = () => {
+    if (!detalleOT || !ultimoCobro) return;
+    const ok = abrirImpresion(
+      `Recibo de cobro ${ultimoCobro.pagoId || ""}`,
+      htmlRecibo({
+        taller: tallerInfo?.nombre || user?.taller_nombre || "",
+        orden: detalleOT,
+        cobro: ultimoCobro,
+      }),
+    );
+    if (!ok) setErrorMsg("El navegador bloqueó la ventana de impresión. Permitila e intentá de nuevo.");
+  };
 
   const handleFacturarArca = async () => {
     if (!detalleOT) return;
@@ -1175,6 +1253,80 @@ export default function OrdenesTrabajo() {
                 </strong>
               </span>
             </div>
+
+            {/* Registrar cobro */}
+            {esAdmin && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2">
+                <span className="font-black text-emerald-950 uppercase text-[11px]">
+                  Registrar cobro
+                </span>
+                {Number(detalleOT.saldo_pendiente || 0) > 0 ? (
+                  <form onSubmit={handleRegistrarCobro} className="grid grid-cols-2 gap-2">
+                    <label className="text-[11px] font-bold text-stone-700">
+                      Monto ($)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={cobroMonto}
+                        onChange={(e) => setCobroMonto(e.target.value)}
+                        className="mt-1 w-full border border-stone-300 rounded-lg px-2 py-1.5 text-sm font-mono bg-white"
+                      />
+                    </label>
+                    <label className="text-[11px] font-bold text-stone-700">
+                      Medio de pago
+                      <select
+                        value={cobroMetodo}
+                        onChange={(e) => setCobroMetodo(e.target.value)}
+                        className="mt-1 w-full border border-stone-300 rounded-lg px-2 py-1.5 text-sm bg-white"
+                      >
+                        <option value="EFECTIVO">Efectivo</option>
+                        <option value="TRANSFERENCIA">Transferencia</option>
+                        <option value="TARJETA">Tarjeta</option>
+                        <option value="MERCADO_PAGO">Mercado Pago</option>
+                      </select>
+                    </label>
+                    <label className="col-span-2 text-[11px] font-bold text-stone-700">
+                      Detalle (opcional)
+                      <input
+                        type="text"
+                        maxLength={150}
+                        value={cobroNotas}
+                        onChange={(e) => setCobroNotas(e.target.value)}
+                        placeholder="Ej: saldo final, pago parcial"
+                        className="mt-1 w-full border border-stone-300 rounded-lg px-2 py-1.5 text-sm bg-white"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={cobrando}
+                      className="col-span-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-extrabold text-sm px-3 py-2 rounded-lg cursor-pointer"
+                    >
+                      {cobrando ? "Registrando..." : "Registrar cobro"}
+                    </button>
+                  </form>
+                ) : (
+                  <p className="text-xs font-bold text-emerald-900">
+                    Esta orden está saldada.
+                  </p>
+                )}
+                {ultimoCobro && (
+                  <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg px-3 py-2">
+                    <span className="text-xs font-bold text-emerald-900">
+                      Cobrado {dinero(ultimoCobro.monto)}. Saldo: {dinero(ultimoCobro.saldoPendiente)}.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={imprimirRecibo}
+                      className="bg-stone-900 hover:bg-stone-700 text-white font-extrabold text-xs px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      Imprimir recibo
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Link de seguimiento para el cliente */}
             <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import { fechaCorta } from "../../lib/imprimir";
 import {
   Truck,
   Users,
@@ -371,23 +372,29 @@ export default function ComprasVentasCtaCte() {
 
     try {
       setErrorMsg(null);
-      await Promise.allSettled([
-        apiFetch("/gestion/compras", {
-          method: "POST",
-          body: JSON.stringify(nuevaCompra),
-        }),
-        compraForm.condicion === "CONTADO"
-          ? apiFetch("/gestion/egresos", {
-              method: "POST",
-              body: JSON.stringify({
-                concepto: `Compra: ${nuevaCompra.descripcion} (${nuevaCompra.proveedor_nombre})`,
-                categoria: "REPUESTOS",
-                monto: total,
-                metodo_pago: "EFECTIVO",
-              }),
-            })
-          : Promise.resolve(),
-      ]);
+      await apiFetch("/gestion/compras", {
+        method: "POST",
+        body: JSON.stringify(nuevaCompra),
+      });
+
+      // Las compras de contado salen de caja. Si eso falla, la compra ya quedó guardada:
+      // se avisa para registrar el gasto a mano en vez de ocultar el problema.
+      let avisoCaja = null;
+      if (compraForm.condicion === "CONTADO") {
+        try {
+          await apiFetch("/gestion/egresos", {
+            method: "POST",
+            body: JSON.stringify({
+              concepto: `Compra: ${nuevaCompra.descripcion} (${nuevaCompra.proveedor_nombre})`,
+              categoria: "REPUESTOS",
+              monto: total,
+              metodo_pago: "EFECTIVO",
+            }),
+          });
+        } catch (errCaja) {
+          avisoCaja = `La compra se guardó, pero no se pudo registrar el gasto en Caja (${errCaja.message}). Cargalo a mano en Caja > Gasto.`;
+        }
+      }
 
       setCompras((prev) => [nuevaCompra, ...prev]);
       if (compraForm.condicion === "CTA_CTE" && provObj) {
@@ -410,7 +417,8 @@ export default function ComprasVentasCtaCte() {
         condicion: compraForm.condicion,
         sumar_stock: compraForm.sumar_stock,
       });
-      mostrarNotif("Compra registrada.");
+      if (avisoCaja) setErrorMsg(avisoCaja);
+      else mostrarNotif("Compra registrada.");
       cargarDatos();
     } catch (err) {
       setErrorMsg(err.message || "No se pudo registrar la compra.");
@@ -445,22 +453,11 @@ export default function ComprasVentasCtaCte() {
 
     try {
       setErrorMsg(null);
-      await Promise.allSettled([
-        apiFetch("/gestion/ventas-mostrador", {
-          method: "POST",
-          body: JSON.stringify(nuevaVenta),
-        }),
-        ventaForm.condicion === "CONTADO"
-          ? apiFetch("/gestion/pagos", {
-              method: "POST",
-              body: JSON.stringify({
-                monto: total,
-                metodo_pago: ventaForm.metodo_pago,
-                notas: `Venta mostrador: ${nuevaVenta.descripcion} (${nuevaVenta.cliente_nombre})`,
-              }),
-            })
-          : Promise.resolve(),
-      ]);
+      // Las ventas al contado suman a Caja solas: el servidor las lee de acá.
+      await apiFetch("/gestion/ventas-mostrador", {
+        method: "POST",
+        body: JSON.stringify(nuevaVenta),
+      });
 
       setVentas((prev) => [nuevaVenta, ...prev]);
       if (ventaForm.condicion === "CTA_CTE") {
@@ -965,7 +962,7 @@ export default function ComprasVentasCtaCte() {
                     ) : (
                       comprasFiltradas.map((c) => (
                         <tr key={c.id} className="hover:bg-stone-50">
-                          <td className="py-2 px-3 font-mono">{c.fecha}</td>
+                          <td className="py-2 px-3 font-mono">{fechaCorta(c.fecha)}</td>
                           <td className="py-2 px-3 font-bold">
                             {c.proveedor_nombre}
                           </td>
@@ -1332,7 +1329,7 @@ export default function ComprasVentasCtaCte() {
                       ) : (
                         movimientosCtaCteFiltrados.map((m) => (
                           <tr key={m.id} className="hover:bg-stone-50">
-                            <td className="py-2 px-3 font-mono">{m.fecha}</td>
+                            <td className="py-2 px-3 font-mono">{fechaCorta(m.fecha)}</td>
                             <td className="py-2 px-3">
                               <span className="text-[10px] font-black uppercase bg-stone-200 px-2 py-0.5 rounded">
                                 {m.tipo}
@@ -1557,7 +1554,7 @@ export default function ComprasVentasCtaCte() {
                     ) : (
                       ventasFiltradas.map((v) => (
                         <tr key={v.id} className="hover:bg-stone-50">
-                          <td className="py-2 px-3 font-mono">{v.fecha}</td>
+                          <td className="py-2 px-3 font-mono">{fechaCorta(v.fecha)}</td>
                           <td className="py-2 px-3 font-bold">
                             {v.cliente_nombre}
                           </td>

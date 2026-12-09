@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import { abrirImpresion, htmlCierreCaja } from "../../lib/imprimir";
 import {
   DollarSign,
   TrendingUp,
@@ -17,6 +18,7 @@ import {
   Landmark,
   Smartphone,
   Calculator,
+  Printer,
 } from "lucide-react";
 
 function limpiarNumero(valor) {
@@ -58,6 +60,7 @@ export default function CajaDiaria() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
   const [notif, setNotif] = useState(null);
+  const [tallerNombre, setTallerNombre] = useState("");
 
   // Transferencias entre billeteras (persistidas en localStorage por fecha)
   const [transferencias, setTransferencias] = useState([]);
@@ -116,11 +119,14 @@ export default function CajaDiaria() {
       setErrorMsg(null);
       const mesActual = fecha.slice(0, 7);
 
-      const [resIngresos, resEgresos, resMetricas] = await Promise.all([
+      const [resIngresos, resEgresos, resMetricas, resTaller] = await Promise.all([
         apiFetch(`/gestion/pagos?fecha=${fecha}`),
         apiFetch(`/gestion/egresos?fecha=${fecha}`),
         apiFetch(`/gestion/metricas?mes=${mesActual}`),
+        // El nombre del taller es solo para el encabezado impreso: si falla, no frena la caja.
+        apiFetch("/gestion/mi-taller").catch(() => null),
       ]);
+      setTallerNombre(resTaller?.data?.nombre || "");
 
       setIngresos(resIngresos.data || []);
       setEgresos(resEgresos.data || []);
@@ -281,6 +287,38 @@ export default function CajaDiaria() {
     saldosBilleteras.EFECTIVO +
     saldosBilleteras.BANCO +
     saldosBilleteras.MERCADO_PAGO;
+  const imprimirCierre = () => {
+    const nombresBilletera = {
+      EFECTIVO: "Efectivo",
+      BANCO: "Banco / Transferencia / Tarjeta",
+      MERCADO_PAGO: "Mercado Pago",
+    };
+    const contados = {
+      EFECTIVO: contadoEfectivo !== "" ? limpiarNumero(contadoEfectivo) : null,
+      BANCO: contadoBanco !== "" ? limpiarNumero(contadoBanco) : null,
+      MERCADO_PAGO: contadoMP !== "" ? limpiarNumero(contadoMP) : null,
+    };
+    const saldos = Object.keys(nombresBilletera).map((k) => ({
+      nombre: nombresBilletera[k],
+      esperado: saldosBilleteras[k],
+      contado: contados[k],
+      diferencia: contados[k] === null ? null : contados[k] - saldosBilleteras[k],
+    }));
+    const ok = abrirImpresion(
+      `Cierre de caja ${fecha}`,
+      htmlCierreCaja({
+        taller: tallerNombre,
+        fecha,
+        ingresos,
+        egresos,
+        saldos,
+        arqueo: Object.values(contados).some((v) => v !== null),
+        metricas: metricasMes,
+      }),
+    );
+    if (!ok) setErrorMsg("El navegador bloqueó la ventana de impresión. Permitila e intentá de nuevo.");
+  };
+
   const hayAlgunContado =
     contadoEfectivo !== "" || contadoBanco !== "" || contadoMP !== "";
 
@@ -341,6 +379,17 @@ export default function CajaDiaria() {
             >
               <Calculator className="w-3.5 h-3.5" />
               ARQUEO
+            </button>
+
+            <button
+              type="button"
+              onClick={imprimirCierre}
+              disabled={loading}
+              title="Imprime el resumen del día: ingresos, gastos, saldos por billetera y arqueo"
+              className="bg-white hover:bg-stone-100 border border-stone-400 text-stone-900 font-extrabold px-3 py-2 rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              IMPRIMIR CIERRE
             </button>
 
             <button
@@ -682,9 +731,13 @@ export default function CajaDiaria() {
                   >
                     <div>
                       <p className="font-extrabold text-stone-900">
-                        {pago.patente
-                          ? `Patente ${pago.patente}`
-                          : `Orden #${pago.orden_id}`}
+                        {pago.orden_id
+                          ? pago.patente
+                            ? `Patente ${pago.patente}`
+                            : `Orden #${pago.orden_id}`
+                          : pago.patente
+                            ? `Mostrador · ${pago.patente}`
+                            : "Venta de mostrador"}
                         {pago.cliente_nombre ? ` — ${pago.cliente_nombre}` : ""}
                       </p>
                       <p className="text-[11px] text-stone-500 font-semibold">
@@ -902,7 +955,8 @@ export default function CajaDiaria() {
                     }
                     className="w-full border-2 border-stone-300 rounded-xl px-3 py-2 font-semibold"
                   >
-                    <option value="INSUMOS">Insumos / Repuestos</option>
+                    <option value="INSUMOS">Insumos</option>
+                    <option value="REPUESTOS">Repuestos</option>
                     <option value="SERVICIOS">
                       Servicios (Luz, Agua, Internet)
                     </option>
