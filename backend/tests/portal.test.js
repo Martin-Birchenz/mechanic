@@ -180,7 +180,7 @@ async function main() {
   check("token de un taller usado bajo el slug de otro -> 404", r.status === 404, r.status);
   r = await call("GET", `/api/public/taller-uno/seguimiento/${T2_TOKEN}`);
   check("token de OTRO taller bajo este slug -> 404", r.status === 404, r.status);
-  r = await call("GET", `/api/public/taller-uno/seguimiento/${token1.slice(0, -1)}X`);
+  r = await call("GET", `/api/public/taller-uno/seguimiento/${token1.slice(0, -1)}${token1.endsWith("X") ? "Y" : "X"}`);
   check("token con un carácter cambiado -> 404", r.status === 404, r.status);
   r = await call("GET", "/api/public/taller-uno/seguimiento/AB123CD");
   check("una patente NO sirve como token -> 404", r.status === 404, r.status);
