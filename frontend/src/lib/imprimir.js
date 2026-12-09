@@ -65,6 +65,15 @@ export function abrirImpresion(titulo, cuerpoHtml) {
   return true;
 }
 
+// Renglones "Neto gravado" e "IVA" para los comprobantes impresos. Devuelve "" si el
+// taller no discrimina IVA (Monotributo, Exento o sin dato). `clase` es la clase CSS de cada fila.
+export function htmlLineasIva(total, condicionIva, clase = "fila") {
+  if (!discriminaIva(condicionIva)) return "";
+  const { neto, iva } = desglosarIva(total);
+  return `<div class="${clase}"><span>Neto gravado:</span> <strong>${escaparHtml(dinero(neto))}</strong></div>
+    <div class="${clase}"><span>IVA ${ALICUOTA_IVA}% (incluido en el total):</span> <strong>${escaparHtml(dinero(iva))}</strong></div>`;
+}
+
 export function htmlRecibo({ taller, orden, cobro, condicionIva }) {
   const e = escaparHtml;
   const iva = discriminaIva(condicionIva) ? desglosarIva(orden.total_final) : null;
