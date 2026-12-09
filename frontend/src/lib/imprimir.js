@@ -88,6 +88,38 @@ export function htmlRecibo({ taller, orden, cobro, condicionIva }) {
     <div class="firmas"><div>Firma del taller</div><div>Firma del cliente</div></div>`;
 }
 
+// Comprobante de una venta de mostrador: detalle de lo que se lleva el cliente, total,
+// lo cobrado y el saldo. `items`: [{ descripcion, cantidad, precio_unitario }].
+export function htmlComprobanteMostrador({ taller, ordenId, vehiculo, cliente, items, total, cobrado, metodo, fecha, condicionIva }) {
+  const e = escaparHtml;
+  const iva = discriminaIva(condicionIva) ? desglosarIva(total) : null;
+  const saldo = Math.max(0, Number(total) - Number(cobrado || 0));
+  const filas = items
+    .map(
+      (it) => `<tr><td>${e(it.descripcion)}</td><td class="der">${e(it.cantidad)}</td>
+        <td class="der">${e(dinero(it.precio_unitario))}</td>
+        <td class="der">${e(dinero(Number(it.cantidad) * Number(it.precio_unitario)))}</td></tr>`,
+    )
+    .join("");
+  return `
+    <h1>${e(taller || "Taller")}</h1>
+    <p class="sub">Comprobante de atención${ordenId ? ` · Orden N° ${e(ordenId)}` : ""} · ${e(fechaHora(fecha))}</p>
+    <div class="aviso"><strong>Comprobante interno.</strong> No es una factura ni tiene validez fiscal.</div>
+    <div class="fila"><span>Vehículo</span><strong>${e(vehiculo)}</strong></div>
+    ${cliente ? `<div class="fila"><span>Cliente</span><strong>${e(cliente)}</strong></div>` : ""}
+    <h2>Detalle</h2>
+    <table>
+      <thead><tr><th>Descripción</th><th class="der">Cant.</th><th class="der">Precio</th><th class="der">Subtotal</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+    ${iva ? `<div class="fila"><span>Neto gravado</span><strong>${e(dinero(iva.neto))}</strong></div>
+    <div class="fila"><span>IVA ${ALICUOTA_IVA}% (incluido en el total)</span><strong>${e(dinero(iva.iva))}</strong></div>` : ""}
+    <div class="fila total"><span>Total</span><span>${e(dinero(total))}</span></div>
+    ${Number(cobrado) > 0 ? `<div class="fila"><span>Cobrado (${e(nombreMetodo(metodo))})</span><strong>${e(dinero(cobrado))}</strong></div>` : ""}
+    <div class="fila"><span>Saldo pendiente</span><strong>${e(dinero(saldo))}</strong></div>
+    <div class="firmas"><div>Firma del taller</div><div>Firma del cliente</div></div>`;
+}
+
 export function htmlCierreCaja({ taller, fecha, ingresos, egresos, saldos, arqueo, metricas }) {
   const e = escaparHtml;
   const totalIng = ingresos.reduce((a, x) => a + Number(x.monto || 0), 0);

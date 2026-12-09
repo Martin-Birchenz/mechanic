@@ -4,8 +4,9 @@ import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import SelectorPaquete from "../../components/SelectorPaquete";
 import { filaDesdeItemPaquete } from "../../lib/paquetes";
+import { abrirImpresion, htmlComprobanteMostrador } from "../../lib/imprimir";
 import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
-import { Zap, Search, Barcode, X, CheckCircle2, AlertCircle, UserPlus } from "lucide-react";
+import { Zap, Search, Barcode, X, CheckCircle2, AlertCircle, UserPlus, Printer } from "lucide-react";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 const normPatente = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -34,6 +35,7 @@ export default function MostradorRapido() {
   const [enviando, setEnviando] = useState(false);
   const [creada, setCreada] = useState(null);
   const [condicionIva, setCondicionIva] = useState("");
+  const [tallerNombre, setTallerNombre] = useState("");
   const escanerRef = useRef(null);
 
   const cargarVehiculos = async () => {
@@ -50,6 +52,7 @@ export default function MostradorRapido() {
         setVehiculos(v.data || []);
         setCatalogo(s.data || []);
         setCondicionIva(t?.data?.condicion_iva || "");
+        setTallerNombre(t?.data?.nombre || "");
       })
       .catch((e) => vivo && setError(e.message || "No se pudieron cargar los datos."));
     return () => {
@@ -180,7 +183,17 @@ export default function MostradorRapido() {
           pago_inicial: monto > 0 ? { monto, metodo_pago: cobro.metodo, notas: cobrarTodo ? "Pago total" : "Seña" } : undefined,
         }),
       });
-      setCreada({ id: res.data?.ordenId, patente: vehiculo.patente, total, cobrado: monto });
+      setCreada({
+        id: res.data?.ordenId,
+        patente: vehiculo.patente,
+        total,
+        cobrado: monto,
+        metodo: cobro.metodo,
+        vehiculo: [vehiculo.marca, vehiculo.modelo, vehiculo.patente].filter(Boolean).join(" "),
+        cliente: vehiculo.cliente_nombre || "",
+        items: filas.map((f) => ({ descripcion: f.descripcion, cantidad: Number(f.cantidad) || 1, precio_unitario: Number(f.precio_unitario) || 0 })),
+        fecha: new Date(),
+      });
     } catch (err) {
       setError(err.message || "No se pudo crear la orden.");
     } finally {
@@ -191,6 +204,14 @@ export default function MostradorRapido() {
   const empezarOtra = () => {
     setCreada(null); setVehiculo(null); setPatente(""); setKm(""); setFalla(""); setFilas([]); setEscaneo(""); setCobro({ monto: "", metodo: "EFECTIVO" }); setError(null); setAviso(null); setNuevo(null);
     cargarVehiculos().catch(() => {});
+  };
+
+  const imprimirComprobante = () => {
+    const ok = abrirImpresion(
+      `Comprobante orden ${creada.id || ""}`,
+      htmlComprobanteMostrador({ taller: tallerNombre, ordenId: creada.id, ...creada, condicionIva }),
+    );
+    if (!ok) setError("El navegador bloqueó la ventana de impresión. Permitila e intentá de nuevo.");
   };
 
   if (creada) {
@@ -205,6 +226,12 @@ export default function MostradorRapido() {
             {creada.cobrado > 0 ? ` · Cobrado ${pesos(creada.cobrado)}` : " · Sin cobrar todavía"}
             {creada.total - creada.cobrado > 0.009 && creada.cobrado > 0 ? ` · Falta ${pesos(creada.total - creada.cobrado)}` : ""}
           </p>
+          {error && <p className="text-xs font-bold text-red-700">{error}</p>}
+          <div className="flex justify-center">
+            <button type="button" onClick={imprimirComprobante} className="px-5 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-900 font-black text-sm inline-flex items-center gap-2 cursor-pointer">
+              <Printer className="w-4 h-4" /> Imprimir comprobante
+            </button>
+          </div>
           <div className="flex justify-center gap-3 pt-2">
             <Link to="/admin/ordenes" className="px-4 py-2.5 rounded-lg border border-stone-300 bg-white font-extrabold text-sm">Ver en el tablero</Link>
             <button type="button" onClick={empezarOtra} className="px-4 py-2.5 rounded-lg bg-stone-900 text-amber-400 font-extrabold text-sm cursor-pointer">Atender otro cliente</button>
