@@ -1,6 +1,7 @@
 const { Router } = require("express");
 const gestionController = require("../controllers/gestion.controller");
 const paqueteController = require("../controllers/paquete.controller");
+const ctaCteController = require("../controllers/cuenta-corriente.controller");
 const {
   authenticate,
   requireAdmin,
@@ -131,6 +132,25 @@ router.get("/vehiculos-lista", async (req, res, next) => {
     next(error);
   }
 });
+
+// Cuenta corriente y transferencias entre billeteras (solo administradores)
+router.get("/cuenta-corriente", requireAdmin, (req, res, next) => ctaCteController.listar(req, res, next));
+router.post("/cuenta-corriente", requireAdmin, auditar("CREAR", "cuenta_corriente", {
+  detalle: (req) => ({ entidad: req.body?.entidad, tipo: req.body?.tipo, monto: req.body?.monto }),
+}), (req, res, next) => ctaCteController.crear(req, res, next));
+router.post("/cuenta-corriente/importar", requireAdmin, auditar("CREAR", "cuenta_corriente_import"), (req, res, next) =>
+  ctaCteController.importar(req, res, next),
+);
+router.delete("/cuenta-corriente/:id", requireAdmin, auditar("ELIMINAR", "cuenta_corriente"), (req, res, next) =>
+  ctaCteController.eliminar(req, res, next),
+);
+router.get("/transferencias", requireAdmin, (req, res, next) => ctaCteController.listarTransferencias(req, res, next));
+router.post("/transferencias", requireAdmin, auditar("CREAR", "transferencia_caja", {
+  detalle: (req) => ({ origen: req.body?.origen, destino: req.body?.destino, monto: req.body?.monto }),
+}), (req, res, next) => ctaCteController.crearTransferencia(req, res, next));
+router.delete("/transferencias/:id", requireAdmin, auditar("ELIMINAR", "transferencia_caja"), (req, res, next) =>
+  ctaCteController.eliminarTransferencia(req, res, next),
+);
 
 router.get("/pagos", requireAdmin, (req, res, next) =>
   gestionController.listarPagosPorFecha(req, res, next),

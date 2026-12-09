@@ -490,6 +490,15 @@ class GestionController {
          VALUES (?, ?, 'VARIOS', ?, ?, NOW())`,
         [req.tallerId, `Pago Proveedor (${prov.nombre}): ${notas || "Pago a cuenta"}`, monto, metodo],
       );
+      try {
+        await connection.query(
+          `INSERT INTO cuenta_corriente_mov (taller_id, fecha, entidad, tipo, monto, metodo_pago, notas)
+           VALUES (?, CURDATE(), ?, 'PAGO_PROVEEDOR', ?, ?, ?)`,
+          [req.tallerId, prov.nombre, monto, metodo, notas || null],
+        );
+      } catch (e) {
+        if (e?.code !== "ER_NO_SUCH_TABLE") throw e; // sin la tabla nueva, el pago igual se registra
+      }
       await connection.commit();
       return res.status(201).json({
         status: "success",
@@ -714,6 +723,25 @@ class GestionController {
              WHERE codigo = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'`,
             [cant, String(codigo).trim(), req.tallerId],
           );
+        }
+      }
+
+      // Venta a cuenta corriente: queda el cargo en la cuenta del cliente (misma transacción).
+      if (condicion === "CTA_CTE") {
+        try {
+          await connection.query(
+            `INSERT INTO cuenta_corriente_mov (taller_id, fecha, entidad, tipo, monto, notas)
+             VALUES (?, COALESCE(?, CURDATE()), ?, 'CARGO_CLIENTE', ?, ?)`,
+            [
+              req.tallerId,
+              fecha || null,
+              String(cliente_nombre || "Consumidor Final").trim().slice(0, 150),
+              total,
+              `Venta mostrador: ${String(descripcion).trim()}`.slice(0, 255),
+            ],
+          );
+        } catch (e) {
+          if (e?.code !== "ER_NO_SUCH_TABLE") throw e;
         }
       }
 

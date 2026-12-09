@@ -13,6 +13,7 @@ import {
   AlertCircle,
   RefreshCw,
   Barcode,
+  Trash2,
 } from "lucide-react";
 
 const CTA_CTE_STORAGE_KEY = "gestorcar_ctacte_movimientos_v1";
@@ -104,24 +105,40 @@ export default function ComprasVentasCtaCte() {
     notas: "",
   });
 
-  const [movimientosCtaCte, setMovimientosCtaCte] = useState(() => {
+  const [movimientosCtaCte, setMovimientosCtaCte] = useState([]);
+
+  // La cuenta corriente se guarda en la base. Si este navegador todavía tenía movimientos
+  // de la versión anterior (guardados solo acá), se pasan a la base una única vez.
+  const cargarMovimientosCtaCte = useCallback(async () => {
     try {
       const raw = localStorage.getItem(CTA_CTE_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      const viejos = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(viejos) && viejos.length > 0) {
+        await apiFetch("/gestion/cuenta-corriente/importar", {
+          method: "POST",
+          body: JSON.stringify({
+            movimientos: viejos.map((m) => ({
+              fecha: m.fecha,
+              entidad: m.entidad,
+              tipo: m.tipo,
+              monto: m.monto,
+              metodo_pago: m.metodo_pago,
+              notas: m.notas,
+            })),
+          }),
+        });
+        localStorage.removeItem(CTA_CTE_STORAGE_KEY);
+      }
     } catch {
-      return [];
+      // Si no se pudo importar ahora, queda en el navegador y se reintenta la próxima vez.
     }
-  });
-
-  const guardarMovimientosCtaCte = (lista) => {
-    setMovimientosCtaCte(lista);
     try {
-      localStorage.setItem(CTA_CTE_STORAGE_KEY, JSON.stringify(lista));
+      const res = await apiFetch("/gestion/cuenta-corriente");
+      setMovimientosCtaCte(Array.isArray(res?.data) ? res.data : []);
     } catch {
-      // Ignora si el navegador bloquea storage
+      // Se mantiene lo que había en pantalla.
     }
-  };
+  }, []);
 
   const mostrarNotif = (texto) => {
     setNotif(texto);
@@ -133,6 +150,7 @@ export default function ComprasVentasCtaCte() {
       setLoading(true);
       setErrorMsg(null);
 
+      cargarMovimientosCtaCte();
       const [resProv, resCompras, resVentas, resStock, resVeh] =
         await Promise.allSettled([
           apiFetch("/gestion/proveedores"),
@@ -174,7 +192,7 @@ export default function ComprasVentasCtaCte() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [cargarMovimientosCtaCte]);
 
   useEffect(() => {
     cargarDatos();
@@ -460,20 +478,6 @@ export default function ComprasVentasCtaCte() {
       });
 
       setVentas((prev) => [nuevaVenta, ...prev]);
-      if (ventaForm.condicion === "CTA_CTE") {
-        guardarMovimientosCtaCte([
-          {
-            id: Date.now(),
-            fecha: nuevaVenta.fecha,
-            entidad: nuevaVenta.cliente_nombre,
-            tipo: "CARGO_CLIENTE",
-            monto: total,
-            notas: `Venta mostrador: ${nuevaVenta.descripcion}`,
-          },
-          ...movimientosCtaCte,
-        ]);
-      }
-
       setVentaForm((prev) => ({
         ...prev,
         stock_item_id: null,
@@ -532,7 +536,20 @@ export default function ComprasVentasCtaCte() {
         );
       }
 
-      guardarMovimientosCtaCte([mov, ...movimientosCtaCte]);
+      if (ctaCteForm.direccion_mov === "COBRO_CLIENTE") {
+        await apiFetch("/gestion/cuenta-corriente", {
+          method: "POST",
+          body: JSON.stringify({
+            entidad: mov.entidad,
+            tipo: mov.tipo,
+            monto,
+            metodo_pago: mov.metodo_pago,
+            notas: mov.notas,
+          }),
+        });
+      }
+      // El pago a proveedor ya quedó anotado por el servidor junto con el gasto de Caja.
+      await cargarMovimientosCtaCte();
       setCtaCteForm((prev) => ({ ...prev, monto: "", notas: "" }));
       mostrarNotif(
         mov.tipo === "COBRO_CLIENTE"
@@ -541,6 +558,16 @@ export default function ComprasVentasCtaCte() {
       );
     } catch (err) {
       setErrorMsg(err.message || "No se pudo guardar el movimiento.");
+    }
+  };
+
+  const handleAnularMovimiento = async (m) => {
+    if (!window.confirm(`¿Anular el movimiento de ${m.entidad} por $${Number(m.monto).toLocaleString("es-AR")}?`)) return;
+    try {
+      await apiFetch(`/gestion/cuenta-corriente/${m.id}`, { method: "DELETE" });
+      await cargarMovimientosCtaCte();
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo anular el movimiento.");
     }
   };
 
@@ -1136,7 +1163,7 @@ export default function ComprasVentasCtaCte() {
                   className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-bold"
                 >
                   <option value="COBRO_CLIENTE">
-                    Cobro de Cliente (ingresa a caja)
+                    Cobro de Cliente (baja su deuda; no suma a Caja)
                   </option>
                   <option value="PAGO_PROVEEDOR">
                     Pago a Proveedor (egresa de caja)
@@ -1313,13 +1340,14 @@ export default function ComprasVentasCtaCte() {
                         <th className="py-2 px-3">Entidad</th>
                         <th className="py-2 px-3">Notas</th>
                         <th className="py-2 px-3 text-right">Monto</th>
+                        <th className="py-2 px-3 w-8"></th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-200">
                       {movimientosCtaCteFiltrados.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={5}
+                            colSpan={6}
                             className="py-6 text-center text-stone-500 font-semibold"
                           >
                             Sin movimientos de cuenta corriente registrados.
@@ -1342,6 +1370,18 @@ export default function ComprasVentasCtaCte() {
                             </td>
                             <td className="py-2 px-3 text-right font-mono font-black">
                               ${Number(m.monto || 0).toLocaleString("es-AR")}
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              {m.tipo !== "PAGO_PROVEEDOR" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAnularMovimiento(m)}
+                                  className="text-stone-400 hover:text-red-600 cursor-pointer"
+                                  title="Anular movimiento"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))
