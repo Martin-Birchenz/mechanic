@@ -8,6 +8,7 @@ import {
 } from "../../api/portalPublico";
 import VerificarDetalle from "../../components/public/VerificarDetalle";
 import TallerLitoral from "../clientes/TallerLitoral";
+import TallerFischer from "../clientes/TallerFischer";
 import {
   Wrench,
   Search,
@@ -35,10 +36,13 @@ const ESTADOS_ORDEN = [
   { key: "LISTO", label: "Listo" },
 ];
 
-function tienePaginaMedida(slug) {
-  if (!slug) return false;
+// Página a medida según el slug del taller (null = portal genérico).
+function paginaMedida(slug) {
+  if (!slug) return null;
   const s = slug.toLowerCase();
-  return s.includes("litoral") || s.includes("diego");
+  if (s.includes("fischer")) return "fischer";
+  if (s.includes("litoral") || s.includes("diego")) return "litoral";
+  return null;
 }
 
 // Algunos talleres tienen una página a medida; el resto usa el portal genérico.
@@ -46,9 +50,9 @@ function tienePaginaMedida(slug) {
 export default function PublicTracker() {
   const { slug } = useParams();
 
-  if (tienePaginaMedida(slug)) {
-    return <TallerLitoral />;
-  }
+  const medida = paginaMedida(slug);
+  if (medida === "fischer") return <TallerFischer />;
+  if (medida === "litoral") return <TallerLitoral />;
   return <PortalGenerico />;
 }
 
