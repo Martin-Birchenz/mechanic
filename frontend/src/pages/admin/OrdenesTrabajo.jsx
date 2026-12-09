@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import NuevaOTModal from "../../components/NuevaOTModal";
 import { abrirImpresion, htmlRecibo, dinero } from "../../lib/imprimir";
+import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
 import {
   Plus,
   CheckCircle,
@@ -294,6 +295,7 @@ export default function OrdenesTrabajo() {
         taller: tallerInfo?.nombre || user?.taller_nombre || "",
         orden: detalleOT,
         cobro: ultimoCobro,
+        condicionIva: tallerInfo?.condicion_iva,
       }),
     );
     if (!ok) setErrorMsg("El navegador bloqueó la ventana de impresión. Permitila e intentá de nuevo.");
@@ -1253,6 +1255,15 @@ export default function OrdenesTrabajo() {
                 </strong>
               </span>
             </div>
+
+            {discriminaIva(tallerInfo?.condicion_iva) && (() => {
+              const iva = desglosarIva(detalleOT.total_final);
+              return (
+                <p className="text-[11px] font-semibold text-stone-600 font-mono">
+                  Neto ${iva.neto.toLocaleString("es-AR")} + IVA {ALICUOTA_IVA}% ${iva.iva.toLocaleString("es-AR")} (los precios incluyen IVA)
+                </p>
+              );
+            })()}
 
             {/* Registrar cobro */}
             {esAdmin && (
