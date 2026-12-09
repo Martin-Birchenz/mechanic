@@ -509,37 +509,36 @@ export default function ComprasVentasCtaCte() {
 
     try {
       setErrorMsg(null);
-      if (ctaCteForm.direccion_mov === "COBRO_CLIENTE") {
-        await apiFetch("/gestion/pagos", {
+      if (ctaCteForm.direccion_mov === "PAGO_PROVEEDOR") {
+        const prov = proveedores.find(
+          (p) => p.nombre.toLowerCase() === mov.entidad.toLowerCase(),
+        );
+        if (!prov) {
+          setErrorMsg("Elegí un proveedor que ya esté cargado en la pestaña Proveedores.");
+          return;
+        }
+        const res = await apiFetch(`/gestion/proveedores/${prov.id}/pagos`, {
           method: "POST",
           body: JSON.stringify({
             monto,
             metodo_pago: ctaCteForm.metodo_pago,
-            notas: `Cta. Cte. Cliente (${mov.entidad}): ${mov.notas || "Pago a cuenta"}`,
-          }),
-        });
-      } else {
-        await apiFetch("/gestion/egresos", {
-          method: "POST",
-          body: JSON.stringify({
-            concepto: `Pago Proveedor (${mov.entidad}): ${mov.notas || "Pago a cuenta"}`,
-            categoria: "PROVEEDORES",
-            monto,
-            metodo_pago: ctaCteForm.metodo_pago,
+            notas: mov.notas,
           }),
         });
         setProveedores((prev) =>
           prev.map((p) =>
-            p.nombre.toLowerCase() === mov.entidad.toLowerCase()
-              ? { ...p, saldo: Number(p.saldo || 0) - monto }
-              : p,
+            p.id === prov.id ? { ...p, saldo: res.data.saldo } : p,
           ),
         );
       }
 
       guardarMovimientosCtaCte([mov, ...movimientosCtaCte]);
       setCtaCteForm((prev) => ({ ...prev, monto: "", notas: "" }));
-      mostrarNotif("Movimiento de cuenta corriente guardado.");
+      mostrarNotif(
+        mov.tipo === "COBRO_CLIENTE"
+          ? "Cobro anotado en la cuenta corriente (no se suma a la Caja; para eso cobrá desde la orden de trabajo)."
+          : "Pago al proveedor registrado: bajó la deuda y se anotó el gasto en Caja.",
+      );
     } catch (err) {
       setErrorMsg(err.message || "No se pudo guardar el movimiento.");
     }

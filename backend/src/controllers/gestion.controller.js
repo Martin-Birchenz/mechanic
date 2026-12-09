@@ -418,6 +418,60 @@ class GestionController {
     }
   }
 
+  async pagarProveedor(req, res, next) {
+    const connection = await pool.getConnection();
+    try {
+      const monto = Number(req.body?.monto);
+      const metodo = String(req.body?.metodo_pago || "EFECTIVO");
+      const notas = String(req.body?.notas || "").trim();
+      if (!Number.isFinite(monto) || monto <= 0) {
+        const err = new Error("El monto debe ser mayor a 0");
+        err.statusCode = 400;
+        throw err;
+      }
+      if (!["EFECTIVO", "TRANSFERENCIA", "TARJETA", "MERCADO_PAGO"].includes(metodo)) {
+        const err = new Error("Medio de pago inválido");
+        err.statusCode = 400;
+        throw err;
+      }
+      await connection.beginTransaction();
+      const [[prov]] = await connection.query(
+        "SELECT id, nombre, saldo FROM proveedores WHERE id = ? AND taller_id = ? FOR UPDATE",
+        [req.params.id, req.tallerId],
+      );
+      if (!prov) {
+        const err = new Error("Proveedor no encontrado");
+        err.statusCode = 404;
+        throw err;
+      }
+      const deuda = Number(prov.saldo) || 0;
+      if (monto > deuda + 0.009) {
+        const err = new Error(`El pago supera la deuda actual ($${deuda})`);
+        err.statusCode = 400;
+        throw err;
+      }
+      await connection.query(
+        "UPDATE proveedores SET saldo = saldo - ? WHERE id = ? AND taller_id = ?",
+        [monto, prov.id, req.tallerId],
+      );
+      await connection.query(
+        `INSERT INTO egresos_caja (taller_id, concepto, categoria, monto, metodo_pago, fecha)
+         VALUES (?, ?, 'VARIOS', ?, ?, NOW())`,
+        [req.tallerId, `Pago Proveedor (${prov.nombre}): ${notas || "Pago a cuenta"}`, monto, metodo],
+      );
+      await connection.commit();
+      return res.status(201).json({
+        status: "success",
+        data: { proveedor_id: prov.id, saldo: Math.round((deuda - monto) * 100) / 100 },
+      });
+    } catch (error) {
+      try { await connection.rollback(); } catch { /* sin transacción activa */ }
+      next(error);
+    } finally {
+      connection.release();
+    }
+  }
+
   async listarCompras(req, res, next) {
     try {
       const [rows] = await pool.query(
