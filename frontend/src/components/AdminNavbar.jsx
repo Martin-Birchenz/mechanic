@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import {
   Wrench,
   Hammer,
+  Zap,
   Boxes,
   LayoutDashboard,
   Users,
@@ -48,16 +49,15 @@ export default function AdminNavbar() {
   };
 
   const allMainNavItems = [
+    { to: "/admin/mostrador", label: "Mostrador", icon: Zap },
     { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
     { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
     { to: "/admin/clientes", label: "Clientes", icon: Users },
     { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
     { to: "/admin/stock", label: "Stock", icon: Package },
-    { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
-    { to: "/admin/paquetes", label: "Paquetes", icon: Boxes },
     {
       to: "/admin/compras-ventas",
-      label: "Compras / Cta. Cte.",
+      label: "Compras",
       icon: Truck,
       adminOnly: true,
     },
@@ -69,6 +69,8 @@ export default function AdminNavbar() {
   ];
 
   const allSecondaryNavItems = [
+    { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
+    { to: "/admin/paquetes", label: "Paquetes", icon: Boxes },
     { to: "/admin/calendario", label: "Calendario", icon: CalendarDays },
     {
       to: "/admin/mi-taller",
@@ -128,7 +130,7 @@ export default function AdminNavbar() {
         </div>
 
         {/* Navegación escritorio */}
-        <nav className="hidden 2xl:flex items-center gap-1">
+        <nav className="hidden min-[1800px]:flex items-center gap-1">
           {allNavItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -141,7 +143,7 @@ export default function AdminNavbar() {
         </nav>
 
         {/* Navegación intermedia (lg a 2xl) con desplegable "Más" */}
-        <nav className="hidden lg:flex 2xl:hidden items-center gap-1">
+        <nav className="hidden xl:flex min-[1800px]:hidden items-center gap-1">
           {mainNavItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -194,7 +196,7 @@ export default function AdminNavbar() {
         </nav>
 
         {/* Acciones derecha escritorio */}
-        <div className="hidden lg:flex items-center gap-2 shrink-0">
+        <div className="hidden xl:flex items-center gap-2 shrink-0">
           {user?.rol === "SUPERADMIN" && (
             <button
               type="button"
@@ -219,7 +221,7 @@ export default function AdminNavbar() {
         <button
           type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="lg:hidden p-2 rounded-xl border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer shrink-0"
+          className="xl:hidden p-2 rounded-xl border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer shrink-0"
           aria-label="Abrir menú"
         >
           {mobileOpen ? (
@@ -232,7 +234,7 @@ export default function AdminNavbar() {
 
       {/* Menú mobile */}
       {mobileOpen && (
-        <div className="lg:hidden bg-white border-t-2 border-stone-300 px-4 pt-3 pb-5 space-y-1.5 shadow-xl">
+        <div className="xl:hidden bg-white border-t-2 border-stone-300 px-4 pt-3 pb-5 space-y-1.5 shadow-xl">
           {allNavItems.map((item) => {
             const Icon = item.icon;
             return (
