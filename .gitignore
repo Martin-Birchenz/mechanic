@@ -2,3 +2,6 @@
 .env
 node_modules/
 dist/
+
+# Parches de trabajo (no van al repositorio)
+*.patch
