@@ -54,6 +54,15 @@ class ClienteVehiculoController {
     }
   }
 
+  async obtenerCuenta(req, res, next) {
+    try {
+      const data = await service.obtenerCuentaCliente(req.tallerId, Number(req.params.clienteId));
+      return res.status(200).json({ status: "success", data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async obtenerPorPatente(req, res, next) {
     try {
       const { patente } = req.params;
