@@ -95,7 +95,18 @@ const detalleIpLimiter = rateLimit({
   ),
 });
 
+// Links personales: solo cuentan los intentos con link inexistente (quien prueba tokens
+// al azar). Un cliente real que abre su link no gasta cupo.
+const linkIpLimiter = rateLimit({
+  ...comunes,
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  skipSuccessfulRequests: true,
+  message: respuesta429("Demasiados intentos con links inválidos. Probá de nuevo en 15 minutos."),
+});
+
 module.exports = {
+  linkIpLimiter,
   detallePatenteLimiter,
   detalleIpLimiter,
   apiLimiter,

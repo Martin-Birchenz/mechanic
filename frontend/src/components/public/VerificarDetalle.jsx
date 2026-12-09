@@ -1,9 +1,7 @@
-import { useState } from "react";
-import { Lock, ShieldCheck, AlertCircle } from "lucide-react";
+import { Lock, MessageCircle } from "lucide-react";
 
-// Pide los últimos 4 dígitos del celular registrado en el taller para mostrar el
-// detalle completo (repuestos, fotos, total y saldo). `onVerificar` recibe los
-// dígitos y debe devolver una promesa que falle si no coinciden.
+// El detalle (repuestos, fotos, total y saldo) se ve SOLO con el link personal que el
+// taller manda por WhatsApp. Acá el cliente puede pedirlo con un toque.
 const TEMAS = {
   ambar: {
     caja: "bg-amber-50 border border-amber-300",
@@ -37,28 +35,17 @@ const TEMAS = {
   },
 };
 
-export default function VerificarDetalle({ onVerificar, tema = "ambar" }) {
+export default function VerificarDetalle({
+  tema = "ambar",
+  whatsapp = "",
+  patente = "",
+  tallerNombre = "",
+}) {
   const t = TEMAS[tema] || TEMAS.ambar;
-  const [digitos, setDigitos] = useState("");
-  const [verificando, setVerificando] = useState(false);
-  const [error, setError] = useState(null);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!/^\d{4}$/.test(digitos)) {
-      setError("Ingresá los últimos 4 dígitos de tu celular.");
-      return;
-    }
-    setVerificando(true);
-    setError(null);
-    try {
-      await onVerificar(digitos);
-      // Si salió bien, el padre reemplaza el resultado y este componente desaparece.
-    } catch (err) {
-      setError(err.message || "No pudimos verificar los datos.");
-      setVerificando(false);
-    }
-  };
+  const texto = `Hola${tallerNombre ? ` ${tallerNombre}` : ""}, soy el dueño del vehículo ${patente}. ¿Me pasan el link de seguimiento?`;
+  const url = whatsapp
+    ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`
+    : null;
 
   return (
     <div className={`${t.caja} rounded-xl p-3.5`}>
@@ -69,39 +56,20 @@ export default function VerificarDetalle({ onVerificar, tema = "ambar" }) {
         Detalle del trabajo, fotos y saldo
       </span>
       <p className={`text-xs font-semibold ${t.texto} leading-relaxed mb-3`}>
-        Por seguridad, para ver el detalle ingresá los últimos 4 dígitos del
-        celular que dejaste en el taller. También podés usar el link de
-        seguimiento que te enviaron por WhatsApp.
+        Por seguridad, el detalle se ve solo con el link personal que te manda
+        el taller por WhatsApp. Si todavía no lo recibiste, pedilo y te lo
+        enviamos.
       </p>
-
-      <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2">
-        <input
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={4}
-          value={digitos}
-          onChange={(e) => setDigitos(e.target.value.replace(/\D/g, ""))}
-          placeholder="Últimos 4 dígitos"
-          aria-label="Últimos 4 dígitos de tu celular"
-          style={{ fontFamily: "'JetBrains Mono', monospace" }}
-          className={`flex-1 bg-white border-2 ${t.input} rounded-xl px-3 py-2.5 text-sm font-extrabold tracking-widest placeholder:font-sans placeholder:text-xs placeholder:tracking-normal outline-none`}
-        />
-        <button
-          type="submit"
-          disabled={verificando}
-          className={`${t.boton} disabled:opacity-60 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer`}
+      {url && (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${t.boton} text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-colors inline-flex items-center justify-center gap-2`}
         >
-          <ShieldCheck className={`w-4 h-4 ${t.iconoBoton}`} />
-          {verificando ? "Verificando..." : "Ver detalle"}
-        </button>
-      </form>
-
-      {error && (
-        <div className="mt-2.5 bg-red-100 border border-red-400 text-red-900 font-bold px-3 py-2 rounded-lg text-xs flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 flex-shrink-0 mt-px" />
-          <span>{error}</span>
-        </div>
+          <MessageCircle className={`w-4 h-4 ${t.iconoBoton}`} />
+          Pedir mi link por WhatsApp
+        </a>
       )}
     </div>
   );

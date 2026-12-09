@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   consultarEstadoBasico,
-  consultarDetallePorPatente,
   consultarDetallePorToken,
 } from "../../api/portalPublico";
 import VerificarDetalle from "../../components/public/VerificarDetalle";
@@ -157,16 +156,6 @@ export default function TallerLitoral() {
       cancelado = true;
     };
   }, [activeSlug, token]);
-
-  // Patente + últimos 4 dígitos del celular: pasa del estado básico al detalle completo.
-  const handleVerificarDetalle = async (ultimos4) => {
-    const detalle = await consultarDetallePorPatente(
-      activeSlug,
-      resultadoPatente.vehiculo.patente,
-      ultimos4,
-    );
-    setResultadoPatente(detalle);
-  };
 
   const handlePedirTurno = (e) => {
     e.preventDefault();
@@ -411,7 +400,8 @@ export default function TallerLitoral() {
               {!resultadoPatente.completo && (
                 <VerificarDetalle
                   tema="azul"
-                  onVerificar={handleVerificarDetalle}
+                  whatsapp={TALLER.whatsappNum}
+                  patente={resultadoPatente.vehiculo.patente}
                 />
               )}
 
