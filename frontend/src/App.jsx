@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import PublicTracker from "./pages/public/PublicTracker";
 import LandingComercial from "./pages/public/LandingComercial";
 import TallerLitoral from "./pages/clientes/TallerLitoral";
+import TallerFischer from "./pages/clientes/TallerFischer";
 import MecanicaFischer from "./pages/clientes/MecanicaFischer";
 import Login from "./pages/admin/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="/promo" element={<LandingComercial />} />
           <Route path="/clientes/taller-litoral" element={<TallerLitoral />} />
           <Route path="/clientes/mecanica-fischer" element={<MecanicaFischer />} />
+          <Route path="/clientes/portal-fischer" element={<TallerFischer demo />} />
 
           {/* Portal público del cliente */}
           <Route path="/p/:slug" element={<PublicTracker />} />

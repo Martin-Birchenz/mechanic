@@ -15,6 +15,16 @@ const TEMAS = {
     boton: "bg-stone-900 hover:bg-stone-800",
     iconoBoton: "text-amber-400",
   },
+  fischer: {
+    caja: "bg-[#eeeff1] border border-[#141414]/15",
+    titulo: "text-[#d61f26]",
+    icono: "text-[#d61f26]",
+    texto: "text-[#141414]/80",
+    input:
+      "border-[#141414]/25 focus:border-[#141414] text-[#141414] placeholder:text-[#141414]/40",
+    boton: "bg-[#d61f26] hover:bg-[#b5181e]",
+    iconoBoton: "text-white",
+  },
   azul: {
     caja: "bg-[#f4f7fb] border border-[#0b1d36]/15",
     titulo: "text-[#1e3a8a]",
