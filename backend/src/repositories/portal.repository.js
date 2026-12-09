@@ -2,8 +2,10 @@ const pool = require("../config/db");
 
 class PortalRepository {
   async findTallerBySlug(slug) {
-    const query = `
-      SELECT id, nombre, telefono, direccion, slug, horarios, logo_url, descripcion_servicios
+    // color_marca y mensaje_bienvenida vienen de la migración migrar-tema-portal.js.
+    // Si todavía no se corrió, el portal sigue andando con el diseño estándar.
+    const consulta = (columnasTema) => `
+      SELECT id, nombre, telefono, direccion, slug, horarios, logo_url, descripcion_servicios${columnasTema}
       FROM talleres
       WHERE LOWER(TRIM(slug)) = LOWER(TRIM(?))
         AND (activo = 1 OR is_active = 1 OR activo IS NULL)
@@ -11,7 +13,13 @@ class PortalRepository {
         AND deleted_at IS NULL
       LIMIT 1
     `;
-    const [rows] = await pool.execute(query, [slug]);
+    let rows;
+    try {
+      [rows] = await pool.execute(consulta(", color_marca, mensaje_bienvenida"), [slug]);
+    } catch (error) {
+      if (error?.code !== "ER_BAD_FIELD_ERROR") throw error;
+      [rows] = await pool.execute(consulta(""), [slug]);
+    }
     return rows[0] || null;
   }
 

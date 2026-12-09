@@ -75,6 +75,7 @@ function armarRespuesta(taller, fila) {
       nombre: taller.nombre,
       telefono: taller.telefono || null,
       logo_url: taller.logo_url || null,
+      color_marca: taller.color_marca || null,
     },
     vehiculo: { patente: fila.patente, marca: fila.marca, modelo: fila.modelo },
     presupuesto: {

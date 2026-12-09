@@ -768,6 +768,8 @@ class GestionController {
         horarios,
         logo_url,
         descripcion_servicios,
+        color_marca,
+        mensaje_bienvenida,
         cuit,
         condicion_iva,
         pto_vta,
@@ -782,6 +784,28 @@ class GestionController {
         );
       } else if (logo_url !== undefined) {
         finalLogoUrl = logo_url ? String(logo_url).trim() : null;
+      }
+
+      // Tema del portal público. Si el campo no viene, no se toca; si viene vacío, se borra.
+      let colorMarca;
+      if (color_marca !== undefined) {
+        const c = String(color_marca || "").trim();
+        if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) {
+          const err = new Error("El color de marca debe tener el formato #RRGGBB (por ejemplo #D8201F).");
+          err.statusCode = 400;
+          throw err;
+        }
+        colorMarca = c ? c.toUpperCase() : null;
+      }
+      let mensajeBienvenida;
+      if (mensaje_bienvenida !== undefined) {
+        const m = String(mensaje_bienvenida || "").trim();
+        if (m.length > 160) {
+          const err = new Error("El mensaje de bienvenida puede tener hasta 160 caracteres.");
+          err.statusCode = 400;
+          throw err;
+        }
+        mensajeBienvenida = m || null;
       }
 
       const ptoVtaNum =
@@ -802,6 +826,8 @@ class GestionController {
              horarios = ?,
              logo_url = CASE WHEN ? THEN ? ELSE logo_url END,
              descripcion_servicios = ?,
+             color_marca = CASE WHEN ? THEN ? ELSE color_marca END,
+             mensaje_bienvenida = CASE WHEN ? THEN ? ELSE mensaje_bienvenida END,
              cuit = COALESCE(?, cuit),
              condicion_iva = COALESCE(?, condicion_iva),
              pto_vta = COALESCE(?, pto_vta),
@@ -815,6 +841,10 @@ class GestionController {
           finalLogoUrl !== undefined ? 1 : 0,
           finalLogoUrl ?? null,
           descripcion_servicios || null,
+          colorMarca !== undefined ? 1 : 0,
+          colorMarca ?? null,
+          mensajeBienvenida !== undefined ? 1 : 0,
+          mensajeBienvenida ?? null,
           cuit !== undefined ? String(cuit).replace(/\D/g, "") || null : null,
           condicion_iva ? String(condicion_iva).trim() : null,
           ptoVtaNum,
