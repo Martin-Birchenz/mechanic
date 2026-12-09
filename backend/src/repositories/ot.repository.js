@@ -208,7 +208,7 @@ class OTRepository {
             JSON_OBJECT(
               'id', r.id,
               'stock_item_id', r.stock_item_id,
-              'codigo', r.codigo,
+              'codigo', COALESCE(r.codigo, (SELECT s.codigo FROM repuestos_stock s WHERE s.id = r.stock_item_id AND s.taller_id = ot.taller_id)),
               'descripcion', r.descripcion,
               'cantidad', r.cantidad,
               'costo_unitario', r.costo_unitario,
