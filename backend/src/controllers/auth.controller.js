@@ -17,7 +17,11 @@ class AuthController {
 
   async register(req, res, next) {
     try {
-      const result = await authService.register(req.body);
+      const result = await authService.register(req.body, {
+        rol: req.user.rol,
+        // req.tallerId: taller del token, o el taller en el que opera un SUPERADMIN (x-taller-id)
+        tallerId: req.tallerId,
+      });
       return res.status(201).json({
         status: "success",
         message: "Usuario registrado con éxito",

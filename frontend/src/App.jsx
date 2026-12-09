@@ -17,6 +17,8 @@ import Presupuestos from "./pages/admin/Presupuestos";
 import CalendarioOperativo from "./pages/admin/CalendarioOperativo";
 import ComprasVentasCtaCte from "./pages/admin/ComprasVentasCtaCte";
 
+const ADMIN_ROLES = ["ADMIN", "SUPERADMIN"];
+
 function RequireSuperAdmin({ children }) {
   const { user, isAuthenticated, loading } = useAuth();
   if (loading) return null;
@@ -61,18 +63,22 @@ export default function App() {
             <Route path="/admin/ordenes" element={<OrdenesTrabajo />} />
             <Route path="/admin/presupuestos" element={<Presupuestos />} />
             <Route path="/admin/clientes" element={<ClientesVehiculos />} />
-            <Route path="/admin/caja" element={<CajaDiaria />} />
             <Route path="/admin/stock" element={<StockRepuestos />} />
             <Route
               path="/admin/recordatorios"
               element={<RecordatoriosService />}
             />
             <Route path="/admin/calendario" element={<CalendarioOperativo />} />
-            <Route
-              path="/admin/compras-ventas"
-              element={<ComprasVentasCtaCte />}
-            />
-            <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
+
+            {/* Solo ADMIN / SUPERADMIN (el backend también lo exige) */}
+            <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>
+              <Route path="/admin/caja" element={<CajaDiaria />} />
+              <Route
+                path="/admin/compras-ventas"
+                element={<ComprasVentasCtaCte />}
+              />
+              <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
+            </Route>
             <Route
               path="/admin/tablero"
               element={<Navigate replace to="/admin/ordenes" />}

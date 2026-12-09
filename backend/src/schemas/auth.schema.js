@@ -11,10 +11,12 @@ const loginSchema = z.object({
 });
 
 const registerUsuarioSchema = z.object({
-  taller_id: z.number().int().positive("ID de taller inválido"),
+  // Opcional: un ADMIN siempre crea usuarios en su propio taller (sale del token).
+  // Solo un SUPERADMIN puede apuntar a otro taller con este campo.
+  taller_id: z.number().int().positive("ID de taller inválido").optional(),
   nombre: z.string().trim().min(2, "El nombre es requerido"),
-  email: z.string().email("Formato de email inválido").trim(),
-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres"),
+  email: z.string().trim().toLowerCase().email("Formato de email inválido"),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
   rol: z.enum(["ADMIN", "MECANICO"]).default("MECANICO"),
 });
 

@@ -1,0 +1,800 @@
+diff --git a/.gitignore b/.gitignore
+index e95b26a..08d3fae 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,2 +1,4 @@
+ **/.env
+ .env
++node_modules/
++dist/
+diff --git a/backend/package-lock.json b/backend/package-lock.json
+index c2c62a3..c77c860 100644
+--- a/backend/package-lock.json
++++ b/backend/package-lock.json
+@@ -15,6 +15,8 @@
+         "cors": "^2.8.6",
+         "dotenv": "^18.0.10",
+         "express": "^5.3.0",
++        "express-rate-limit": "^8.7.5",
++        "helmet": "^8.3.1",
+         "jsonwebtoken": "^9.0.3",
+         "multer": "^2.5.0",
+         "mysql2": "^3.24.6",
+@@ -614,6 +616,25 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/express-rate-limit": {
++      "version": "8.7.5",
++      "resolved": "https://registry.npmjs.org/express-rate-limit/-/express-rate-limit-8.7.5.tgz",
++      "integrity": "sha512-wi+v38cx2EqD0JnhE/e74o5tFqKWUOAPFJIgyEiqJ8v2MNpoOAA3kI2hXYOI+YM+HE5yqbdAlVxm2GqOIeYOgA==",
++      "license": "MIT",
++      "dependencies": {
++        "debug": "^4.4.3",
++        "ip-address": "^10.2.0"
++      },
++      "engines": {
++        "node": ">= 16"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/express-rate-limit"
++      },
++      "peerDependencies": {
++        "express": ">= 4.11"
++      }
++    },
+     "node_modules/extend": {
+       "version": "3.0.2",
+       "resolved": "https://registry.npmjs.org/extend/-/extend-3.0.2.tgz",
+@@ -890,6 +911,18 @@
+         "node": ">= 0.4"
+       }
+     },
++    "node_modules/helmet": {
++      "version": "8.3.1",
++      "resolved": "https://registry.npmjs.org/helmet/-/helmet-8.3.1.tgz",
++      "integrity": "sha512-lanF8Fty4Q28Mg8A6FVPhBTgtEb+grzFhwLyc2VzWqHUN7/i1BAeObw7ChDB4aN+hSQJmF+w+53wYpuEV851lg==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=18.0.0"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/EvanHahn"
++      }
++    },
+     "node_modules/http-errors": {
+       "version": "2.0.1",
+       "resolved": "https://registry.npmjs.org/http-errors/-/http-errors-2.0.1.tgz",
+@@ -952,6 +985,15 @@
+       "integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==",
+       "license": "ISC"
+     },
++    "node_modules/ip-address": {
++      "version": "10.7.7",
++      "resolved": "https://registry.npmjs.org/ip-address/-/ip-address-10.7.7.tgz",
++      "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 12"
++      }
++    },
+     "node_modules/ipaddr.js": {
+       "version": "1.9.1",
+       "resolved": "https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz",
+diff --git a/backend/package.json b/backend/package.json
+index f876cce..3839b23 100644
+--- a/backend/package.json
++++ b/backend/package.json
+@@ -18,6 +18,8 @@
+     "cors": "^2.8.6",
+     "dotenv": "^18.0.10",
+     "express": "^5.3.0",
++    "express-rate-limit": "^8.7.5",
++    "helmet": "^8.3.1",
+     "jsonwebtoken": "^9.0.3",
+     "multer": "^2.5.0",
+     "mysql2": "^3.24.6",
+diff --git a/backend/server.js b/backend/server.js
+index 42b8b42..3e8e2c2 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -1,4 +1,5 @@
+-require("dotenv").config();
++// Debe cargarse primero: valida variables obligatorias (JWT_SECRET) antes de arrancar.
++require("./src/config/env");
+ const app = require("./src/app");
+ const pool = require("./src/config/db");
+ 
+diff --git a/backend/src/app.js b/backend/src/app.js
+index 40b7420..58b6bf1 100644
+--- a/backend/src/app.js
++++ b/backend/src/app.js
+@@ -1,6 +1,11 @@
+ const express = require("express");
+ const cors = require("cors");
++const helmet = require("helmet");
+ const errorHandler = require("./middlewares/errorHandler");
++const {
++  apiLimiter,
++  publicLimiter,
++} = require("./middlewares/rateLimit.middleware");
+ 
+ const authRoutes = require("./routes/auth.routes.js");
+ const clienteVehiculoRoutes = require("./routes/cliente-vehiculo.routes");
+@@ -13,6 +18,13 @@ const presupuestoRoutes = require("./routes/presupuesto.routes");
+ 
+ const app = express();
+ 
++// La API corre detrás del proxy del hosting (Render). Sin esto, todos los clientes
++// compartirían la IP del proxy y el rate limiting bloquearía a todos juntos.
++// Si cambiás de hosting y hay más de un proxy delante, ajustá este número.
++app.set("trust proxy", 1);
++
++app.use(helmet());
++
+ const allowedOrigins = [
+   "http://localhost:5173",
+   "http://localhost:3000",
+@@ -59,11 +71,13 @@ app.get("/api/health", (req, res) => {
+     .json({ status: "success", message: "Taller SaaS API en línea" });
+ });
+ 
++app.use("/api", apiLimiter);
++
+ app.use("/api/auth", authRoutes);
+ app.use("/api/clientes-vehiculos", clienteVehiculoRoutes);
+ app.use("/api/ordenes", otRoutes);
+ app.use("/api/caja", cajaRoutes);
+-app.use("/api/public", portalRoutes);
++app.use("/api/public", publicLimiter, portalRoutes);
+ app.use("/api/superadmin", superAdminRoutes);
+ app.use("/api/gestion", gestionRoutes);
+ app.use("/api/presupuestos", presupuestoRoutes);
+diff --git a/backend/src/config/env.js b/backend/src/config/env.js
+new file mode 100644
+index 0000000..77a67e2
+--- /dev/null
++++ b/backend/src/config/env.js
+@@ -0,0 +1,32 @@
++require("dotenv").config();
++
++// El secreto de los tokens es obligatorio y no tiene valor por defecto:
++// con un secreto conocido cualquiera podría fabricar un token de SUPERADMIN.
++const JWT_SECRET = process.env.JWT_SECRET;
++
++if (!JWT_SECRET || !JWT_SECRET.trim()) {
++  console.error(
++    [
++      "",
++      "ERROR DE CONFIGURACION: falta la variable de entorno JWT_SECRET.",
++      "El servidor no arranca sin ella para no firmar tokens con un secreto conocido.",
++      "Generá uno con:",
++      "  node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"",
++      "y cargalo como JWT_SECRET en el .env local y en el panel de tu hosting (Render).",
++      "",
++    ].join("\n"),
++  );
++  process.exit(1);
++}
++
++if (JWT_SECRET.length < 32) {
++  console.warn(
++    "[env] AVISO: JWT_SECRET tiene menos de 32 caracteres. Usá uno largo y aleatorio.",
++  );
++}
++
++module.exports = {
++  JWT_SECRET,
++  JWT_ALGORITHM: "HS256",
++  JWT_EXPIRES_IN: "12h",
++};
+diff --git a/backend/src/controllers/auth.controller.js b/backend/src/controllers/auth.controller.js
+index bdf1cae..52e4cfe 100644
+--- a/backend/src/controllers/auth.controller.js
++++ b/backend/src/controllers/auth.controller.js
+@@ -17,7 +17,11 @@ class AuthController {
+ 
+   async register(req, res, next) {
+     try {
+-      const result = await authService.register(req.body);
++      const result = await authService.register(req.body, {
++        rol: req.user.rol,
++        // req.tallerId: taller del token, o el taller en el que opera un SUPERADMIN (x-taller-id)
++        tallerId: req.tallerId,
++      });
+       return res.status(201).json({
+         status: "success",
+         message: "Usuario registrado con éxito",
+diff --git a/backend/src/controllers/gestion.controller.js b/backend/src/controllers/gestion.controller.js
+index 15a482d..539b0f2 100644
+--- a/backend/src/controllers/gestion.controller.js
++++ b/backend/src/controllers/gestion.controller.js
+@@ -732,6 +732,15 @@ class GestionController {
+         "SELECT * FROM talleres WHERE id = ?",
+         [req.tallerId],
+       );
++
++      // Nunca devolver el certificado ni la clave privada de ARCA al navegador:
++      // este endpoint lo consulta cualquier usuario logueado, mecánicos incluidos.
++      if (taller) {
++        const { arca_cert_pem, arca_key_pem, ...tallerSeguro } = taller;
++        tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem);
++        return res.status(200).json({ status: "success", data: tallerSeguro });
++      }
++
+       return res.status(200).json({ status: "success", data: taller });
+     } catch (error) {
+       next(error);
+diff --git a/backend/src/controllers/superadmin.controller.js b/backend/src/controllers/superadmin.controller.js
+index ee94991..00fe5cb 100644
+--- a/backend/src/controllers/superadmin.controller.js
++++ b/backend/src/controllers/superadmin.controller.js
+@@ -25,7 +25,15 @@ class SuperAdminController {
+         FROM talleres t
+         ORDER BY t.id DESC
+       `);
+-      return res.status(200).json({ status: "success", data: rows });
++      // El certificado y la clave privada de ARCA no salen del servidor.
++      const data = rows.map(
++        // eslint-disable-next-line no-unused-vars
++        ({ arca_cert_pem, arca_key_pem, ...resto }) => ({
++          ...resto,
++          arca_configurado: Boolean(arca_cert_pem && arca_key_pem),
++        }),
++      );
++      return res.status(200).json({ status: "success", data });
+     } catch (error) {
+       next(error);
+     }
+diff --git a/backend/src/middlewares/auth.middleware.js b/backend/src/middlewares/auth.middleware.js
+index 1629bd0..2890430 100644
+--- a/backend/src/middlewares/auth.middleware.js
++++ b/backend/src/middlewares/auth.middleware.js
+@@ -1,4 +1,5 @@
+ const jwt = require("jsonwebtoken");
++const { JWT_SECRET, JWT_ALGORITHM } = require("../config/env");
+ 
+ const authenticate = (req, res, next) => {
+   const authHeader = req.headers.authorization;
+@@ -12,10 +13,9 @@ const authenticate = (req, res, next) => {
+   const token = authHeader.split(" ")[1];
+ 
+   try {
+-    const decoded = jwt.verify(
+-      token,
+-      process.env.JWT_SECRET || "default_jwt_secret_dev",
+-    );
++    const decoded = jwt.verify(token, JWT_SECRET, {
++      algorithms: [JWT_ALGORITHM],
++    });
+     req.user = decoded;
+ 
+     const overrideTallerId = req.headers["x-taller-id"];
+@@ -57,4 +57,11 @@ const authorizeRoles = (...allowedRoles) => {
+   };
+ };
+ 
+-module.exports = { authenticate, authorizeRoles };
++// Matriz de permisos:
++//  - ADMIN / SUPERADMIN: todo lo del taller (caja, finanzas, compras, facturación, configuración).
++//  - MECANICO: órdenes de trabajo, presupuestos, clientes y vehículos, stock (solo lectura),
++//    recordatorios y calendario.
++// Para darle a un rol acceso a otra ruta, cambiá solo el middleware en el archivo de rutas.
++const requireAdmin = authorizeRoles("ADMIN", "SUPERADMIN");
++
++module.exports = { authenticate, authorizeRoles, requireAdmin };
+diff --git a/backend/src/middlewares/rateLimit.middleware.js b/backend/src/middlewares/rateLimit.middleware.js
+new file mode 100644
+index 0000000..ae845af
+--- /dev/null
++++ b/backend/src/middlewares/rateLimit.middleware.js
+@@ -0,0 +1,70 @@
++const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
++
++const respuesta429 = (message) => ({ status: "error", message });
++
++const comunes = {
++  standardHeaders: "draft-7",
++  legacyHeaders: false,
++};
++
++// Límite general de toda la API por IP. Es un piso contra abuso, no una cuota de uso:
++// un taller con varios usuarios en la misma red no debería acercarse a este valor.
++const apiLimiter = rateLimit({
++  ...comunes,
++  windowMs: 60 * 1000,
++  limit: 300,
++  message: respuesta429(
++    "Demasiadas solicitudes. Esperá un momento e intentá de nuevo.",
++  ),
++});
++
++// Portal público (sin login): estado y historial por patente. Más estricto para dificultar
++// que alguien recorra patentes de a miles.
++const publicLimiter = rateLimit({
++  ...comunes,
++  windowMs: 60 * 1000,
++  limit: 40,
++  message: respuesta429(
++    "Demasiadas consultas seguidas. Esperá un minuto e intentá de nuevo.",
++  ),
++});
++
++// Login: solo cuentan los intentos fallidos (skipSuccessfulRequests), así un usuario que
++// entra bien nunca se bloquea a sí mismo.
++
++// Por IP: frena a quien prueba muchas cuentas desde un mismo lugar.
++const loginIpLimiter = rateLimit({
++  ...comunes,
++  windowMs: 15 * 60 * 1000,
++  limit: 30,
++  skipSuccessfulRequests: true,
++  message: respuesta429(
++    "Demasiados intentos de inicio de sesión. Probá de nuevo en 15 minutos.",
++  ),
++});
++
++// Por IP + email: bloqueo temporal de una cuenta tras 5 fallos desde el mismo lugar.
++// Incluye la IP a propósito: así un tercero no puede dejar afuera al dueño de la cuenta
++// repitiendo su email desde otro lado.
++const loginFailureLimiter = rateLimit({
++  ...comunes,
++  windowMs: 15 * 60 * 1000,
++  limit: 5,
++  skipSuccessfulRequests: true,
++  keyGenerator: (req) => {
++    const email = String(req.body?.email || "")
++      .trim()
++      .toLowerCase();
++    return `${ipKeyGenerator(req.ip)}|${email}`;
++  },
++  message: respuesta429(
++    "Demasiados intentos fallidos con esta cuenta. Probá de nuevo en 15 minutos.",
++  ),
++});
++
++module.exports = {
++  apiLimiter,
++  publicLimiter,
++  loginIpLimiter,
++  loginFailureLimiter,
++};
+diff --git a/backend/src/routes/auth.routes.js b/backend/src/routes/auth.routes.js
+index df57c83..606fe5e 100644
+--- a/backend/src/routes/auth.routes.js
++++ b/backend/src/routes/auth.routes.js
+@@ -1,7 +1,14 @@
+ const { Router } = require("express");
+ const authController = require("../controllers/auth.controller");
+ const validate = require("../middlewares/validate.middleware");
+-const { authenticate } = require("../middlewares/auth.middleware");
++const {
++  authenticate,
++  requireAdmin,
++} = require("../middlewares/auth.middleware");
++const {
++  loginFailureLimiter,
++  loginIpLimiter,
++} = require("../middlewares/rateLimit.middleware");
+ const {
+   loginSchema,
+   registerUsuarioSchema,
+@@ -9,12 +16,23 @@ const {
+ 
+ const router = Router();
+ 
+-router.post("/login", validate(loginSchema), (req, res, next) =>
+-  authController.login(req, res, next),
++// Los limiters corren después del parseo del body (app.use(express.json())) para poder
++// usar el email como parte de la clave. Solo cuentan los intentos fallidos.
++router.post(
++  "/login",
++  loginIpLimiter,
++  loginFailureLimiter,
++  validate(loginSchema),
++  (req, res, next) => authController.login(req, res, next),
+ );
+ 
+-router.post("/register", validate(registerUsuarioSchema), (req, res, next) =>
+-  authController.register(req, res, next),
++// Crear usuarios requiere sesión de ADMIN (de su taller) o SUPERADMIN.
++router.post(
++  "/register",
++  authenticate,
++  requireAdmin,
++  validate(registerUsuarioSchema),
++  (req, res, next) => authController.register(req, res, next),
+ );
+ 
+ router.get("/me", authenticate, (req, res, next) =>
+diff --git a/backend/src/routes/caja.routes.js b/backend/src/routes/caja.routes.js
+index d98a3e6..975aeb1 100644
+--- a/backend/src/routes/caja.routes.js
++++ b/backend/src/routes/caja.routes.js
+@@ -1,12 +1,15 @@
+ const { Router } = require("express");
+ const controller = require("../controllers/caja.controller");
+ const validate = require("../middlewares/validate.middleware");
+-const { authenticate } = require("../middlewares/auth.middleware");
++const {
++  authenticate,
++  requireAdmin,
++} = require("../middlewares/auth.middleware");
+ const { consultaCajaSchema } = require("../schemas/caja.schema");
+ 
+ const router = Router();
+ 
+-router.use(authenticate);
++router.use(authenticate, requireAdmin);
+ 
+ router.get("/diario", (req, res, next) => {
+   req.query = consultaCajaSchema.parse(req.query);
+diff --git a/backend/src/routes/gestion.routes.js b/backend/src/routes/gestion.routes.js
+index 71e73ef..1736cc2 100644
+--- a/backend/src/routes/gestion.routes.js
++++ b/backend/src/routes/gestion.routes.js
+@@ -1,22 +1,25 @@
+ const { Router } = require("express");
+ const gestionController = require("../controllers/gestion.controller");
+-const { authenticate } = require("../middlewares/auth.middleware");
++const {
++  authenticate,
++  requireAdmin,
++} = require("../middlewares/auth.middleware");
+ const { uploadImagen } = require("../middlewares/upload.middleware");
+ 
+ const router = Router();
+ router.use(authenticate);
+ 
+ // Egresos y Métricas
+-router.get("/egresos", (req, res, next) =>
++router.get("/egresos", requireAdmin, (req, res, next) =>
+   gestionController.listarEgresos(req, res, next),
+ );
+-router.post("/egresos", (req, res, next) =>
++router.post("/egresos", requireAdmin, (req, res, next) =>
+   gestionController.crearEgreso(req, res, next),
+ );
+-router.delete("/egresos/:id", (req, res, next) =>
++router.delete("/egresos/:id", requireAdmin, (req, res, next) =>
+   gestionController.eliminarEgreso(req, res, next),
+ );
+-router.get("/metricas", (req, res, next) =>
++router.get("/metricas", requireAdmin, (req, res, next) =>
+   gestionController.metricasMensuales(req, res, next),
+ );
+ 
+@@ -24,33 +27,33 @@ router.get("/metricas", (req, res, next) =>
+ router.get("/stock", (req, res, next) =>
+   gestionController.listarStock(req, res, next),
+ );
+-router.post("/stock", uploadImagen.single("foto"), (req, res, next) =>
++router.post("/stock", requireAdmin, uploadImagen.single("foto"), (req, res, next) =>
+   gestionController.crearRepuesto(req, res, next),
+ );
+-router.patch("/stock/:id", uploadImagen.single("foto"), (req, res, next) =>
++router.patch("/stock/:id", requireAdmin, uploadImagen.single("foto"), (req, res, next) =>
+   gestionController.ajustarStock(req, res, next),
+ );
+-router.delete("/stock/:id", (req, res, next) =>
++router.delete("/stock/:id", requireAdmin, (req, res, next) =>
+   gestionController.eliminarRepuesto(req, res, next),
+ );
+ 
+ // Proveedores, Compras y Ventas de Mostrador
+-router.get("/proveedores", (req, res, next) =>
++router.get("/proveedores", requireAdmin, (req, res, next) =>
+   gestionController.listarProveedores(req, res, next),
+ );
+-router.post("/proveedores", (req, res, next) =>
++router.post("/proveedores", requireAdmin, (req, res, next) =>
+   gestionController.crearProveedor(req, res, next),
+ );
+-router.get("/compras", (req, res, next) =>
++router.get("/compras", requireAdmin, (req, res, next) =>
+   gestionController.listarCompras(req, res, next),
+ );
+-router.post("/compras", (req, res, next) =>
++router.post("/compras", requireAdmin, (req, res, next) =>
+   gestionController.crearCompra(req, res, next),
+ );
+-router.get("/ventas-mostrador", (req, res, next) =>
++router.get("/ventas-mostrador", requireAdmin, (req, res, next) =>
+   gestionController.listarVentasMostrador(req, res, next),
+ );
+-router.post("/ventas-mostrador", (req, res, next) =>
++router.post("/ventas-mostrador", requireAdmin, (req, res, next) =>
+   gestionController.crearVentaMostrador(req, res, next),
+ );
+ 
+@@ -69,7 +72,7 @@ router.patch("/recordatorios/:id/contactado", (req, res, next) =>
+ router.get("/mi-taller", (req, res, next) =>
+   gestionController.obtenerMiTaller(req, res, next),
+ );
+-router.put("/mi-taller", uploadImagen.single("logo"), (req, res, next) =>
++router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), (req, res, next) =>
+   gestionController.actualizarMiTaller(req, res, next),
+ );
+ 
+@@ -90,7 +93,7 @@ router.get("/vehiculos-lista", async (req, res, next) => {
+   }
+ });
+ 
+-router.get("/pagos", (req, res, next) =>
++router.get("/pagos", requireAdmin, (req, res, next) =>
+   gestionController.listarPagosPorFecha(req, res, next),
+ );
+ 
+diff --git a/backend/src/routes/ot.routes.js b/backend/src/routes/ot.routes.js
+index 0acab10..bda0660 100644
+--- a/backend/src/routes/ot.routes.js
++++ b/backend/src/routes/ot.routes.js
+@@ -1,7 +1,10 @@
+ const { Router } = require("express");
+ const controller = require("../controllers/ot.controller");
+ const validate = require("../middlewares/validate.middleware");
+-const { authenticate } = require("../middlewares/auth.middleware");
++const {
++  authenticate,
++  requireAdmin,
++} = require("../middlewares/auth.middleware");
+ const {
+   crearOTSchema,
+   cambiarEstadoSchema,
+@@ -24,8 +27,12 @@ router.patch("/:id/estado", validate(cambiarEstadoSchema), (req, res, next) =>
+   controller.cambiarEstado(req, res, next),
+ );
+ 
+-router.post("/:id/pagos", validate(registrarPagoSchema), (req, res, next) =>
+-  controller.registrarCobro(req, res, next),
++router.post(
++  "/:id/pagos",
++  requireAdmin,
++  validate(registrarPagoSchema),
++  (req, res, next) =>
++    controller.registrarCobro(req, res, next),
+ );
+ 
+ router.get("/", (req, res, next) => controller.listar(req, res, next));
+@@ -34,7 +41,7 @@ router.post("/:id/fotos", uploadImagen.array("fotos", 10), (req, res, next) =>
+   controller.agregarFotos(req, res, next),
+ );
+ 
+-router.post("/:id/facturar-arca", (req, res, next) =>
++router.post("/:id/facturar-arca", requireAdmin, (req, res, next) =>
+   controller.facturarArca(req, res, next),
+ );
+ 
+diff --git a/backend/src/schemas/auth.schema.js b/backend/src/schemas/auth.schema.js
+index ac8b655..261df69 100644
+--- a/backend/src/schemas/auth.schema.js
++++ b/backend/src/schemas/auth.schema.js
+@@ -11,10 +11,12 @@ const loginSchema = z.object({
+ });
+ 
+ const registerUsuarioSchema = z.object({
+-  taller_id: z.number().int().positive("ID de taller inválido"),
++  // Opcional: un ADMIN siempre crea usuarios en su propio taller (sale del token).
++  // Solo un SUPERADMIN puede apuntar a otro taller con este campo.
++  taller_id: z.number().int().positive("ID de taller inválido").optional(),
+   nombre: z.string().trim().min(2, "El nombre es requerido"),
+-  email: z.string().email("Formato de email inválido").trim(),
+-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres"),
++  email: z.string().trim().toLowerCase().email("Formato de email inválido"),
++  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
+   rol: z.enum(["ADMIN", "MECANICO"]).default("MECANICO"),
+ });
+ 
+diff --git a/backend/src/services/auth.service.js b/backend/src/services/auth.service.js
+index 29a3720..3744ede 100644
+--- a/backend/src/services/auth.service.js
++++ b/backend/src/services/auth.service.js
+@@ -1,6 +1,18 @@
+ const bcrypt = require("bcryptjs");
+ const jwt = require("jsonwebtoken");
++const pool = require("../config/db");
+ const userRepository = require("../repositories/user.repository");
++const {
++  JWT_SECRET,
++  JWT_ALGORITHM,
++  JWT_EXPIRES_IN,
++} = require("../config/env");
++
++function httpError(message, statusCode) {
++  const error = new Error(message);
++  error.statusCode = statusCode;
++  return error;
++}
+ 
+ class AuthService {
+   async login(email, password) {
+@@ -34,11 +46,10 @@ class AuthService {
+       rol: user.rol,
+     };
+ 
+-    const token = jwt.sign(
+-      payload,
+-      process.env.JWT_SECRET || "default_jwt_secret_dev",
+-      { expiresIn: "12h" },
+-    );
++    const token = jwt.sign(payload, JWT_SECRET, {
++      algorithm: JWT_ALGORITHM,
++      expiresIn: JWT_EXPIRES_IN,
++    });
+ 
+     return {
+       token,
+@@ -53,19 +64,41 @@ class AuthService {
+     };
+   }
+ 
+-  async register(data) {
++  // Solo lo invocan usuarios autenticados con rol ADMIN o SUPERADMIN (ver auth.routes).
++  // - ADMIN: crea usuarios únicamente dentro de su propio taller; el taller sale del token.
++  // - SUPERADMIN: puede indicar taller_id en el body, o usa el taller con el que está operando.
++  async register(data, actor) {
++    const esSuperAdmin = actor.rol === "SUPERADMIN";
++
++    let tallerId = actor.tallerId;
++    if (data.taller_id !== undefined) {
++      if (!esSuperAdmin && data.taller_id !== actor.tallerId) {
++        throw httpError(
++          "No tenés permiso para crear usuarios en otro taller",
++          403,
++        );
++      }
++      tallerId = data.taller_id;
++    }
++
++    const [[taller]] = await pool.query(
++      "SELECT id FROM talleres WHERE id = ? AND deleted_at IS NULL LIMIT 1",
++      [tallerId],
++    );
++    if (!taller) {
++      throw httpError("Taller no encontrado", 404);
++    }
++
+     const existing = await userRepository.findByEmail(data.email);
+     if (existing) {
+-      const error = new Error(`El email ${data.email} ya está registrado`);
+-      error.statusCode = 409;
+-      throw error;
++      throw httpError(`El email ${data.email} ya está registrado`, 409);
+     }
+ 
+     const salt = await bcrypt.genSalt(10);
+     const password_hash = await bcrypt.hash(data.password, salt);
+ 
+     const insertId = await userRepository.create({
+-      taller_id: data.taller_id,
++      taller_id: tallerId,
+       nombre: data.nombre,
+       email: data.email,
+       password_hash,
+@@ -74,7 +107,7 @@ class AuthService {
+ 
+     return {
+       id: insertId,
+-      taller_id: data.taller_id,
++      taller_id: tallerId,
+       nombre: data.nombre,
+       email: data.email,
+       rol: data.rol,
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 1a53f03..8b1885d 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -17,6 +17,8 @@ import Presupuestos from "./pages/admin/Presupuestos";
+ import CalendarioOperativo from "./pages/admin/CalendarioOperativo";
+ import ComprasVentasCtaCte from "./pages/admin/ComprasVentasCtaCte";
+ 
++const ADMIN_ROLES = ["ADMIN", "SUPERADMIN"];
++
+ function RequireSuperAdmin({ children }) {
+   const { user, isAuthenticated, loading } = useAuth();
+   if (loading) return null;
+@@ -61,18 +63,22 @@ export default function App() {
+             <Route path="/admin/ordenes" element={<OrdenesTrabajo />} />
+             <Route path="/admin/presupuestos" element={<Presupuestos />} />
+             <Route path="/admin/clientes" element={<ClientesVehiculos />} />
+-            <Route path="/admin/caja" element={<CajaDiaria />} />
+             <Route path="/admin/stock" element={<StockRepuestos />} />
+             <Route
+               path="/admin/recordatorios"
+               element={<RecordatoriosService />}
+             />
+             <Route path="/admin/calendario" element={<CalendarioOperativo />} />
+-            <Route
+-              path="/admin/compras-ventas"
+-              element={<ComprasVentasCtaCte />}
+-            />
+-            <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
++
++            {/* Solo ADMIN / SUPERADMIN (el backend también lo exige) */}
++            <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>
++              <Route path="/admin/caja" element={<CajaDiaria />} />
++              <Route
++                path="/admin/compras-ventas"
++                element={<ComprasVentasCtaCte />}
++              />
++              <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
++            </Route>
+             <Route
+               path="/admin/tablero"
+               element={<Navigate replace to="/admin/ordenes" />}
+diff --git a/frontend/src/components/AdminNavbar.jsx b/frontend/src/components/AdminNavbar.jsx
+index ccfb240..f2f647d 100644
+--- a/frontend/src/components/AdminNavbar.jsx
++++ b/frontend/src/components/AdminNavbar.jsx
+@@ -44,16 +44,17 @@ export default function AdminNavbar() {
+     navigate("/login");
+   };
+ 
+-  const mainNavItems = [
++  const allMainNavItems = [
+     { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
+     { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
+     { to: "/admin/clientes", label: "Clientes", icon: Users },
+-    { to: "/admin/caja", label: "Caja", icon: DollarSign },
++    { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
+     { to: "/admin/stock", label: "Stock", icon: Package },
+     {
+       to: "/admin/compras-ventas",
+       label: "Compras / Cta. Cte.",
+       icon: Truck,
++      adminOnly: true,
+     },
+     {
+       to: "/admin/recordatorios",
+@@ -62,11 +63,22 @@ export default function AdminNavbar() {
+     },
+   ];
+ 
+-  const secondaryNavItems = [
++  const allSecondaryNavItems = [
+     { to: "/admin/calendario", label: "Calendario", icon: CalendarDays },
+-    { to: "/admin/mi-taller", label: "Mi Taller", icon: Settings },
++    {
++      to: "/admin/mi-taller",
++      label: "Mi Taller",
++      icon: Settings,
++      adminOnly: true,
++    },
+   ];
+ 
++  // El mecánico no ve las secciones de plata ni la configuración del taller.
++  const puedeVerAdmin = user?.rol === "ADMIN" || user?.rol === "SUPERADMIN";
++  const visible = (item) => !item.adminOnly || puedeVerAdmin;
++  const mainNavItems = allMainNavItems.filter(visible);
++  const secondaryNavItems = allSecondaryNavItems.filter(visible);
++
+   const allNavItems = [...mainNavItems, ...secondaryNavItems];
+   const isSecondaryActive = secondaryNavItems.some((item) =>
+     location.pathname.startsWith(item.to),
+diff --git a/frontend/src/components/ProtectedRoute.jsx b/frontend/src/components/ProtectedRoute.jsx
+index 5c1f279..f816847 100644
+--- a/frontend/src/components/ProtectedRoute.jsx
++++ b/frontend/src/components/ProtectedRoute.jsx
+@@ -1,8 +1,10 @@
+ import { Navigate, Outlet } from "react-router-dom";
+ import { useAuth } from "../context/AuthContext";
+ 
+-export default function ProtectedRoute() {
+-  const { isAuthenticated, loading } = useAuth();
++// `roles` es opcional: si se pasa, solo esos roles pueden ver la ruta.
++// El backend igual valida cada request; esto evita mostrar pantallas que van a dar 403.
++export default function ProtectedRoute({ roles }) {
++  const { isAuthenticated, loading, user } = useAuth();
+ 
+   if (loading) {
+     return (
+@@ -16,5 +18,9 @@ export default function ProtectedRoute() {
+     return <Navigate to="/login" replace />;
+   }
+ 
++  if (roles && !roles.includes(user?.rol)) {
++    return <Navigate to="/admin/ordenes" replace />;
++  }
++
+   return <Outlet />;
+ }

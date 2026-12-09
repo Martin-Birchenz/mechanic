@@ -1,8 +1,10 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-export default function ProtectedRoute() {
-  const { isAuthenticated, loading } = useAuth();
+// `roles` es opcional: si se pasa, solo esos roles pueden ver la ruta.
+// El backend igual valida cada request; esto evita mostrar pantallas que van a dar 403.
+export default function ProtectedRoute({ roles }) {
+  const { isAuthenticated, loading, user } = useAuth();
 
   if (loading) {
     return (
@@ -14,6 +16,10 @@ export default function ProtectedRoute() {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (roles && !roles.includes(user?.rol)) {
+    return <Navigate to="/admin/ordenes" replace />;
   }
 
   return <Outlet />;

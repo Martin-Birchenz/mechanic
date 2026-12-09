@@ -1,4 +1,5 @@
-require("dotenv").config();
+// Debe cargarse primero: valida variables obligatorias (JWT_SECRET) antes de arrancar.
+require("./src/config/env");
 const app = require("./src/app");
 const pool = require("./src/config/db");
 

@@ -1,22 +1,25 @@
 const { Router } = require("express");
 const gestionController = require("../controllers/gestion.controller");
-const { authenticate } = require("../middlewares/auth.middleware");
+const {
+  authenticate,
+  requireAdmin,
+} = require("../middlewares/auth.middleware");
 const { uploadImagen } = require("../middlewares/upload.middleware");
 
 const router = Router();
 router.use(authenticate);
 
 // Egresos y Métricas
-router.get("/egresos", (req, res, next) =>
+router.get("/egresos", requireAdmin, (req, res, next) =>
   gestionController.listarEgresos(req, res, next),
 );
-router.post("/egresos", (req, res, next) =>
+router.post("/egresos", requireAdmin, (req, res, next) =>
   gestionController.crearEgreso(req, res, next),
 );
-router.delete("/egresos/:id", (req, res, next) =>
+router.delete("/egresos/:id", requireAdmin, (req, res, next) =>
   gestionController.eliminarEgreso(req, res, next),
 );
-router.get("/metricas", (req, res, next) =>
+router.get("/metricas", requireAdmin, (req, res, next) =>
   gestionController.metricasMensuales(req, res, next),
 );
 
@@ -24,33 +27,33 @@ router.get("/metricas", (req, res, next) =>
 router.get("/stock", (req, res, next) =>
   gestionController.listarStock(req, res, next),
 );
-router.post("/stock", uploadImagen.single("foto"), (req, res, next) =>
+router.post("/stock", requireAdmin, uploadImagen.single("foto"), (req, res, next) =>
   gestionController.crearRepuesto(req, res, next),
 );
-router.patch("/stock/:id", uploadImagen.single("foto"), (req, res, next) =>
+router.patch("/stock/:id", requireAdmin, uploadImagen.single("foto"), (req, res, next) =>
   gestionController.ajustarStock(req, res, next),
 );
-router.delete("/stock/:id", (req, res, next) =>
+router.delete("/stock/:id", requireAdmin, (req, res, next) =>
   gestionController.eliminarRepuesto(req, res, next),
 );
 
 // Proveedores, Compras y Ventas de Mostrador
-router.get("/proveedores", (req, res, next) =>
+router.get("/proveedores", requireAdmin, (req, res, next) =>
   gestionController.listarProveedores(req, res, next),
 );
-router.post("/proveedores", (req, res, next) =>
+router.post("/proveedores", requireAdmin, (req, res, next) =>
   gestionController.crearProveedor(req, res, next),
 );
-router.get("/compras", (req, res, next) =>
+router.get("/compras", requireAdmin, (req, res, next) =>
   gestionController.listarCompras(req, res, next),
 );
-router.post("/compras", (req, res, next) =>
+router.post("/compras", requireAdmin, (req, res, next) =>
   gestionController.crearCompra(req, res, next),
 );
-router.get("/ventas-mostrador", (req, res, next) =>
+router.get("/ventas-mostrador", requireAdmin, (req, res, next) =>
   gestionController.listarVentasMostrador(req, res, next),
 );
-router.post("/ventas-mostrador", (req, res, next) =>
+router.post("/ventas-mostrador", requireAdmin, (req, res, next) =>
   gestionController.crearVentaMostrador(req, res, next),
 );
 
@@ -69,7 +72,7 @@ router.patch("/recordatorios/:id/contactado", (req, res, next) =>
 router.get("/mi-taller", (req, res, next) =>
   gestionController.obtenerMiTaller(req, res, next),
 );
-router.put("/mi-taller", uploadImagen.single("logo"), (req, res, next) =>
+router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), (req, res, next) =>
   gestionController.actualizarMiTaller(req, res, next),
 );
 
@@ -90,7 +93,7 @@ router.get("/vehiculos-lista", async (req, res, next) => {
   }
 });
 
-router.get("/pagos", (req, res, next) =>
+router.get("/pagos", requireAdmin, (req, res, next) =>
   gestionController.listarPagosPorFecha(req, res, next),
 );
 

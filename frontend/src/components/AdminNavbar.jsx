@@ -44,16 +44,17 @@ export default function AdminNavbar() {
     navigate("/login");
   };
 
-  const mainNavItems = [
+  const allMainNavItems = [
     { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
     { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
     { to: "/admin/clientes", label: "Clientes", icon: Users },
-    { to: "/admin/caja", label: "Caja", icon: DollarSign },
+    { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
     { to: "/admin/stock", label: "Stock", icon: Package },
     {
       to: "/admin/compras-ventas",
       label: "Compras / Cta. Cte.",
       icon: Truck,
+      adminOnly: true,
     },
     {
       to: "/admin/recordatorios",
@@ -62,10 +63,21 @@ export default function AdminNavbar() {
     },
   ];
 
-  const secondaryNavItems = [
+  const allSecondaryNavItems = [
     { to: "/admin/calendario", label: "Calendario", icon: CalendarDays },
-    { to: "/admin/mi-taller", label: "Mi Taller", icon: Settings },
+    {
+      to: "/admin/mi-taller",
+      label: "Mi Taller",
+      icon: Settings,
+      adminOnly: true,
+    },
   ];
+
+  // El mecánico no ve las secciones de plata ni la configuración del taller.
+  const puedeVerAdmin = user?.rol === "ADMIN" || user?.rol === "SUPERADMIN";
+  const visible = (item) => !item.adminOnly || puedeVerAdmin;
+  const mainNavItems = allMainNavItems.filter(visible);
+  const secondaryNavItems = allSecondaryNavItems.filter(visible);
 
   const allNavItems = [...mainNavItems, ...secondaryNavItems];
   const isSecondaryActive = secondaryNavItems.some((item) =>

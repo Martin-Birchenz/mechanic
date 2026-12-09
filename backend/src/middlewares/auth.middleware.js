@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { JWT_SECRET, JWT_ALGORITHM } = require("../config/env");
 
 const authenticate = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -12,10 +13,9 @@ const authenticate = (req, res, next) => {
   const token = authHeader.split(" ")[1];
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || "default_jwt_secret_dev",
-    );
+    const decoded = jwt.verify(token, JWT_SECRET, {
+      algorithms: [JWT_ALGORITHM],
+    });
     req.user = decoded;
 
     const overrideTallerId = req.headers["x-taller-id"];
@@ -57,4 +57,11 @@ const authorizeRoles = (...allowedRoles) => {
   };
 };
 
-module.exports = { authenticate, authorizeRoles };
+// Matriz de permisos:
+//  - ADMIN / SUPERADMIN: todo lo del taller (caja, finanzas, compras, facturación, configuración).
+//  - MECANICO: órdenes de trabajo, presupuestos, clientes y vehículos, stock (solo lectura),
+//    recordatorios y calendario.
+// Para darle a un rol acceso a otra ruta, cambiá solo el middleware en el archivo de rutas.
+const requireAdmin = authorizeRoles("ADMIN", "SUPERADMIN");
+
+module.exports = { authenticate, authorizeRoles, requireAdmin };

@@ -732,6 +732,15 @@ class GestionController {
         "SELECT * FROM talleres WHERE id = ?",
         [req.tallerId],
       );
+
+      // Nunca devolver el certificado ni la clave privada de ARCA al navegador:
+      // este endpoint lo consulta cualquier usuario logueado, mecánicos incluidos.
+      if (taller) {
+        const { arca_cert_pem, arca_key_pem, ...tallerSeguro } = taller;
+        tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem);
+        return res.status(200).json({ status: "success", data: tallerSeguro });
+      }
+
       return res.status(200).json({ status: "success", data: taller });
     } catch (error) {
       next(error);

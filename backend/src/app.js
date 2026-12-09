@@ -1,6 +1,11 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 const errorHandler = require("./middlewares/errorHandler");
+const {
+  apiLimiter,
+  publicLimiter,
+} = require("./middlewares/rateLimit.middleware");
 
 const authRoutes = require("./routes/auth.routes.js");
 const clienteVehiculoRoutes = require("./routes/cliente-vehiculo.routes");
@@ -12,6 +17,13 @@ const gestionRoutes = require("./routes/gestion.routes");
 const presupuestoRoutes = require("./routes/presupuesto.routes");
 
 const app = express();
+
+// La API corre detrás del proxy del hosting (Render). Sin esto, todos los clientes
+// compartirían la IP del proxy y el rate limiting bloquearía a todos juntos.
+// Si cambiás de hosting y hay más de un proxy delante, ajustá este número.
+app.set("trust proxy", 1);
+
+app.use(helmet());
 
 const allowedOrigins = [
   "http://localhost:5173",
@@ -59,11 +71,13 @@ app.get("/api/health", (req, res) => {
     .json({ status: "success", message: "Taller SaaS API en línea" });
 });
 
+app.use("/api", apiLimiter);
+
 app.use("/api/auth", authRoutes);
 app.use("/api/clientes-vehiculos", clienteVehiculoRoutes);
 app.use("/api/ordenes", otRoutes);
 app.use("/api/caja", cajaRoutes);
-app.use("/api/public", portalRoutes);
+app.use("/api/public", publicLimiter, portalRoutes);
 app.use("/api/superadmin", superAdminRoutes);
 app.use("/api/gestion", gestionRoutes);
 app.use("/api/presupuestos", presupuestoRoutes);

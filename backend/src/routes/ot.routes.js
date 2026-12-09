@@ -1,7 +1,10 @@
 const { Router } = require("express");
 const controller = require("../controllers/ot.controller");
 const validate = require("../middlewares/validate.middleware");
-const { authenticate } = require("../middlewares/auth.middleware");
+const {
+  authenticate,
+  requireAdmin,
+} = require("../middlewares/auth.middleware");
 const {
   crearOTSchema,
   cambiarEstadoSchema,
@@ -24,8 +27,12 @@ router.patch("/:id/estado", validate(cambiarEstadoSchema), (req, res, next) =>
   controller.cambiarEstado(req, res, next),
 );
 
-router.post("/:id/pagos", validate(registrarPagoSchema), (req, res, next) =>
-  controller.registrarCobro(req, res, next),
+router.post(
+  "/:id/pagos",
+  requireAdmin,
+  validate(registrarPagoSchema),
+  (req, res, next) =>
+    controller.registrarCobro(req, res, next),
 );
 
 router.get("/", (req, res, next) => controller.listar(req, res, next));
@@ -34,7 +41,7 @@ router.post("/:id/fotos", uploadImagen.array("fotos", 10), (req, res, next) =>
   controller.agregarFotos(req, res, next),
 );
 
-router.post("/:id/facturar-arca", (req, res, next) =>
+router.post("/:id/facturar-arca", requireAdmin, (req, res, next) =>
   controller.facturarArca(req, res, next),
 );
 

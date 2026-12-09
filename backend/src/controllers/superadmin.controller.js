@@ -25,7 +25,15 @@ class SuperAdminController {
         FROM talleres t
         ORDER BY t.id DESC
       `);
-      return res.status(200).json({ status: "success", data: rows });
+      // El certificado y la clave privada de ARCA no salen del servidor.
+      const data = rows.map(
+        // eslint-disable-next-line no-unused-vars
+        ({ arca_cert_pem, arca_key_pem, ...resto }) => ({
+          ...resto,
+          arca_configurado: Boolean(arca_cert_pem && arca_key_pem),
+        }),
+      );
+      return res.status(200).json({ status: "success", data });
     } catch (error) {
       next(error);
     }
