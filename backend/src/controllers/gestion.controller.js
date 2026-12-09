@@ -354,6 +354,37 @@ class GestionController {
     }
   }
 
+  // Aumento (o baja) masivo de precios de venta por porcentaje, para un tipo de ítem.
+  async ajustarPreciosPorcentaje(req, res, next) {
+    try {
+      const tipo = String(req.body?.tipo || "").toUpperCase();
+      const porcentaje = Number(req.body?.porcentaje);
+      if (!["MANO_DE_OBRA", "REPUESTO", "LUBRICANTE"].includes(tipo)) {
+        const err = new Error("Elegí el tipo de ítem a actualizar");
+        err.statusCode = 400;
+        throw err;
+      }
+      if (!Number.isFinite(porcentaje) || porcentaje === 0 || porcentaje < -50 || porcentaje > 100) {
+        const err = new Error("El porcentaje debe ser distinto de 0 y estar entre -50 y 100");
+        err.statusCode = 400;
+        throw err;
+      }
+      const [result] = await pool.query(
+        `UPDATE repuestos_stock
+            SET precio_venta = ROUND(precio_venta * (1 + ? / 100), 0)
+          WHERE taller_id = ? AND tipo = ?`,
+        [porcentaje, req.tallerId, tipo],
+      );
+      return res.status(200).json({
+        status: "success",
+        message: `Precios actualizados (${porcentaje > 0 ? "+" : ""}${porcentaje}%)`,
+        data: { actualizados: result.affectedRows ?? 0 },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async eliminarRepuesto(req, res, next) {
     try {
       await pool.query(
