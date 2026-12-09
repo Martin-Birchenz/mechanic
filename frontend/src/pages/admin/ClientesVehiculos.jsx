@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
+import CuentaCliente from "../../components/CuentaCliente";
 import {
   Search,
   Car,
@@ -969,6 +970,8 @@ export default function ClientesVehiculos() {
                 )}
               </div>
             </div>
+
+            {esAdmin && <CuentaCliente clienteId={ficha.vehiculo.cliente_id} />}
 
             <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs text-xs">
               <h3 className="text-sm font-black text-stone-900 mb-3 flex items-center gap-1.5">

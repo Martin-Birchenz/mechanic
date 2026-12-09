@@ -16,6 +16,11 @@ const router = Router();
 
 router.use(authenticate);
 
+// Cuenta del cliente (cobros y deuda): solo administradores.
+router.get("/cliente/:clienteId/cuenta", requireAdmin, (req, res, next) =>
+  controller.obtenerCuenta(req, res, next),
+);
+
 router.get("/patente/:patente", (req, res, next) =>
   controller.obtenerPorPatente(req, res, next),
 );
