@@ -24,7 +24,7 @@ const CONTACTO = {
   nombre: "Martín Birchenz",
   // Número con código de país y sin signos. Ejemplo: "5493435123456".
   // Si lo dejás vacío, el botón de contacto no se muestra.
-  whatsapp: "",
+  whatsapp: "5493435611122",
 };
 
 const TALLER = "Mecánica Fischer";
