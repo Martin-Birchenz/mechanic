@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
   Search,
@@ -75,6 +76,9 @@ export default function ClientesVehiculos() {
   const [loadingFicha, setLoadingFicha] = useState(false);
   const [error, setError] = useState(null);
   const [copiadoOk, setCopiadoOk] = useState(false);
+  const [avisoLink, setAvisoLink] = useState(null);
+  const { user } = useAuth();
+  const esAdmin = user?.rol === "ADMIN" || user?.rol === "SUPERADMIN";
   const [vistaTabla, setVistaTabla] = useState(false);
 
   // Modal Crear
@@ -175,6 +179,56 @@ export default function ClientesVehiculos() {
       } else {
         setError("No se pudo generar el enlace del historial.");
       }
+    }
+  };
+
+  const mostrarAvisoLink = (texto) => {
+    setAvisoLink(texto);
+    setTimeout(() => setAvisoLink(null), 5000);
+  };
+
+  // Genera un link nuevo y deja de funcionar el anterior (por ejemplo, si el cliente lo compartió).
+  const handleRegenerarLinkHistorial = async () => {
+    const vehiculoId = ficha?.vehiculo?.vehiculo_id;
+    if (!vehiculoId) return;
+    const seguro = window.confirm(
+      "Se va a generar un link nuevo y el anterior va a dejar de funcionar.\n\nSi ya se lo mandaste al cliente, tenés que enviarle el nuevo. ¿Continuar?",
+    );
+    if (!seguro) return;
+    try {
+      const res = await apiFetch(
+        `/clientes-vehiculos/${vehiculoId}/link-historial/regenerar`,
+        { method: "POST" },
+      );
+      const link = `${window.location.origin}${res.data.ruta}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        mostrarAvisoLink(
+          "Link nuevo generado y copiado. El anterior ya no funciona.",
+        );
+      } catch {
+        window.prompt("Link nuevo (copialo):", link);
+      }
+    } catch (err) {
+      setError(err.message || "No se pudo generar el link nuevo.");
+    }
+  };
+
+  // Anula el link sin crear otro: nadie puede entrar hasta que se pida uno nuevo.
+  const handleAnularLinkHistorial = async () => {
+    const vehiculoId = ficha?.vehiculo?.vehiculo_id;
+    if (!vehiculoId) return;
+    const seguro = window.confirm(
+      "El link actual va a dejar de funcionar y el cliente ya no va a poder ver el historial con él. ¿Anularlo?",
+    );
+    if (!seguro) return;
+    try {
+      await apiFetch(`/clientes-vehiculos/${vehiculoId}/link-historial`, {
+        method: "DELETE",
+      });
+      mostrarAvisoLink("Link anulado. El cliente ya no puede entrar con él.");
+    } catch (err) {
+      setError(err.message || "No se pudo anular el link.");
     }
   };
 
@@ -616,6 +670,13 @@ export default function ClientesVehiculos() {
             </div>
           )}
 
+          {avisoLink && (
+            <div className="mt-3 bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-3.5 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-bold">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{avisoLink}</span>
+            </div>
+          )}
+
           {copiadoOk && (
             <div className="mt-3 bg-emerald-100 border-l-4 border-emerald-600 text-emerald-900 px-3.5 py-2.5 rounded-r-lg flex items-center gap-2 text-xs font-bold">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -837,6 +898,26 @@ export default function ClientesVehiculos() {
                     <Link2 className="w-3.5 h-3.5" />
                     Copiar Link Público
                   </button>
+                  {esAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleRegenerarLinkHistorial}
+                        title="Genera un link nuevo; el anterior deja de funcionar"
+                        className="bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 font-extrabold text-xs px-3 py-2 rounded-lg cursor-pointer"
+                      >
+                        Link nuevo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAnularLinkHistorial}
+                        title="Anula el link actual sin crear otro"
+                        className="bg-white hover:bg-red-50 text-red-800 border border-red-300 font-extrabold text-xs px-3 py-2 rounded-lg cursor-pointer"
+                      >
+                        Anular link
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 

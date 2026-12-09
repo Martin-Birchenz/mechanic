@@ -23,6 +23,37 @@ class ClienteVehiculoController {
     }
   }
 
+  async regenerarLinkHistorial(req, res, next) {
+    try {
+      const data = await publicLinkService.regenerarLinkHistorial(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({
+        status: "success",
+        message: "Link nuevo generado. El anterior ya no funciona.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async revocarLinkHistorial(req, res, next) {
+    try {
+      await publicLinkService.revocarLinkHistorial(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({
+        status: "success",
+        message: "Link anulado. El cliente ya no puede entrar con él.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async obtenerPorPatente(req, res, next) {
     try {
       const { patente } = req.params;

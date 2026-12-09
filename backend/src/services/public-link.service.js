@@ -55,6 +55,46 @@ async function obtenerOCrearToken(tipo, tallerId, id) {
   return actualizado.token_publico;
 }
 
+// Cambia el token por uno nuevo: el link anterior deja de funcionar en el acto.
+async function regenerarToken(tipo, tallerId, id) {
+  const tabla = TABLAS[tipo];
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw httpError("ID inválido", 400);
+  }
+
+  const nuevo = generarToken();
+  const [resultado] = await pool.query(
+    `UPDATE ${tabla}
+        SET token_publico = ?
+      WHERE id = ? AND taller_id = ? AND deleted_at IS NULL`,
+    [nuevo, id, tallerId],
+  );
+  if (!resultado || resultado.affectedRows === 0) {
+    throw httpError("Registro no encontrado", 404);
+  }
+  return nuevo;
+}
+
+// Anula el link sin crear otro. Mientras nadie pida un link nuevo, no hay forma de entrar.
+async function revocarToken(tipo, tallerId, id) {
+  const tabla = TABLAS[tipo];
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw httpError("ID inválido", 400);
+  }
+
+  const [resultado] = await pool.query(
+    `UPDATE ${tabla}
+        SET token_publico = NULL
+      WHERE id = ? AND taller_id = ? AND deleted_at IS NULL`,
+    [id, tallerId],
+  );
+  if (!resultado || resultado.affectedRows === 0) {
+    throw httpError("Registro no encontrado", 404);
+  }
+}
+
 async function slugDelTaller(tallerId) {
   const [[taller]] = await pool.query(
     "SELECT slug FROM talleres WHERE id = ? LIMIT 1",
@@ -82,6 +122,26 @@ class PublicLinkService {
     const slug = await slugDelTaller(tallerId);
     const token = await obtenerOCrearToken("vehiculo", tallerId, vehiculoId);
     return { token, ruta: `/p/${slug}/historial/${token}` };
+  }
+
+  async regenerarLinkOrden(tallerId, ordenId) {
+    const slug = await slugDelTaller(tallerId);
+    const token = await regenerarToken("orden", tallerId, ordenId);
+    return { token, ruta: `/p/${slug}/seguimiento/${token}` };
+  }
+
+  async regenerarLinkHistorial(tallerId, vehiculoId) {
+    const slug = await slugDelTaller(tallerId);
+    const token = await regenerarToken("vehiculo", tallerId, vehiculoId);
+    return { token, ruta: `/p/${slug}/historial/${token}` };
+  }
+
+  async revocarLinkOrden(tallerId, ordenId) {
+    await revocarToken("orden", tallerId, ordenId);
+  }
+
+  async revocarLinkHistorial(tallerId, vehiculoId) {
+    await revocarToken("vehiculo", tallerId, vehiculoId);
   }
 
   // Solo el token (para incluirlo en respuestas públicas ya verificadas).

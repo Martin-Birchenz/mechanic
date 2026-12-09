@@ -20,6 +20,7 @@ import {
   Barcode,
   Wrench,
   FileCheck2,
+  Link2,
 } from "lucide-react";
 
 const ESTADOS = [
@@ -132,6 +133,62 @@ export default function OrdenesTrabajo() {
   const mostrarAviso = (texto) => {
     setNotif(texto);
     setTimeout(() => setNotif(null), 4000);
+  };
+
+  const esAdmin = user?.rol === "ADMIN" || user?.rol === "SUPERADMIN";
+
+  // Copia el link de seguimiento de la orden (se crea la primera vez que se pide).
+  const copiarLinkSeguimiento = async (ordenId) => {
+    try {
+      const res = await apiFetch(`/ordenes/${ordenId}/link-publico`, {
+        method: "POST",
+      });
+      const link = `${window.location.origin}${res.data.ruta}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        mostrarAviso("Link de seguimiento copiado.");
+      } catch {
+        window.prompt("Copiá este link:", link);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo obtener el link de seguimiento.");
+    }
+  };
+
+  // Genera un link nuevo: el anterior (por ejemplo, el que el cliente compartió) deja de funcionar.
+  const regenerarLinkSeguimiento = async (ordenId) => {
+    const seguro = window.confirm(
+      "Se va a generar un link nuevo y el anterior va a dejar de funcionar.\n\nSi ya se lo mandaste al cliente, tenés que enviarle el nuevo. ¿Continuar?",
+    );
+    if (!seguro) return;
+    try {
+      const res = await apiFetch(`/ordenes/${ordenId}/link-publico/regenerar`, {
+        method: "POST",
+      });
+      const link = `${window.location.origin}${res.data.ruta}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        mostrarAviso("Link nuevo generado y copiado. El anterior ya no funciona.");
+      } catch {
+        window.prompt("Link nuevo (copialo):", link);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo generar el link nuevo.");
+    }
+  };
+
+  // Anula el link sin crear otro: nadie puede entrar hasta que se pida uno nuevo.
+  const anularLinkSeguimiento = async (ordenId) => {
+    const seguro = window.confirm(
+      "El link actual va a dejar de funcionar y el cliente ya no va a poder seguir su auto con él. ¿Anularlo?",
+    );
+    if (!seguro) return;
+    try {
+      await apiFetch(`/ordenes/${ordenId}/link-publico`, { method: "DELETE" });
+      mostrarAviso("Link anulado. El cliente ya no puede entrar con él.");
+    } catch (err) {
+      setErrorMsg(err.message || "No se pudo anular el link.");
+    }
   };
 
   const abrirDetalleOT = async (ot) => {
@@ -1117,6 +1174,46 @@ export default function OrdenesTrabajo() {
                   )}
                 </strong>
               </span>
+            </div>
+
+            {/* Link de seguimiento para el cliente */}
+            <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
+              <span className="font-black text-stone-800 uppercase text-[11px] flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-stone-600" />
+                Link de seguimiento del cliente
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => copiarLinkSeguimiento(detalleOT.id)}
+                  className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-extrabold text-xs px-3 py-1.5 rounded-lg cursor-pointer"
+                >
+                  Copiar link
+                </button>
+                {esAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => regenerarLinkSeguimiento(detalleOT.id)}
+                      title="Genera un link nuevo; el anterior deja de funcionar"
+                      className="bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 font-extrabold text-xs px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      Link nuevo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => anularLinkSeguimiento(detalleOT.id)}
+                      title="Anula el link actual sin crear otro"
+                      className="bg-white hover:bg-red-50 text-red-800 border border-red-300 font-extrabold text-xs px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      Anular link
+                    </button>
+                  </>
+                )}
+              </div>
+              <p className="text-[11px] text-stone-500 font-medium">
+                Si el cliente compartió el link por error, generá uno nuevo: el anterior deja de funcionar.
+              </p>
             </div>
 
             {/* Bloque Facturación Electrónica ARCA */}

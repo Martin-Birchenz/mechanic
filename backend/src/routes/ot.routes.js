@@ -51,6 +51,21 @@ router.post("/:id/link-publico", auditar("GENERAR_LINK_PUBLICO", "orden"), (req,
   controller.obtenerLinkPublico(req, res, next),
 );
 
+// Regenerar o anular el link invalida el que ya se le mandó al cliente: solo administradores.
+router.post(
+  "/:id/link-publico/regenerar",
+  requireAdmin,
+  auditar("REGENERAR_LINK_PUBLICO", "orden"),
+  (req, res, next) => controller.regenerarLinkPublico(req, res, next),
+);
+
+router.delete(
+  "/:id/link-publico",
+  requireAdmin,
+  auditar("REVOCAR_LINK_PUBLICO", "orden"),
+  (req, res, next) => controller.revocarLinkPublico(req, res, next),
+);
+
 router.get("/", (req, res, next) => controller.listar(req, res, next));
 
 router.post("/:id/fotos", uploadImagen.array("fotos", 10), auditar("AGREGAR_FOTOS", "orden"), (req, res, next) =>

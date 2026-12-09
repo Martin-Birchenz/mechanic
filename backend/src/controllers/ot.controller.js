@@ -16,6 +16,37 @@ class OTController {
     }
   }
 
+  async regenerarLinkPublico(req, res, next) {
+    try {
+      const data = await publicLinkService.regenerarLinkOrden(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({
+        status: "success",
+        message: "Link nuevo generado. El anterior ya no funciona.",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async revocarLinkPublico(req, res, next) {
+    try {
+      await publicLinkService.revocarLinkOrden(
+        req.tallerId,
+        Number(req.params.id),
+      );
+      return res.status(200).json({
+        status: "success",
+        message: "Link anulado. El cliente ya no puede entrar con él.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async crear(req, res, next) {
     try {
       const result = await otService.crearOrden(req.tallerId, req.body);

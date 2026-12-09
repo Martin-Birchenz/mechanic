@@ -1,7 +1,10 @@
 const { Router } = require("express");
 const controller = require("../controllers/cliente-vehiculo.controller");
 const validate = require("../middlewares/validate.middleware");
-const { authenticate } = require("../middlewares/auth.middleware");
+const {
+  authenticate,
+  requireAdmin,
+} = require("../middlewares/auth.middleware");
 const { uploadImagen } = require("../middlewares/upload.middleware");
 const { auditar } = require("../middlewares/audit.middleware");
 const {
@@ -20,6 +23,21 @@ router.get("/patente/:patente", (req, res, next) =>
 // Link público de la libreta de historial del vehículo (se crea la primera vez que se pide)
 router.post("/:id/link-historial", auditar("GENERAR_LINK_PUBLICO", "vehiculo"), (req, res, next) =>
   controller.obtenerLinkHistorial(req, res, next),
+);
+
+// Regenerar o anular el link invalida el que ya se le mandó al cliente: solo administradores.
+router.post(
+  "/:id/link-historial/regenerar",
+  requireAdmin,
+  auditar("REGENERAR_LINK_PUBLICO", "vehiculo"),
+  (req, res, next) => controller.regenerarLinkHistorial(req, res, next),
+);
+
+router.delete(
+  "/:id/link-historial",
+  requireAdmin,
+  auditar("REVOCAR_LINK_PUBLICO", "vehiculo"),
+  (req, res, next) => controller.revocarLinkHistorial(req, res, next),
 );
 
 router.post(
