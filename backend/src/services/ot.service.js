@@ -68,6 +68,15 @@ class OTService {
       throw error;
     }
 
+    // No se puede cobrar de más: evita errores de tipeo (por ejemplo un cero de más).
+    if (Number(data.monto) > Number(orden.saldo_pendiente) + 0.009) {
+      const error = new Error(
+        `El monto supera el saldo pendiente ($${Number(orden.saldo_pendiente).toLocaleString("es-AR")}).`,
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+
     const pagoId = await otRepository.registrarPago(tallerId, ordenId, data);
     const ordenActualizada = await otRepository.findById(tallerId, ordenId);
 

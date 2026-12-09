@@ -684,6 +684,7 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
                 <option value="EFECTIVO">Efectivo</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
                 <option value="TARJETA">Tarjeta</option>
+                <option value="MERCADO_PAGO">Mercado Pago</option>
               </select>
             </div>
           </div>

@@ -25,7 +25,7 @@ const crearOTSchema = z.object({
     .object({
       monto: z.number().positive("El anticipo debe ser mayor a 0"),
       metodo_pago: z
-        .enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"])
+        .enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "MERCADO_PAGO", "OTRO"])
         .default("EFECTIVO"),
       notas: z.string().trim().max(150).optional().nullable(),
     })
@@ -52,7 +52,7 @@ const cambiarEstadoSchema = z.object({
 const registrarPagoSchema = z.object({
   monto: z.number().positive("El monto a registrar debe ser mayor a 0"),
   metodo_pago: z
-    .enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"])
+    .enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "MERCADO_PAGO", "OTRO"])
     .default("EFECTIVO"),
   notas: z.string().trim().max(150).optional().nullable(),
 });
