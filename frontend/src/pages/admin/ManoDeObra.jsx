@@ -16,6 +16,8 @@ export default function ManoDeObra() {
   const [form, setForm] = useState(null);
   const [porcentaje, setPorcentaje] = useState("");
   const [aviso, setAviso] = useState(null);
+  // Precios de antes del último ajuste por %, para poder deshacerlo mientras no se cierre la pantalla.
+  const [deshacer, setDeshacer] = useState(null);
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -125,16 +127,39 @@ export default function ManoDeObra() {
     const txt = `${pct > 0 ? "Subir" : "Bajar"} ${Math.abs(pct)}% los ${items.length} precios de mano de obra. Las órdenes y presupuestos ya armados no cambian. ¿Confirmás?`;
     if (!window.confirm(txt)) return;
     setError(null);
+    const anteriores = items.map((i) => ({ id: i.id, precio_venta: Number(i.precio_venta) || 0 }));
     try {
       const res = await apiFetch("/gestion/stock/ajuste-porcentaje", {
         method: "POST",
         body: JSON.stringify({ tipo: "MANO_DE_OBRA", porcentaje: pct }),
       });
       setPorcentaje("");
+      setDeshacer({ pct, anteriores });
       await cargar();
       mostrar(`${res.data?.actualizados ?? 0} precios actualizados (${pct > 0 ? "+" : ""}${pct}%).`);
     } catch (err) {
       setError(err.message || "No se pudo actualizar los precios.");
+    }
+  };
+
+  const deshacerAjuste = async () => {
+    if (!deshacer) return;
+    if (!window.confirm(`¿Volver los ${deshacer.anteriores.length} precios a como estaban antes del ${deshacer.pct > 0 ? "+" : ""}${deshacer.pct}%?`)) return;
+    setError(null);
+    let fallidos = 0;
+    for (const a of deshacer.anteriores) {
+      try {
+        await apiFetch(`/gestion/stock/${a.id}`, { method: "PATCH", body: JSON.stringify({ precio_venta: a.precio_venta }) });
+      } catch {
+        fallidos += 1;
+      }
+    }
+    await cargar();
+    if (fallidos > 0) {
+      setError(`No se pudieron restaurar ${fallidos} precio(s). Revisalos a mano.`);
+    } else {
+      setDeshacer(null);
+      mostrar("Precios restaurados.");
     }
   };
 
@@ -162,6 +187,12 @@ export default function ManoDeObra() {
           )}
         </div>
 
+        {deshacer && (
+          <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+            <span>¿Te equivocaste? Podés volver los precios a como estaban antes del {deshacer.pct > 0 ? "+" : ""}{deshacer.pct}%.</span>
+            <button type="button" onClick={deshacerAjuste} className="px-3 py-1.5 rounded-lg bg-stone-900 text-amber-400 font-extrabold cursor-pointer">Deshacer el cambio</button>
+          </div>
+        )}
         {aviso && <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs font-bold">{aviso}</div>}
         {error && !form && (
           <div className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-3 py-2 text-xs font-bold flex items-center gap-2">
