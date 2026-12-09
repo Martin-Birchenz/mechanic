@@ -29,6 +29,7 @@ export default function MostradorRapido() {
   const [falla, setFalla] = useState("");
   const [filas, setFilas] = useState([]);
   const [escaneo, setEscaneo] = useState("");
+  const [pestana, setPestana] = useState("TODO"); // TODO | MANO_DE_OBRA | REPUESTOS
   const [cobro, setCobro] = useState({ monto: "", metodo: "EFECTIVO" });
   const [error, setError] = useState(null);
   const [aviso, setAviso] = useState(null);
@@ -61,12 +62,20 @@ export default function MostradorRapido() {
   }, []);
 
   const pat = normPatente(patente);
+  // Siempre se ven los vehículos cargados (los últimos primero); al escribir se filtran
+  // por patente, cliente o modelo. La lista tiene scroll, así que no se esconde ninguno.
   const coincidencias = useMemo(() => {
-    if (vehiculo || pat.length < 2) return [];
-    return vehiculos
-      .filter((v) => normPatente(v.patente).includes(pat))
-      .slice(0, 5);
-  }, [vehiculos, pat, vehiculo]);
+    if (vehiculo) return [];
+    const q = patente.trim().toLowerCase();
+    const ordenados = [...vehiculos].sort((a, b) => Number(b.id) - Number(a.id));
+    if (!q) return ordenados;
+    return ordenados.filter(
+      (v) =>
+        normPatente(v.patente).includes(pat) && pat.length > 0
+        || String(v.cliente_nombre || "").toLowerCase().includes(q)
+        || `${v.marca || ""} ${v.modelo || ""}`.toLowerCase().includes(q),
+    );
+  }, [vehiculos, patente, pat, vehiculo]);
   const exacto = vehiculos.find((v) => normPatente(v.patente) === pat);
 
   const elegirVehiculo = (v) => {
@@ -119,6 +128,23 @@ export default function MostradorRapido() {
       .filter((i) => String(i.nombre || "").toLowerCase().includes(q) || String(i.marca || "").toLowerCase().includes(q) || codigosDe(i).join(" ").toLowerCase().includes(q))
       .slice(0, 6);
   }, [escaneo, catalogo]);
+
+  const esMO = (i) => String(i.tipo || "").toUpperCase() === "MANO_DE_OBRA";
+  // Catálogo siempre a la vista: por pestaña (mano de obra / repuestos) y filtrado por lo que se escriba o escanee.
+  const catalogoVisible = useMemo(() => {
+    const q = escaneo.trim().toLowerCase();
+    return catalogo
+      .filter((i) => (pestana === "MANO_DE_OBRA" ? esMO(i) : pestana === "REPUESTOS" ? !esMO(i) : true))
+      .filter(
+        (i) =>
+          !q ||
+          String(i.nombre || "").toLowerCase().includes(q) ||
+          String(i.marca || "").toLowerCase().includes(q) ||
+          codigosDe(i).join(" ").toLowerCase().includes(q),
+      )
+      .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+  }, [catalogo, pestana, escaneo]);
+  const cantMO = catalogo.filter(esMO).length;
 
   const teclaEscaner = (e) => {
     if (e.key !== "Enter") return;
@@ -277,7 +303,7 @@ export default function MostradorRapido() {
                 />
               </div>
               {coincidencias.length > 0 && (
-                <ul className="border border-stone-200 rounded-lg divide-y divide-stone-100">
+                <ul aria-label="Vehículos cargados" className="border border-stone-200 rounded-lg divide-y divide-stone-100 max-h-56 overflow-y-auto">
                   {coincidencias.map((v) => (
                     <li key={v.id}>
                       <button type="button" onClick={() => elegirVehiculo(v)} className="w-full text-left px-3 py-2 text-sm hover:bg-amber-50 cursor-pointer">
@@ -321,18 +347,31 @@ export default function MostradorRapido() {
             <SelectorPaquete onElegir={agregarPaquete} />
           </div>
           {aviso && <p className="text-xs font-bold text-amber-800">{aviso}</p>}
-          {sugerencias.length > 0 && (
-            <ul className="border border-stone-200 rounded-lg divide-y divide-stone-100">
-              {sugerencias.map((i) => (
-                <li key={i.id}>
-                  <button type="button" onClick={() => { sumarItem(i); setEscaneo(""); escanerRef.current?.focus(); }} className="w-full text-left px-3 py-2 text-xs hover:bg-amber-50 flex justify-between gap-2 cursor-pointer">
-                    <span className="font-bold">{i.nombre}{i.marca ? ` (${i.marca})` : ""}{(i.tipo || "").toUpperCase() === "MANO_DE_OBRA" && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}</span>
+          <div className="flex gap-1.5 text-xs font-extrabold" role="tablist" aria-label="Qué mostrar">
+            {[["TODO", `Todo (${catalogo.length})`], ["MANO_DE_OBRA", `Mano de obra (${cantMO})`], ["REPUESTOS", `Repuestos (${catalogo.length - cantMO})`]].map(([id, etiqueta]) => (
+              <button key={id} type="button" role="tab" aria-selected={pestana === id} onClick={() => setPestana(id)} className={`px-3 py-1.5 rounded-lg border cursor-pointer ${pestana === id ? "bg-stone-900 text-amber-400 border-stone-900" : "bg-white border-stone-300"}`}>
+                {etiqueta}
+              </button>
+            ))}
+          </div>
+          <ul aria-label="Catálogo" className="border border-stone-200 rounded-lg divide-y divide-stone-100 max-h-64 overflow-y-auto">
+            {catalogoVisible.length === 0 && <li className="px-3 py-3 text-xs font-semibold text-stone-500">No hay nada con eso en {pestana === "MANO_DE_OBRA" ? "mano de obra" : pestana === "REPUESTOS" ? "repuestos" : "el catálogo"}.</li>}
+            {catalogoVisible.map((i) => (
+              <li key={i.id}>
+                <button type="button" onClick={() => { sumarItem(i); setEscaneo(""); setAviso(null); escanerRef.current?.focus(); }} className="w-full text-left px-3 py-2 text-xs hover:bg-amber-50 flex justify-between gap-2 cursor-pointer">
+                  <span className="font-bold">
+                    {i.nombre}{i.marca ? ` (${i.marca})` : ""}
+                    {esMO(i) && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}
+                    {i.codigo && <span className="ml-2 font-mono font-semibold text-stone-500">{i.codigo}</span>}
+                  </span>
+                  <span className="flex items-center gap-3 shrink-0">
+                    {!esMO(i) && <span className={`text-[11px] font-bold ${Number(i.stock_actual) <= 0 ? "text-red-700" : "text-stone-500"}`}>Stock {Number(i.stock_actual) || 0}</span>}
                     <span className="font-mono">{pesos(i.precio_venta)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
 
           <div className="space-y-1.5">
             {filas.length === 0 && <p className="text-xs font-semibold text-stone-500">Todavía no hay nada. Escaneá un repuesto, buscá un servicio o elegí un paquete.</p>}
