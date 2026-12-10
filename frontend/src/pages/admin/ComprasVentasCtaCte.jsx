@@ -486,7 +486,7 @@ export default function ComprasVentasCtaCte() {
         cantidad: 1,
         precio_unitario: "",
       }));
-      mostrarNotif("Venta de mostrador registrada.");
+      mostrarNotif("Venta suelta registrada.");
       cargarDatos();
     } catch (err) {
       setErrorMsg(err.message || "No se pudo registrar la venta.");
@@ -714,7 +714,7 @@ export default function ComprasVentasCtaCte() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                Compras, Proveedores, Cuenta Corriente y Mostrador
+                Compras, Proveedores, Cuenta Corriente y Venta suelta
               </h2>
               <p className="text-xs text-stone-600 font-medium">
                 Registro operativo de compras a proveedores, saldos en cuenta
@@ -759,7 +759,7 @@ export default function ComprasVentasCtaCte() {
             </div>
             <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
               <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Ventas mostrador
+                Ventas sueltas
               </span>
               <span className="font-mono font-black text-sm text-emerald-800">
                 ${totalVentas.toLocaleString("es-AR")}
@@ -775,7 +775,7 @@ export default function ComprasVentasCtaCte() {
               { id: "COMPRAS", label: "Compras", icon: Truck },
               { id: "PROVEEDORES", label: "Proveedores", icon: Users },
               { id: "CTA_CTE", label: "Cuenta Corriente", icon: Wallet },
-              { id: "VENTAS", label: "Ventas Mostrador", icon: ShoppingBag },
+              { id: "VENTAS", label: "Venta suelta", icon: ShoppingBag },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -1400,7 +1400,7 @@ export default function ComprasVentasCtaCte() {
               className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
             >
               <h3 className="text-sm font-black text-stone-900">
-                Nueva Venta de Mostrador
+                Nueva venta suelta (sin orden de trabajo)
               </h3>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1567,7 +1567,7 @@ export default function ComprasVentasCtaCte() {
 
             <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
               <h3 className="text-sm font-black text-stone-900 mb-3">
-                Ventas de Mostrador ({ventasFiltradas.length})
+                Ventas sueltas ({ventasFiltradas.length})
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">

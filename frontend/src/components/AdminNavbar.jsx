@@ -51,29 +51,29 @@ export default function AdminNavbar() {
   };
 
   const allMainNavItems = [
-    { to: "/admin/mostrador", label: "Mostrador", icon: Zap },
-    { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
+    { to: "/admin/mostrador", label: "Orden rápida", icon: Zap },
+    { to: "/admin/ordenes", label: "Tablero de órdenes", icon: LayoutDashboard },
     { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
     { to: "/admin/clientes", label: "Clientes", icon: Users },
     { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
     { to: "/admin/stock", label: "Stock", icon: Package },
     {
       to: "/admin/compras-ventas",
-      label: "Compras",
+      label: "Compras y cuentas",
       icon: Truck,
       adminOnly: true,
     },
     {
       to: "/admin/recordatorios",
-      label: "Service",
+      label: "Recordatorios",
       icon: CalendarClock,
     },
   ];
 
   const allSecondaryNavItems = [
     { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
-    { to: "/admin/paquetes", label: "Paquetes", icon: Boxes },
-    { to: "/admin/lista-proveedores", label: "Lista de proveedores", icon: ClipboardList, adminOnly: true },
+    { to: "/admin/paquetes", label: "Paquetes de servicio", icon: Boxes },
+    { to: "/admin/lista-proveedores", label: "Listas de precios", icon: ClipboardList, adminOnly: true },
     { to: "/admin/importar", label: "Importar datos", icon: FileSpreadsheet, adminOnly: true },
     { to: "/admin/calendario", label: "Calendario", icon: CalendarDays },
     {
@@ -84,7 +84,7 @@ export default function AdminNavbar() {
     },
     {
       to: "/admin/auditoria",
-      label: "Historial",
+      label: "Auditoría",
       icon: History,
       adminOnly: true,
     },

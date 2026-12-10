@@ -14,7 +14,7 @@ export default function ImportarDatos() {
       <div className="max-w-3xl mx-auto px-4 pt-6 space-y-4">
         <div>
           <h1 className="text-xl font-black flex items-center gap-2"><FileSpreadsheet className="w-5 h-5" /> Importar datos</h1>
-          <p className="text-xs text-stone-500 font-semibold">Cargá clientes y proveedores desde un Excel. El stock se importa desde la pantalla de Stock y las listas de precios desde Lista de proveedores.</p>
+          <p className="text-xs text-stone-500 font-semibold">Cargá clientes y proveedores desde un Excel. El stock se importa desde la pantalla de Stock y las listas de precios desde Listas de precios.</p>
         </div>
         {!esAdmin ? (
           <p className="text-sm font-bold text-stone-600">Esta sección es solo para administradores.</p>
