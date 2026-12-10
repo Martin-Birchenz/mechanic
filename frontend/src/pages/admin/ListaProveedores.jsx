@@ -161,6 +161,7 @@ export default function ListaProveedores() {
     const nuevo = puedeCalcular(l) ? Math.round(l.precio * factorDe(l) * 100) / 100 : null;
     return { l, s: st, nuevo, ganancia: nuevo === null ? null : Number(st.precio_venta) - nuevo };
   });
+  const desactualizados = filasCostos.filter((f) => f.nuevo !== null && Math.abs(f.nuevo - Number(f.s.precio_costo)) >= 1).length;
   const bajoCosto = filasCostos.filter((f) => f.ganancia !== null && f.ganancia < 0).length;
 
   if (!esAdmin) {
@@ -274,6 +275,11 @@ export default function ListaProveedores() {
                       {!iva && <p className="text-[11px] font-bold text-amber-800">Elegí una opción para ver esos costos. Si no sabés, preguntale a tu proveedor: cambia todos los números.</p>}
                     </>
                   )}
+                  {!(hayIvaSinDefinir && !iva) && (
+                    <p className={`text-xs font-extrabold ${desactualizados > 0 ? "text-amber-800" : "text-emerald-700"}`}>
+                      {desactualizados > 0 ? `${desactualizados} ${desactualizados === 1 ? "artículo tiene" : "artículos tienen"} un costo distinto al de la lista: tocá el botón de abajo para ponerlos al día.` : "Todos los costos están al día con la lista."}
+                    </p>
+                  )}
                   {bajoCosto > 0 && (
                     <p className="text-xs font-extrabold text-red-700 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> {bajoCosto} {bajoCosto === 1 ? "artículo se vende" : "artículos se venden"} por debajo del costo.</p>
                   )}
@@ -288,7 +294,14 @@ export default function ListaProveedores() {
                             <td className="p-2 font-bold">{s.nombre}</td>
                             <td className="p-2 text-right font-mono">{pesos(s.precio_venta)}</td>
                             <td className="p-2 text-right font-mono text-stone-500">{pesos(s.precio_costo)}</td>
-                            <td className="p-2 text-right font-mono">{nuevo !== null ? pesos(nuevo) : "—"}</td>
+                            <td className="p-2 text-right font-mono">
+                              {nuevo !== null ? pesos(nuevo) : "—"}
+                              {l.precio_anterior != null && l.precio_anterior > 0 && l.precio_anterior !== l.precio && (
+                                <span className={`block text-[10px] font-bold ${l.precio > l.precio_anterior ? "text-red-700" : "text-emerald-700"}`}>
+                                  {l.precio > l.precio_anterior ? "▲ subió" : "▼ bajó"} {Math.abs(Math.round((l.precio / l.precio_anterior - 1) * 100))}% en la última lista
+                                </span>
+                              )}
+                            </td>
                             <td className={`p-2 text-right font-mono font-black ${ganancia !== null && ganancia < 0 ? "text-red-700" : ""}`}>{ganancia !== null ? pesos(ganancia) : "—"}</td>
                             <td className="p-2 text-right"><button type="button" title="Desvincular" onClick={() => desvincular(s.id)} className="text-stone-400 hover:text-red-600 cursor-pointer"><Unlink className="w-3.5 h-3.5" /></button></td>
                           </tr>

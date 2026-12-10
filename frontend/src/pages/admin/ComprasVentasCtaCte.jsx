@@ -904,7 +904,7 @@ export default function ComprasVentasCtaCte() {
                 </div>
                 <div>
                   <label className="block font-extrabold text-stone-700 mb-1">
-                    Costo Unit. ($) *
+                    Costo Unit. ($) * <span className="font-semibold text-stone-500">(con IVA)</span>
                   </label>
                   <input
                     type="text"
@@ -919,6 +919,7 @@ export default function ComprasVentasCtaCte() {
                     }
                     className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
                   />
+                  <p className="mt-1 text-[10px] font-semibold text-stone-500">Poné el precio con el IVA sumado, igual que el precio de venta. Si la factura lo trae aparte, sumale 21%.</p>
                 </div>
               </div>
               <div>

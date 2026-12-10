@@ -66,6 +66,8 @@ const fakePool = {
       }
       return [{ affectedRows: params[0].length }];
     }
+    if (/SELECT id, nombre FROM proveedores WHERE taller_id = \?$/.test(sql)) return [PROVEEDORES.filter((p) => p.taller_id === params[0])];
+    if (/INSERT INTO proveedores/.test(sql)) { PROVEEDORES.push({ id: 50 + PROVEEDORES.length, taller_id: params[0], nombre: params[1] }); return [{ insertId: 49 + PROVEEDORES.length }]; }
     if (/SELECT id, nombre FROM proveedores/.test(sql)) return [[PROVEEDORES.find((p) => p.id === params[0] && p.taller_id === params[1])].filter(Boolean)];
     if (/SELECT COUNT\(\*\) AS total FROM lista_precios_proveedor l/.test(sql)) return [[{ total: filtrar(sql, params).length }]];
     if (/SELECT COUNT\(\*\) AS n FROM repuestos_stock s/.test(sql)) {
@@ -224,6 +226,7 @@ test("lista de precios: importar por proveedor, IVA propio y búsqueda", async (
     assert.equal((await call("POST", `${U}/importar`, { ...ok, lineas: [{ ...ok.lineas[0], codigo: "" }] })).status, 400, "sin código");
     assert.equal((await call("POST", `${U}/importar`, { ...ok, lineas: Array.from({ length: 501 }, () => ok.lineas[0]) })).status, 400, "lote demasiado grande");
     assert.equal(LISTA.length, antes, "las pruebas inválidas no guardan nada");
+    assert.equal(PROVEEDORES.filter((p) => p.taller_id === 4).length, 1, "lo inválido tampoco crea proveedores");
 
     let r = await call("POST", `${U}/importar`, ok);
     assert.equal(r.status, 200); assert.equal(r.body.data.procesadas, 2);
@@ -231,6 +234,10 @@ test("lista de precios: importar por proveedor, IVA propio y búsqueda", async (
     const wix = LISTA.find((l) => l.codigo === "WL10121" && l.taller_id === 4);
     assert.equal(wix.proveedor, "Auto Náutica"); assert.equal(wix.iva_incluido, false); assert.equal(wix.precio, 11282.4);
 
+    // con un nombre escrito a mano, el proveedor se crea en Compras y la lista queda unida a él
+    const provAntes = PROVEEDORES.filter((p) => p.taller_id === 4).length;
+    assert.equal(provAntes, 2, "'Auto Náutica' se creó en Compras al importar");
+    assert.equal(wix.proveedor_id, PROVEEDORES.find((p) => p.taller_id === 4 && p.nombre === "Auto Náutica").id);
     // proveedor de la agenda de Compras: la lista queda vinculada a él, aunque se escriba otro nombre
     r = await call("POST", `${U}/importar`, { ...ok, proveedor: "lo que sea", proveedor_id: 1, lineas: [{ ...ok.lineas[1], codigo: "EC1" }] });
     assert.equal(r.status, 200);
