@@ -178,7 +178,7 @@ export default function ListaProveedores() {
       <AdminNavbar />
       <div className="max-w-6xl mx-auto px-4 pt-6 space-y-5">
         <div>
-          <h1 className="text-xl font-black flex items-center gap-2"><ClipboardList className="w-5 h-5" /> Lista de proveedores</h1>
+          <h1 className="text-xl font-black flex items-center gap-2"><ClipboardList className="w-5 h-5" /> Listas de precios de proveedores</h1>
           <p className="text-xs text-stone-500 font-semibold">
             Los precios mayoristas de tus proveedores. Vinculá cada artículo del stock con su línea de la lista y el sistema trae el costo solo.
           </p>

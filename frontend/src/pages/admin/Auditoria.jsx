@@ -140,7 +140,7 @@ export default function Auditoria() {
             <History className="w-6 h-6 text-stone-700 mt-0.5 shrink-0" />
             <div>
               <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                Historial de movimientos
+                Auditoría: quién hizo qué
               </h2>
               <p className="text-xs text-stone-600 font-medium">
                 Quién hizo qué y cuándo en tu taller. Solo lo ve el

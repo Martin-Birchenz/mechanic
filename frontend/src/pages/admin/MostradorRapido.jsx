@@ -272,7 +272,7 @@ export default function MostradorRapido() {
       <AdminNavbar />
       <div className="max-w-3xl mx-auto px-4 pt-6 space-y-4">
         <div>
-          <h1 className="text-xl font-black flex items-center gap-2"><Zap className="w-5 h-5" /> Mostrador rápido</h1>
+          <h1 className="text-xl font-black flex items-center gap-2"><Zap className="w-5 h-5" /> Orden rápida (auto en el taller)</h1>
           <p className="text-xs text-stone-500 font-semibold">Patente, escanear o elegir un paquete, y listo. La orden se crea y el stock se descuenta solo.</p>
         </div>
 
