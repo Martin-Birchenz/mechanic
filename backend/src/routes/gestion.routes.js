@@ -2,6 +2,7 @@ const { Router } = require("express");
 const gestionController = require("../controllers/gestion.controller");
 const paqueteController = require("../controllers/paquete.controller");
 const ctaCteController = require("../controllers/cuenta-corriente.controller");
+const listaPreciosController = require("../controllers/lista-precios.controller");
 const {
   authenticate,
   requireAdmin,
@@ -132,6 +133,19 @@ router.get("/vehiculos-lista", async (req, res, next) => {
     next(error);
   }
 });
+
+// Lista de precios de proveedores y vínculo con el stock (solo administradores)
+router.get("/lista-precios", requireAdmin, (req, res, next) => listaPreciosController.listar(req, res, next));
+router.get("/lista-precios/sugerencias", requireAdmin, (req, res, next) => listaPreciosController.sugerencias(req, res, next));
+router.post("/lista-precios/vincular", requireAdmin, auditar("ACTUALIZAR", "lista_precios_vinculo"), (req, res, next) =>
+  listaPreciosController.vincular(req, res, next),
+);
+router.delete("/lista-precios/vinculo/:stockId", requireAdmin, auditar("ELIMINAR", "lista_precios_vinculo"), (req, res, next) =>
+  listaPreciosController.desvincular(req, res, next),
+);
+router.post("/lista-precios/aplicar-costos", requireAdmin, auditar("ACTUALIZAR", "costos_desde_lista", {
+  detalle: (req) => ({ iva: req.body?.iva, cantidad: req.body?.stock_item_ids?.length ?? "todos" }),
+}), (req, res, next) => listaPreciosController.aplicarCostos(req, res, next));
 
 // Cuenta corriente y transferencias entre billeteras (solo administradores)
 router.get("/cuenta-corriente", requireAdmin, (req, res, next) => ctaCteController.listar(req, res, next));
