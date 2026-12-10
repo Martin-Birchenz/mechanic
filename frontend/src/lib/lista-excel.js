@@ -153,3 +153,54 @@ export function extraerStock(filas, filaTitulos, mapa, { tipoPorDefecto = "REPUE
   }
   return { items: [...items.values()], descartadas, avisos };
 }
+
+// ---- Importar clientes / proveedores ----
+
+// campos: { clave: { re: RegExp de títulos que lo identifican } }. Busca la fila de títulos entre las primeras 30.
+export function analizarContactos(filas, campos) {
+  let mejor = { fila: -1, aciertos: 0 };
+  for (let i = 0; i < Math.min(filas.length, 30); i += 1) {
+    const textos = (filas[i] || []).map((c) => normalizar(c));
+    const aciertos = Object.values(campos).filter((c) => textos.some((t) => c.re.test(t))).length;
+    if (aciertos > mejor.aciertos) mejor = { fila: i, aciertos };
+  }
+  if (mejor.fila === -1) return { ok: false, motivo: "No encontré la fila de títulos (por ejemplo «Nombre» y «Teléfono»)." };
+  const h = mejor.fila;
+  const ancho = Math.max(...filas.slice(h, h + 50).map((f) => (f || []).length), 0);
+  const muestra = filas.slice(h + 1, h + 101);
+  const columnas = [];
+  for (let c = 0; c < ancho; c += 1) {
+    const label = esTexto(filas[h][c]) ? filas[h][c].trim() : "";
+    const valores = muestra.map((f) => f?.[c]).filter((v) => v !== "" && v != null);
+    if (!label && valores.length === 0) continue;
+    columnas.push({ idx: c, label: label || `Columna ${c + 1}`, ejemplo: valores.length ? String(valores[0]).slice(0, 40) : "" });
+  }
+  const sugerido = Object.fromEntries(Object.entries(campos).map(([k, v]) => [k, columnas.find((col) => v.re.test(normalizar(col.label)))?.idx ?? null]));
+  return { ok: true, filaTitulos: h, columnas, sugerido };
+}
+
+const aTexto = (v) => (typeof v === "number" ? (Number.isInteger(v) ? String(v) : String(Math.round(v))) : String(v ?? "").trim());
+
+// mapa: { campo: índice de columna }; numericos: campos que se leen como número (año, km).
+export function extraerContactos(filas, filaTitulos, mapa, { obligatorio, numericos = [] }) {
+  const out = [];
+  const descartadas = [];
+  for (let i = filaTitulos + 1; i < filas.length; i += 1) {
+    const f = filas[i] || [];
+    if (!f.some((c) => c !== "" && c != null)) continue;
+    const fila = {};
+    for (const [campo, idx] of Object.entries(mapa)) {
+      if (idx == null) continue;
+      if (numericos.includes(campo)) {
+        const n = aNumero(f[idx]);
+        if (n !== null && n >= 0) fila[campo] = Math.round(n);
+      } else {
+        const t = aTexto(f[idx]);
+        if (t) fila[campo] = t;
+      }
+    }
+    if (!fila[obligatorio]) { descartadas.push({ fila: i + 1, motivo: `sin ${obligatorio === "nombre_completo" || obligatorio === "nombre" ? "nombre" : obligatorio}` }); continue; }
+    out.push(fila);
+  }
+  return { filas: out, descartadas };
+}

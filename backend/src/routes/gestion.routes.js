@@ -4,6 +4,7 @@ const paqueteController = require("../controllers/paquete.controller");
 const ctaCteController = require("../controllers/cuenta-corriente.controller");
 const listaPreciosController = require("../controllers/lista-precios.controller");
 const stockImportController = require("../controllers/stock-import.controller");
+const contactosImport = require("../controllers/contactos-import.controller");
 const {
   authenticate,
   requireAdmin,
@@ -45,6 +46,11 @@ router.put("/paquetes/:id", requireAdmin, auditar("AJUSTAR", "paquete_servicio",
 router.delete("/paquetes/:id", requireAdmin, auditar("ELIMINAR", "paquete_servicio"), (req, res, next) =>
   paqueteController.eliminar(req, res, next),
 );
+router.post("/clientes/importar", requireAdmin, (req, res, next) => contactosImport.importarClientes(req, res, next));
+router.post("/proveedores/importar", requireAdmin, (req, res, next) => contactosImport.importarProveedores(req, res, next));
+router.post("/importar/fin", requireAdmin, auditar("CREAR", "datos_importados", {
+  detalle: (req) => ({ que: req.body?.que, resumen: req.body?.resumen }),
+}), (req, res, next) => contactosImport.fin(req, res, next));
 router.post("/stock/importar", requireAdmin, (req, res, next) => stockImportController.importar(req, res, next));
 router.post("/stock/importar/fin", requireAdmin, auditar("CREAR", "stock_importado", {
   detalle: (req) => ({ creados: req.body?.creados, actualizados: req.body?.actualizados, campos: req.body?.campos }),
