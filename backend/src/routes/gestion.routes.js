@@ -3,6 +3,7 @@ const gestionController = require("../controllers/gestion.controller");
 const paqueteController = require("../controllers/paquete.controller");
 const ctaCteController = require("../controllers/cuenta-corriente.controller");
 const listaPreciosController = require("../controllers/lista-precios.controller");
+const stockImportController = require("../controllers/stock-import.controller");
 const {
   authenticate,
   requireAdmin,
@@ -44,6 +45,10 @@ router.put("/paquetes/:id", requireAdmin, auditar("AJUSTAR", "paquete_servicio",
 router.delete("/paquetes/:id", requireAdmin, auditar("ELIMINAR", "paquete_servicio"), (req, res, next) =>
   paqueteController.eliminar(req, res, next),
 );
+router.post("/stock/importar", requireAdmin, (req, res, next) => stockImportController.importar(req, res, next));
+router.post("/stock/importar/fin", requireAdmin, auditar("CREAR", "stock_importado", {
+  detalle: (req) => ({ creados: req.body?.creados, actualizados: req.body?.actualizados, campos: req.body?.campos }),
+}), (req, res, next) => stockImportController.importarFin(req, res, next));
 router.post("/stock/ajuste-porcentaje", requireAdmin, auditar("AJUSTAR", "precios", {
   detalle: (req) => ({ tipo: req.body?.tipo, porcentaje: req.body?.porcentaje }),
 }), (req, res, next) =>
