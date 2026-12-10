@@ -116,6 +116,7 @@ export default function StockRepuestos() {
   const [modoEscaneo, setModoEscaneo] = useState(true);
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
   const [soloBajos, setSoloBajos] = useState(false);
+  const [filtroMarca, setFiltroMarca] = useState("TODAS");
   const [seleccionados, setSeleccionados] = useState([]);
   const inputBusquedaRef = useRef(null);
 
@@ -443,11 +444,25 @@ export default function StockRepuestos() {
     }
   };
 
+  // Marcas que existen en el catálogo, para el filtro (sin repetir mayúsculas/minúsculas).
+  const marcas = useMemo(() => {
+    const porClave = new Map();
+    for (const it of items) {
+      const m = String(it.marca || "").trim();
+      if (m && !porClave.has(m.toLowerCase())) porClave.set(m.toLowerCase(), m);
+    }
+    return [...porClave.values()].sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
   const itemsFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return items.filter((it) => {
       const tipoItem = (it.tipo || "REPUESTO").toUpperCase();
       if (filtroTipo !== "TODOS" && tipoItem !== filtroTipo) return false;
+      if (filtroMarca !== "TODAS") {
+        const m = String(it.marca || "").trim().toLowerCase();
+        if (filtroMarca === "__SIN_MARCA__" ? m !== "" : m !== filtroMarca.toLowerCase()) return false;
+      }
       const esBajo =
         tipoItem !== "MANO_DE_OBRA" &&
         Number(it.stock_actual) <= Number(it.stock_minimo);
@@ -464,7 +479,7 @@ export default function StockRepuestos() {
         todosCodigos.includes(q)
       );
     });
-  }, [items, busqueda, filtroTipo, soloBajos]);
+  }, [items, busqueda, filtroTipo, filtroMarca, soloBajos]);
 
   const toggleSeleccion = (id) => {
     setSeleccionados((prev) =>
@@ -589,12 +604,18 @@ export default function StockRepuestos() {
         )}
 
         {bajosDeStock.length > 0 && (
-          <div className="bg-amber-100 border-l-4 border-amber-600 text-amber-950 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex items-center gap-2">
+          <div className="bg-amber-100 border-l-4 border-amber-600 text-amber-950 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
-              Stock bajo ({bajosDeStock.length}):{" "}
-              {bajosDeStock.map((b) => b.nombre).join(", ")}
+              {bajosDeStock.length} {bajosDeStock.length === 1 ? "artículo sin stock o por debajo del mínimo" : "artículos sin stock o por debajo del mínimo"}
             </span>
+            <button
+              type="button"
+              onClick={() => setSoloBajos((v) => !v)}
+              className="underline font-black cursor-pointer"
+            >
+              {soloBajos ? "Ver todos" : "Ver cuáles son"}
+            </button>
           </div>
         )}
 
@@ -704,6 +725,21 @@ export default function StockRepuestos() {
                   {t.label}
                 </option>
               ))}
+            </select>
+
+            <select
+              aria-label="Filtrar por marca"
+              value={filtroMarca}
+              onChange={(e) => setFiltroMarca(e.target.value)}
+              className="bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-1.5 font-bold text-stone-800 max-w-[11rem]"
+            >
+              <option value="TODAS">Todas las marcas</option>
+              {marcas.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+              <option value="__SIN_MARCA__">Sin marca</option>
             </select>
 
             <button
