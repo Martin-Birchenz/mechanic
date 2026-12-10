@@ -373,12 +373,13 @@ export default function MostradorRapido() {
             ))}
           </ul>
 
-          <div className="space-y-1.5">
+          <div className="mt-6 space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50/60 p-3" aria-label="Lo que elegiste">
+            <h3 className="text-xs font-black text-stone-900">Lo que elegiste{filas.length > 0 ? ` (${filas.length})` : ""}</h3>
             {filas.length === 0 && <p className="text-xs font-semibold text-stone-500">Todavía no hay nada. Escaneá un repuesto, buscá un servicio o elegí un paquete.</p>}
             {filas.map((f, idx) => {
               const sinStock = f.stock_disponible !== null && Number(f.cantidad) > Number(f.stock_disponible);
               return (
-                <div key={f.stock_item_id} className="flex items-center gap-2 text-xs">
+                <div key={f.stock_item_id} className="flex items-center gap-2 text-xs bg-white border border-stone-200 rounded-lg px-2 py-1.5">
                   <div className="flex-1">
                     <div className="font-bold">{f.descripcion}{f.tipo === "MANO_DE_OBRA" && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}</div>
                     {sinStock && <div className="text-[11px] font-bold text-red-700">Hay {f.stock_disponible} en stock (se descuenta igual)</div>}
