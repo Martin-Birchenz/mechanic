@@ -190,7 +190,7 @@ export default function ListaProveedores() {
           <p className="text-xs font-bold text-stone-500">Cargando...</p>
         ) : (
           <>
-            <ImportarLista proveedoresExistentes={proveedores} onListo={cargar} />
+            <ImportarLista onListo={cargar} />
 
             <section className="bg-white border border-stone-300 rounded-xl p-4 space-y-2" aria-label="Listas cargadas">
               <h2 className="text-sm font-black">Listas cargadas ({totalLineas.toLocaleString("es-AR")} líneas)</h2>

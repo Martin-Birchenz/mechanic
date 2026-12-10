@@ -17,7 +17,7 @@ const FALTAN_COLUMNAS =
 const columnaFaltante = (e) => e?.code === "ER_BAD_FIELD_ERROR";
 const aNumero = (r) => ({ ...r, precio: Number(r.precio), precio_anterior: r.precio_anterior === null ? null : Number(r.precio_anterior), iva_incluido: r.iva_incluido === null || r.iva_incluido === undefined ? null : Number(r.iva_incluido) === 1 });
 
-const COLS = `l.id, l.proveedor, l.marca, l.codigo, l.descripcion, l.rubro, l.presentacion, l.precio, l.precio_anterior, l.iva_incluido,
+const COLS = `l.id, l.proveedor_id, l.proveedor, l.marca, l.codigo, l.descripcion, l.rubro, l.presentacion, l.precio, l.precio_anterior, l.iva_incluido,
             DATE_FORMAT(l.fecha_lista, '%Y-%m-%d') AS fecha_lista, v.stock_item_id`;
 const DESDE = `FROM lista_precios_proveedor l
        LEFT JOIN stock_lista_vinculo v ON v.lista_item_id = l.id AND v.taller_id = l.taller_id`;
@@ -80,7 +80,16 @@ class ListaPreciosController {
   // proveedor, se actualiza el precio y se guarda el anterior; si no, se crea.
   async importar(req, res, next) {
     try {
-      const proveedor = String(req.body?.proveedor || "").trim();
+      let proveedor = String(req.body?.proveedor || "").trim();
+      // Si viene de la agenda de Compras, se usa ese proveedor (y su nombre), no lo que se haya escrito.
+      let proveedorId = null;
+      if (req.body?.proveedor_id !== undefined && req.body?.proveedor_id !== null) {
+        proveedorId = Number(req.body.proveedor_id);
+        if (!Number.isInteger(proveedorId) || proveedorId <= 0) throw errorHttp("Proveedor inválido");
+        const [[prov]] = await pool.query("SELECT id, nombre FROM proveedores WHERE id = ? AND taller_id = ?", [proveedorId, req.tallerId]);
+        if (!prov) throw errorHttp("Ese proveedor no existe", 404);
+        proveedor = String(prov.nombre).trim();
+      }
       if (proveedor.length < 2 || proveedor.length > 120) throw errorHttp("Poné el nombre del proveedor (2 a 120 letras)");
       if (typeof req.body?.iva_incluido !== "boolean") throw errorHttp("Indicá si los precios incluyen IVA");
       const lineas = Array.isArray(req.body?.lineas) ? req.body.lineas : [];
@@ -95,14 +104,14 @@ class ListaPreciosController {
         const precio = Number(l?.precio);
         if (!codigo || !marcaL || !descripcion) throw errorHttp(`La línea ${i + 1} no tiene código, marca o descripción`);
         if (!Number.isFinite(precio) || precio < 0 || precio > 999999999) throw errorHttp(`La línea ${i + 1} tiene un precio inválido`);
-        limpias.push([req.tallerId, proveedor, marcaL, codigo, descripcion, texto(l?.rubro, 100) || null, Math.round(precio * 100) / 100, req.body.iva_incluido ? 1 : 0]);
+        limpias.push([req.tallerId, proveedorId, proveedor, marcaL, codigo, descripcion, texto(l?.rubro, 100) || null, Math.round(precio * 100) / 100, req.body.iva_incluido ? 1 : 0]);
       }
       await pool.query(
-        `INSERT INTO lista_precios_proveedor (taller_id, proveedor, marca, codigo, descripcion, rubro, precio, iva_incluido, fecha_lista)
+        `INSERT INTO lista_precios_proveedor (taller_id, proveedor_id, proveedor, marca, codigo, descripcion, rubro, precio, iva_incluido, fecha_lista)
          VALUES ? AS nuevo
          ON DUPLICATE KEY UPDATE
            precio_anterior = IF(lista_precios_proveedor.precio <> nuevo.precio, lista_precios_proveedor.precio, lista_precios_proveedor.precio_anterior),
-           precio = nuevo.precio, descripcion = nuevo.descripcion, rubro = nuevo.rubro,
+           precio = nuevo.precio, proveedor_id = nuevo.proveedor_id, descripcion = nuevo.descripcion, rubro = nuevo.rubro,
            iva_incluido = nuevo.iva_incluido, fecha_lista = nuevo.fecha_lista`,
         [limpias.map((f) => [...f, new Date().toISOString().slice(0, 10)])],
       );

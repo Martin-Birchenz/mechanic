@@ -29,6 +29,7 @@ const STOCK = [
   { id: 16, taller_id: 4, codigo: "MO1", nombre: "Cambio de aceite", marca: null, tipo: "MANO_DE_OBRA", precio_venta: 20000, precio_costo: 0 },
   { id: 17, taller_id: 4, codigo: "3700142332324", nombre: "IPONE 15.5 4T 15W50 X 1L", marca: "IPONE", tipo: "LUBRICANTE", precio_venta: 14000, precio_costo: 0 },
 ];
+const PROVEEDORES = [{ id: 1, taller_id: 4, nombre: "Auto Náutica SA" }, { id: 2, taller_id: 9, nombre: "Ajeno SRL" }];
 let columnas = true;
 let ultimoUpdate = "";
 // Aplica los filtros que arma el controlador (taller, proveedor, marca, texto, solo vinculadas).
@@ -58,13 +59,14 @@ const fakePool = {
     }
     if (/INSERT INTO lista_precios_proveedor/.test(sql)) {
       if (!columnas) throw err("ER_BAD_FIELD_ERROR");
-      for (const [taller, proveedor, marca, codigo, descripcion, rubro, precio, iva, fecha] of params[0]) {
+      for (const [taller, proveedorId, proveedor, marca, codigo, descripcion, rubro, precio, iva, fecha] of params[0]) {
         const ya = LISTA.find((l) => l.taller_id === taller && l.proveedor === proveedor && l.marca === marca && l.codigo === codigo);
-        if (ya) { if (ya.precio !== precio) ya.precio_anterior = ya.precio; Object.assign(ya, { precio, marca, descripcion, rubro, iva_incluido: iva === 1 }); }
-        else LISTA.push({ id: 100 + LISTA.length, taller_id: taller, proveedor, marca, codigo, descripcion, rubro, precio, precio_anterior: null, iva_incluido: iva === 1, fecha_lista: fecha });
+        if (ya) { if (ya.precio !== precio) ya.precio_anterior = ya.precio; Object.assign(ya, { proveedor_id: proveedorId, precio, marca, descripcion, rubro, iva_incluido: iva === 1 }); }
+        else LISTA.push({ id: 100 + LISTA.length, taller_id: taller, proveedor_id: proveedorId, proveedor, marca, codigo, descripcion, rubro, precio, precio_anterior: null, iva_incluido: iva === 1, fecha_lista: fecha });
       }
       return [{ affectedRows: params[0].length }];
     }
+    if (/SELECT id, nombre FROM proveedores/.test(sql)) return [[PROVEEDORES.find((p) => p.id === params[0] && p.taller_id === params[1])].filter(Boolean)];
     if (/SELECT COUNT\(\*\) AS total FROM lista_precios_proveedor l/.test(sql)) return [[{ total: filtrar(sql, params).length }]];
     if (/SELECT COUNT\(\*\) AS n FROM repuestos_stock s/.test(sql)) {
       const ids = /s\.id IN/.test(sql) ? params[1] : null;
@@ -228,6 +230,15 @@ test("lista de precios: importar por proveedor, IVA propio y búsqueda", async (
     assert.equal(LISTA.length, antes + 2);
     const wix = LISTA.find((l) => l.codigo === "WL10121" && l.taller_id === 4);
     assert.equal(wix.proveedor, "Auto Náutica"); assert.equal(wix.iva_incluido, false); assert.equal(wix.precio, 11282.4);
+
+    // proveedor de la agenda de Compras: la lista queda vinculada a él, aunque se escriba otro nombre
+    r = await call("POST", `${U}/importar`, { ...ok, proveedor: "lo que sea", proveedor_id: 1, lineas: [{ ...ok.lineas[1], codigo: "EC1" }] });
+    assert.equal(r.status, 200);
+    const vinc = LISTA.find((l) => l.codigo === "EC1");
+    assert.equal(vinc.proveedor_id, 1); assert.equal(vinc.proveedor, "Auto Náutica SA", "usa el nombre del proveedor de Compras");
+    assert.equal((await call("POST", `${U}/importar`, { ...ok, proveedor_id: 2 })).status, 404, "proveedor de otro taller");
+    assert.equal((await call("POST", `${U}/importar`, { ...ok, proveedor_id: "x" })).status, 400);
+    LISTA.splice(LISTA.indexOf(vinc), 1);
 
     // volver a cargar la misma lista con un precio nuevo: actualiza, no duplica, y guarda el anterior
     r = await call("POST", `${U}/importar`, { ...ok, lineas: [{ ...ok.lineas[0], precio: 12000 }] });

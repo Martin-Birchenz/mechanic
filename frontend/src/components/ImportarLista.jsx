@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { apiFetch } from "../api/client";
 import { analizarHoja, extraerLineas } from "../lib/lista-excel";
 import { Upload, AlertCircle, CheckCircle2 } from "lucide-react";
@@ -6,17 +6,27 @@ import { Upload, AlertCircle, CheckCircle2 } from "lucide-react";
 const LOTE = 300;
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
 
-export default function ImportarLista({ proveedoresExistentes = [], onListo }) {
+export default function ImportarLista({ onListo }) {
   const [archivo, setArchivo] = useState(null); // { nombre, filas, analisis }
   const [error, setError] = useState(null);
   const [leyendo, setLeyendo] = useState(false);
   const [proveedor, setProveedor] = useState("");
+  const [agenda, setAgenda] = useState([]); // proveedores cargados en Compras
+  const [proveedorId, setProveedorId] = useState(""); // "" = escribir otro nombre
   const [mapa, setMapa] = useState({});
   const [marcaFija, setMarcaFija] = useState("");
   const [iva, setIva] = useState(""); // "", SI, NO
   const [progreso, setProgreso] = useState(null); // { hechas, total }
   const [resultado, setResultado] = useState(null);
   const entrada = useRef(null);
+
+  useEffect(() => {
+    let vivo = true;
+    apiFetch("/gestion/proveedores").then((r) => vivo && setAgenda(r.data || [])).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
+  const elegido = agenda.find((p) => String(p.id) === String(proveedorId));
+  const nombreProveedor = elegido ? elegido.nombre : proveedor.trim();
 
   const elegirArchivo = async (e) => {
     const f = e.target.files?.[0];
@@ -33,7 +43,7 @@ export default function ImportarLista({ proveedoresExistentes = [], onListo }) {
       if (!analisis.ok) throw new Error(analisis.motivo);
       setArchivo({ nombre: f.name, filas, analisis });
       setMapa({ ...analisis.sugerido, precio: null });
-      setProveedor((p) => p || f.name.replace(/\.[^.]+$/, "").slice(0, 60));
+      setProveedor((p) => p || "");
       setIva("");
     } catch (err) {
       setError(err.message || "No se pudo leer el archivo.");
@@ -48,24 +58,24 @@ export default function ImportarLista({ proveedoresExistentes = [], onListo }) {
     return extraerLineas(archivo.filas, archivo.analisis.filaTitulos, mapa, marcaFija);
   }, [archivo, mapa, marcaFija]);
 
-  const listo = !!extraido && extraido.lineas.length > 0 && proveedor.trim().length >= 2 && iva !== "" && !progreso;
+  const listo = !!extraido && extraido.lineas.length > 0 && nombreProveedor.length >= 2 && iva !== "" && !progreso;
 
   const importar = async () => {
     const total = extraido.lineas.length;
     const queIva = iva === "SI" ? "ya incluyen IVA" : "NO incluyen IVA (se les suma 21% para calcular el costo)";
-    if (!window.confirm(`Vas a cargar ${total.toLocaleString("es-AR")} líneas de «${proveedor.trim()}». Los precios ${queIva}. ¿Confirmás?`)) return;
+    if (!window.confirm(`Vas a cargar ${total.toLocaleString("es-AR")} líneas de «${nombreProveedor}». Los precios ${queIva}. ¿Confirmás?`)) return;
     setError(null); setResultado(null);
     setProgreso({ hechas: 0, total });
     try {
       for (let i = 0; i < total; i += LOTE) {
         await apiFetch("/gestion/lista-precios/importar", {
           method: "POST",
-          body: JSON.stringify({ proveedor: proveedor.trim(), iva_incluido: iva === "SI", lineas: extraido.lineas.slice(i, i + LOTE) }),
+          body: JSON.stringify({ proveedor: nombreProveedor, proveedor_id: elegido ? elegido.id : undefined, iva_incluido: iva === "SI", lineas: extraido.lineas.slice(i, i + LOTE) }),
         });
         setProgreso({ hechas: Math.min(i + LOTE, total), total });
       }
-      await apiFetch("/gestion/lista-precios/importar/fin", { method: "POST", body: JSON.stringify({ proveedor: proveedor.trim(), total }) });
-      setResultado({ total, proveedor: proveedor.trim() });
+      await apiFetch("/gestion/lista-precios/importar/fin", { method: "POST", body: JSON.stringify({ proveedor: nombreProveedor, total }) });
+      setResultado({ total, proveedor: nombreProveedor });
       setArchivo(null);
       onListo?.();
     } catch (err) {
@@ -111,11 +121,19 @@ export default function ImportarLista({ proveedoresExistentes = [], onListo }) {
         <div className="space-y-3">
           <p className="text-xs font-bold text-stone-700">Archivo: {archivo.nombre} · {archivo.filas.length.toLocaleString("es-AR")} filas leídas</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-[11px] font-extrabold text-stone-600 block">
-              Nombre del proveedor
-              <input aria-label="Nombre del proveedor" list="proveedores-lista" value={proveedor} onChange={(e) => setProveedor(e.target.value)} placeholder="Ej: Auto Náutica" className="mt-0.5 w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold" />
-              <datalist id="proveedores-lista">{proveedoresExistentes.map((p) => <option key={p} value={p} />)}</datalist>
-            </label>
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-extrabold text-stone-600 block">
+                Proveedor
+                <select aria-label="Proveedor" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} className="mt-0.5 w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold bg-white">
+                  <option value="">{agenda.length ? "Otro (escribir el nombre)..." : "Escribir el nombre..."}</option>
+                  {agenda.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                </select>
+              </label>
+              {!elegido && (
+                <input aria-label="Nombre del proveedor" value={proveedor} onChange={(e) => setProveedor(e.target.value)} placeholder="Ej: Auto Náutica" className="w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold" />
+              )}
+              <p className="text-[10px] font-semibold text-stone-500">Los proveedores se cargan en Compras. Si lo elegís de acá, la lista queda unida a él.</p>
+            </div>
             {colSelect("precio", "¿Qué precio usar?", { soloNumericas: true })}
             {colSelect("codigo", "Columna del código")}
             {colSelect("descripcion", "Columna de la descripción")}
@@ -154,7 +172,7 @@ export default function ImportarLista({ proveedoresExistentes = [], onListo }) {
             </div>
           )}
 
-          {!listo && !progreso && <p className="text-[11px] font-bold text-amber-800">Para poder importar falta: {[proveedor.trim().length < 2 && "el nombre del proveedor", mapa.precio == null && "elegir el precio", iva === "" && "decir si incluye IVA", (mapa.codigo == null || mapa.descripcion == null) && "elegir código y descripción"].filter(Boolean).join(", ") || "revisar que haya líneas válidas"}.</p>}
+          {!listo && !progreso && <p className="text-[11px] font-bold text-amber-800">Para poder importar falta: {[nombreProveedor.length < 2 && "elegir el proveedor", mapa.precio == null && "elegir el precio", iva === "" && "decir si incluye IVA", (mapa.codigo == null || mapa.descripcion == null) && "elegir código y descripción"].filter(Boolean).join(", ") || "revisar que haya líneas válidas"}.</p>}
           {progreso && (
             <div role="progressbar" aria-valuenow={progreso.hechas} aria-valuemax={progreso.total} className="space-y-1">
               <div className="h-2 bg-stone-200 rounded-full overflow-hidden"><div className="h-full bg-amber-500" style={{ width: `${(progreso.hechas / progreso.total) * 100}%` }} /></div>

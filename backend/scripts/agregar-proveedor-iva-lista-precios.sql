@@ -5,7 +5,7 @@
 SET @tiene_proveedor := (SELECT COUNT(*) FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lista_precios_proveedor' AND COLUMN_NAME = 'proveedor');
 SET @sql := IF(@tiene_proveedor = 0,
-  'ALTER TABLE lista_precios_proveedor ADD COLUMN proveedor VARCHAR(120) NULL AFTER taller_id, ADD COLUMN iva_incluido TINYINT(1) NULL AFTER precio_anterior',
+  'ALTER TABLE lista_precios_proveedor ADD COLUMN proveedor_id INT NULL AFTER taller_id, ADD COLUMN proveedor VARCHAR(120) NULL AFTER proveedor_id, ADD COLUMN iva_incluido TINYINT(1) NULL AFTER precio_anterior',
   'SELECT 1');
 PREPARE s1 FROM @sql; EXECUTE s1; DEALLOCATE PREPARE s1;
 
