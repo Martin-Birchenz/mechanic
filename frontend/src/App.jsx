@@ -15,6 +15,7 @@ import StockRepuestos from "./pages/admin/StockRepuestos";
 import ManoDeObra from "./pages/admin/ManoDeObra";
 import PaquetesServicio from "./pages/admin/PaquetesServicio";
 import ListaProveedores from "./pages/admin/ListaProveedores";
+import ImportarDatos from "./pages/admin/ImportarDatos";
 import MostradorRapido from "./pages/admin/MostradorRapido";
 import RecordatoriosService from "./pages/admin/RecordatoriosService";
 import MiTallerConfig from "./pages/admin/MiTallerConfig";
@@ -88,6 +89,7 @@ export default function App() {
             <Route path="/admin/mano-de-obra" element={<ManoDeObra />} />
             <Route path="/admin/paquetes" element={<PaquetesServicio />} />
             <Route path="/admin/lista-proveedores" element={<ListaProveedores />} />
+            <Route path="/admin/importar" element={<ImportarDatos />} />
             <Route path="/admin/mostrador" element={<MostradorRapido />} />
             <Route
               path="/admin/recordatorios"
