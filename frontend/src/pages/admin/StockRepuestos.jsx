@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { apiFetch } from "../../api/client";
+import ImportarStock from "../../components/ImportarStock";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
   Package,
@@ -123,6 +124,7 @@ export default function StockRepuestos() {
   // Actualización masiva de precios
   const [porcentajeMasivo, setPorcentajeMasivo] = useState("");
   const [aplicandoMasivo, setAplicandoMasivo] = useState(false);
+  const [importando, setImportando] = useState(false);
 
   const [form, setForm] = useState(FORM_INICIAL);
 
@@ -587,6 +589,7 @@ export default function StockRepuestos() {
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
+      {importando && <ImportarStock items={items} onListo={cargarStock} onCerrar={() => setImportando(false)} />}
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
         {notif && (
@@ -630,6 +633,14 @@ export default function StockRepuestos() {
                 individual y ajuste masivo de precios por lote.
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setImportando(true)}
+              className="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer hover:bg-stone-50"
+            >
+              Importar desde Excel
+            </button>
 
             <button
               type="button"
