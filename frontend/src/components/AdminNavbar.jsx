@@ -20,6 +20,7 @@ import {
   X,
   FileText,
   History,
+  ClipboardList,
   ChevronDown,
 } from "lucide-react";
 
@@ -71,6 +72,7 @@ export default function AdminNavbar() {
   const allSecondaryNavItems = [
     { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
     { to: "/admin/paquetes", label: "Paquetes", icon: Boxes },
+    { to: "/admin/lista-proveedores", label: "Lista de proveedores", icon: ClipboardList, adminOnly: true },
     { to: "/admin/calendario", label: "Calendario", icon: CalendarDays },
     {
       to: "/admin/mi-taller",

@@ -1,0 +1,159 @@
+// Lista de precios de proveedores: ver, vincular con el stock y traer los costos de ahí.
+const pool = require("../config/db");
+const { mejorCoincidencia } = require("../utils/match-lista");
+
+const errorHttp = (msg, status = 400) => {
+  const err = new Error(msg);
+  err.statusCode = status;
+  return err;
+};
+const FALTAN_TABLAS =
+  "Falta crear las tablas en la base. Ejecutá backend/scripts/crear-lista-precios-proveedor.sql.";
+const tablaFaltante = (e) => e?.code === "ER_NO_SUCH_TABLE";
+const IVA = 1.21;
+
+async function listaDelTaller(tallerId) {
+  const [rows] = await pool.query(
+    `SELECT l.id, l.marca, l.codigo, l.descripcion, l.rubro, l.presentacion, l.precio, l.precio_anterior,
+            DATE_FORMAT(l.fecha_lista, '%Y-%m-%d') AS fecha_lista,
+            v.stock_item_id
+       FROM lista_precios_proveedor l
+       LEFT JOIN stock_lista_vinculo v ON v.lista_item_id = l.id AND v.taller_id = l.taller_id
+      WHERE l.taller_id = ?
+      ORDER BY l.marca, l.descripcion`,
+    [tallerId],
+  );
+  return rows.map((r) => ({ ...r, precio: Number(r.precio), precio_anterior: r.precio_anterior === null ? null : Number(r.precio_anterior) }));
+}
+
+class ListaPreciosController {
+  async listar(req, res, next) {
+    try {
+      const data = await listaDelTaller(req.tallerId);
+      return res.status(200).json({ status: "success", data });
+    } catch (error) {
+      if (tablaFaltante(error)) return res.status(200).json({ status: "success", data: [] });
+      next(error);
+    }
+  }
+
+  // Artículos del stock con una línea de la lista que casa con claridad (todavía sin vincular).
+  async sugerencias(req, res, next) {
+    try {
+      const lista = await listaDelTaller(req.tallerId);
+      const [stock] = await pool.query(
+        `SELECT s.id, s.codigo, s.nombre, s.marca, s.precio_venta, s.precio_costo
+           FROM repuestos_stock s
+           LEFT JOIN stock_lista_vinculo v ON v.stock_item_id = s.id
+          WHERE s.taller_id = ? AND s.tipo <> 'MANO_DE_OBRA' AND s.marca IS NOT NULL AND v.stock_item_id IS NULL`,
+        [req.tallerId],
+      );
+      const yaVinculadas = new Set(lista.filter((l) => l.stock_item_id).map((l) => l.id));
+      const libres = lista.filter((l) => !yaVinculadas.has(l.id));
+      const data = [];
+      for (const s of stock) {
+        const m = mejorCoincidencia(s, libres);
+        if (m) {
+          data.push({
+            stock: { id: s.id, codigo: s.codigo, nombre: s.nombre, marca: s.marca, precio_venta: Number(s.precio_venta), precio_costo: Number(s.precio_costo) },
+            lista: { id: m.lista.id, descripcion: m.lista.descripcion, precio: m.lista.precio, marca: m.lista.marca },
+            puntaje: m.puntaje,
+          });
+        }
+      }
+      // Dos artículos no pueden quedar pegados a la misma línea: si pasa, no se sugiere ninguno de los dos.
+      const usos = new Map();
+      for (const d of data) usos.set(d.lista.id, (usos.get(d.lista.id) || 0) + 1);
+      return res.status(200).json({ status: "success", data: data.filter((d) => usos.get(d.lista.id) === 1) });
+    } catch (error) {
+      if (tablaFaltante(error)) return res.status(200).json({ status: "success", data: [] });
+      next(error);
+    }
+  }
+
+  async vincular(req, res, next) {
+    try {
+      const pares = Array.isArray(req.body?.pares) ? req.body.pares : [];
+      if (pares.length === 0) throw errorHttp("No hay nada para vincular");
+      if (pares.length > 500) throw errorHttp("Demasiados vínculos de una vez (máximo 500)");
+      const limpios = pares.map((p) => ({ s: Number(p?.stock_item_id), l: Number(p?.lista_item_id) }));
+      if (limpios.some((p) => !Number.isInteger(p.s) || !Number.isInteger(p.l) || p.s <= 0 || p.l <= 0)) {
+        throw errorHttp("Vínculo inválido");
+      }
+      if (new Set(limpios.map((p) => p.s)).size !== limpios.length || new Set(limpios.map((p) => p.l)).size !== limpios.length) {
+        throw errorHttp("Hay artículos o líneas repetidos en el pedido");
+      }
+      const [stockOk] = await pool.query("SELECT id FROM repuestos_stock WHERE taller_id = ? AND id IN (?)", [req.tallerId, limpios.map((p) => p.s)]);
+      const [listaOk] = await pool.query("SELECT id FROM lista_precios_proveedor WHERE taller_id = ? AND id IN (?)", [req.tallerId, limpios.map((p) => p.l)]);
+      if (stockOk.length !== limpios.length || listaOk.length !== limpios.length) {
+        throw errorHttp("Algún artículo o línea no existe", 404);
+      }
+      // Una línea de la lista no puede estar pegada a dos artículos distintos.
+      const [ocupadas] = await pool.query(
+        "SELECT lista_item_id, stock_item_id FROM stock_lista_vinculo WHERE taller_id = ? AND lista_item_id IN (?)",
+        [req.tallerId, limpios.map((p) => p.l)],
+      );
+      const mapa = new Map(limpios.map((p) => [p.l, p.s]));
+      if (ocupadas.some((o) => mapa.get(o.lista_item_id) !== o.stock_item_id)) {
+        throw errorHttp("Esa línea de la lista ya está vinculada a otro artículo", 409);
+      }
+      for (const p of limpios) {
+        await pool.query(
+          `INSERT INTO stock_lista_vinculo (stock_item_id, lista_item_id, taller_id) VALUES (?, ?, ?)
+           ON DUPLICATE KEY UPDATE lista_item_id = VALUES(lista_item_id)`,
+          [p.s, p.l, req.tallerId],
+        );
+      }
+      return res.status(201).json({ status: "success", data: { vinculados: limpios.length } });
+    } catch (error) {
+      if (tablaFaltante(error)) return next(errorHttp(FALTAN_TABLAS, 503));
+      next(error);
+    }
+  }
+
+  async desvincular(req, res, next) {
+    try {
+      const id = Number(req.params.stockId);
+      if (!Number.isInteger(id) || id <= 0) throw errorHttp("ID inválido");
+      await pool.query("DELETE FROM stock_lista_vinculo WHERE stock_item_id = ? AND taller_id = ?", [id, req.tallerId]);
+      return res.status(200).json({ status: "success" });
+    } catch (error) {
+      if (tablaFaltante(error)) return next(errorHttp(FALTAN_TABLAS, 503));
+      next(error);
+    }
+  }
+
+  // Pone como costo del artículo el precio de su línea de la lista. Hay que decir si ese precio
+  // ya trae IVA: si no, se suma el 21% para que el costo sea comparable con el precio de venta (con IVA).
+  async aplicarCostos(req, res, next) {
+    try {
+      const iva = String(req.body?.iva || "");
+      if (!["INCLUIDO", "NO_INCLUIDO"].includes(iva)) {
+        throw errorHttp("Indicá si el precio de la lista incluye IVA");
+      }
+      const factor = iva === "NO_INCLUIDO" ? IVA : 1;
+      let ids = null;
+      if (req.body?.stock_item_ids !== undefined) {
+        ids = (Array.isArray(req.body.stock_item_ids) ? req.body.stock_item_ids : []).map(Number);
+        if (ids.length === 0 || ids.some((i) => !Number.isInteger(i) || i <= 0)) throw errorHttp("Selección inválida");
+      }
+      const filtroIds = ids ? " AND s.id IN (?)" : "";
+      const params = [factor, req.tallerId];
+      if (ids) params.push(ids);
+      const [r] = await pool.query(
+        `UPDATE repuestos_stock s
+           JOIN stock_lista_vinculo v ON v.stock_item_id = s.id AND v.taller_id = s.taller_id
+           JOIN lista_precios_proveedor l ON l.id = v.lista_item_id AND l.taller_id = s.taller_id
+            SET s.precio_costo = ROUND(l.precio * ?, 2)
+          WHERE s.taller_id = ?${filtroIds}`,
+        params,
+      );
+      return res.status(200).json({ status: "success", data: { actualizados: r.affectedRows ?? 0 } });
+    } catch (error) {
+      if (tablaFaltante(error)) return next(errorHttp(FALTAN_TABLAS, 503));
+      next(error);
+    }
+  }
+}
+
+module.exports = new ListaPreciosController();
