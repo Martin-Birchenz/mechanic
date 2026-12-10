@@ -12,27 +12,115 @@ const FALTAN_TABLAS =
 const tablaFaltante = (e) => e?.code === "ER_NO_SUCH_TABLE";
 const IVA = 1.21;
 
+const FALTAN_COLUMNAS =
+  "Falta actualizar la base. Ejecutá backend/scripts/agregar-proveedor-iva-lista-precios.sql.";
+const columnaFaltante = (e) => e?.code === "ER_BAD_FIELD_ERROR";
+const aNumero = (r) => ({ ...r, precio: Number(r.precio), precio_anterior: r.precio_anterior === null ? null : Number(r.precio_anterior), iva_incluido: r.iva_incluido === null || r.iva_incluido === undefined ? null : Number(r.iva_incluido) === 1 });
+
+const COLS = `l.id, l.proveedor, l.marca, l.codigo, l.descripcion, l.rubro, l.presentacion, l.precio, l.precio_anterior, l.iva_incluido,
+            DATE_FORMAT(l.fecha_lista, '%Y-%m-%d') AS fecha_lista, v.stock_item_id`;
+const DESDE = `FROM lista_precios_proveedor l
+       LEFT JOIN stock_lista_vinculo v ON v.lista_item_id = l.id AND v.taller_id = l.taller_id`;
+
 async function listaDelTaller(tallerId) {
-  const [rows] = await pool.query(
-    `SELECT l.id, l.marca, l.codigo, l.descripcion, l.rubro, l.presentacion, l.precio, l.precio_anterior,
-            DATE_FORMAT(l.fecha_lista, '%Y-%m-%d') AS fecha_lista,
-            v.stock_item_id
-       FROM lista_precios_proveedor l
-       LEFT JOIN stock_lista_vinculo v ON v.lista_item_id = l.id AND v.taller_id = l.taller_id
-      WHERE l.taller_id = ?
-      ORDER BY l.marca, l.descripcion`,
-    [tallerId],
-  );
-  return rows.map((r) => ({ ...r, precio: Number(r.precio), precio_anterior: r.precio_anterior === null ? null : Number(r.precio_anterior) }));
+  const [rows] = await pool.query(`SELECT ${COLS} ${DESDE} WHERE l.taller_id = ? ORDER BY l.marca, l.descripcion`, [tallerId]);
+  return rows.map(aNumero);
 }
 
 class ListaPreciosController {
+  // Búsqueda en el servidor: la lista puede tener decenas de miles de líneas.
   async listar(req, res, next) {
     try {
-      const data = await listaDelTaller(req.tallerId);
+      const q = String(req.query.q || "").trim().slice(0, 80);
+      const proveedor = String(req.query.proveedor || "").trim();
+      const marca = String(req.query.marca || "").trim();
+      const limite = Math.min(Math.max(parseInt(req.query.limit, 10) || 300, 1), 500);
+      const where = ["l.taller_id = ?"];
+      const params = [req.tallerId];
+      if (proveedor === "__SIN__") where.push("l.proveedor IS NULL");
+      else if (proveedor) { where.push("l.proveedor = ?"); params.push(proveedor); }
+      if (marca) { where.push("l.marca = ?"); params.push(marca); }
+      if (q) {
+        const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+        where.push("(l.descripcion LIKE ? OR l.codigo LIKE ? OR l.rubro LIKE ?)");
+        params.push(like, like, like);
+      }
+      if (req.query.solo_vinculadas === "1") where.push("v.stock_item_id IS NOT NULL");
+      const [filas] = await pool.query(
+        `SELECT ${COLS} ${DESDE} WHERE ${where.join(" AND ")} ORDER BY l.marca, l.descripcion LIMIT ?`,
+        [...params, limite],
+      );
+      const [[cuenta]] = await pool.query(`SELECT COUNT(*) AS total ${DESDE} WHERE ${where.join(" AND ")}`, params);
+      return res.status(200).json({ status: "success", data: filas.map(aNumero), total: Number(cuenta?.total ?? filas.length) });
+    } catch (error) {
+      if (tablaFaltante(error)) return res.status(200).json({ status: "success", data: [], total: 0 });
+      if (columnaFaltante(error)) return next(errorHttp(FALTAN_COLUMNAS, 503));
+      next(error);
+    }
+  }
+
+  // Qué listas hay cargadas (proveedor, IVA y marcas) para armar los filtros.
+  async resumen(req, res, next) {
+    try {
+      const [rows] = await pool.query(
+        `SELECT proveedor, iva_incluido, marca, COUNT(*) AS lineas
+           FROM lista_precios_proveedor WHERE taller_id = ? GROUP BY proveedor, iva_incluido, marca ORDER BY proveedor, marca`,
+        [req.tallerId],
+      );
+      const data = rows.map((r) => ({ proveedor: r.proveedor, iva_incluido: r.iva_incluido === null ? null : Number(r.iva_incluido) === 1, marca: r.marca, lineas: Number(r.lineas) }));
       return res.status(200).json({ status: "success", data });
     } catch (error) {
       if (tablaFaltante(error)) return res.status(200).json({ status: "success", data: [] });
+      if (columnaFaltante(error)) return next(errorHttp(FALTAN_COLUMNAS, 503));
+      next(error);
+    }
+  }
+
+  // Carga (o actualiza) un lote de líneas de UN proveedor. Si el código ya existe para ese
+  // proveedor, se actualiza el precio y se guarda el anterior; si no, se crea.
+  async importar(req, res, next) {
+    try {
+      const proveedor = String(req.body?.proveedor || "").trim();
+      if (proveedor.length < 2 || proveedor.length > 120) throw errorHttp("Poné el nombre del proveedor (2 a 120 letras)");
+      if (typeof req.body?.iva_incluido !== "boolean") throw errorHttp("Indicá si los precios incluyen IVA");
+      const lineas = Array.isArray(req.body?.lineas) ? req.body.lineas : [];
+      if (lineas.length === 0) throw errorHttp("No hay líneas para cargar");
+      if (lineas.length > 500) throw errorHttp("Demasiadas líneas de una vez (máximo 500)");
+      const texto = (v, max) => String(v ?? "").trim().slice(0, max);
+      const limpias = [];
+      for (const [i, l] of lineas.entries()) {
+        const codigo = texto(l?.codigo, 80);
+        const marcaL = texto(l?.marca, 80);
+        const descripcion = texto(l?.descripcion, 255);
+        const precio = Number(l?.precio);
+        if (!codigo || !marcaL || !descripcion) throw errorHttp(`La línea ${i + 1} no tiene código, marca o descripción`);
+        if (!Number.isFinite(precio) || precio < 0 || precio > 999999999) throw errorHttp(`La línea ${i + 1} tiene un precio inválido`);
+        limpias.push([req.tallerId, proveedor, marcaL, codigo, descripcion, texto(l?.rubro, 100) || null, Math.round(precio * 100) / 100, req.body.iva_incluido ? 1 : 0]);
+      }
+      await pool.query(
+        `INSERT INTO lista_precios_proveedor (taller_id, proveedor, marca, codigo, descripcion, rubro, precio, iva_incluido, fecha_lista)
+         VALUES ? AS nuevo
+         ON DUPLICATE KEY UPDATE
+           precio_anterior = IF(lista_precios_proveedor.precio <> nuevo.precio, lista_precios_proveedor.precio, lista_precios_proveedor.precio_anterior),
+           precio = nuevo.precio, descripcion = nuevo.descripcion, rubro = nuevo.rubro,
+           iva_incluido = nuevo.iva_incluido, fecha_lista = nuevo.fecha_lista`,
+        [limpias.map((f) => [...f, new Date().toISOString().slice(0, 10)])],
+      );
+      return res.status(200).json({ status: "success", data: { procesadas: limpias.length } });
+    } catch (error) {
+      if (tablaFaltante(error)) return next(errorHttp(FALTAN_TABLAS, 503));
+      if (columnaFaltante(error)) return next(errorHttp(FALTAN_COLUMNAS, 503));
+      next(error);
+    }
+  }
+
+  // Marca que terminó una importación (solo sirve para dejarla en el historial).
+  async importarFin(req, res, next) {
+    try {
+      const proveedor = String(req.body?.proveedor || "").trim().slice(0, 120);
+      const total = Number(req.body?.total) || 0;
+      return res.status(200).json({ status: "success", data: { proveedor, total } });
+    } catch (error) {
       next(error);
     }
   }
@@ -58,6 +146,7 @@ class ListaPreciosController {
             stock: { id: s.id, codigo: s.codigo, nombre: s.nombre, marca: s.marca, precio_venta: Number(s.precio_venta), precio_costo: Number(s.precio_costo) },
             lista: { id: m.lista.id, descripcion: m.lista.descripcion, precio: m.lista.precio, marca: m.lista.marca },
             puntaje: m.puntaje,
+            metodo: m.metodo,
           });
         }
       }
@@ -123,34 +212,42 @@ class ListaPreciosController {
     }
   }
 
-  // Pone como costo del artículo el precio de su línea de la lista. Hay que decir si ese precio
-  // ya trae IVA: si no, se suma el 21% para que el costo sea comparable con el precio de venta (con IVA).
+  // Pone como costo del artículo el precio de su línea de la lista, con IVA (igual que el precio de venta).
+  // Cada lista sabe si su precio ya trae IVA. Para las líneas viejas que no lo saben hay que decirlo en `iva`.
   async aplicarCostos(req, res, next) {
     try {
-      const iva = String(req.body?.iva || "");
-      if (!["INCLUIDO", "NO_INCLUIDO"].includes(iva)) {
-        throw errorHttp("Indicá si el precio de la lista incluye IVA");
-      }
-      const factor = iva === "NO_INCLUIDO" ? IVA : 1;
       let ids = null;
       if (req.body?.stock_item_ids !== undefined) {
         ids = (Array.isArray(req.body.stock_item_ids) ? req.body.stock_item_ids : []).map(Number);
         if (ids.length === 0 || ids.some((i) => !Number.isInteger(i) || i <= 0)) throw errorHttp("Selección inválida");
       }
       const filtroIds = ids ? " AND s.id IN (?)" : "";
-      const params = [factor, req.tallerId];
-      if (ids) params.push(ids);
+      const baseParams = ids ? [req.tallerId, ids] : [req.tallerId];
+      const [[pend]] = await pool.query(
+        `SELECT COUNT(*) AS n FROM repuestos_stock s
+           JOIN stock_lista_vinculo v ON v.stock_item_id = s.id AND v.taller_id = s.taller_id
+           JOIN lista_precios_proveedor l ON l.id = v.lista_item_id AND l.taller_id = s.taller_id
+          WHERE s.taller_id = ? AND l.iva_incluido IS NULL${filtroIds}`,
+        baseParams,
+      );
+      const sinDefinir = Number(pend?.n || 0);
+      const iva = String(req.body?.iva || "");
+      if (sinDefinir > 0 && !["INCLUIDO", "NO_INCLUIDO"].includes(iva)) {
+        throw errorHttp("Indicá si el precio de la lista incluye IVA");
+      }
+      const factorSinDefinir = iva === "NO_INCLUIDO" ? IVA : 1;
       const [r] = await pool.query(
         `UPDATE repuestos_stock s
            JOIN stock_lista_vinculo v ON v.stock_item_id = s.id AND v.taller_id = s.taller_id
            JOIN lista_precios_proveedor l ON l.id = v.lista_item_id AND l.taller_id = s.taller_id
-            SET s.precio_costo = ROUND(l.precio * ?, 2)
+            SET s.precio_costo = ROUND(l.precio * CASE WHEN l.iva_incluido IS NULL THEN ? WHEN l.iva_incluido = 1 THEN 1 ELSE ${IVA} END, 2)
           WHERE s.taller_id = ?${filtroIds}`,
-        params,
+        [factorSinDefinir, ...baseParams],
       );
       return res.status(200).json({ status: "success", data: { actualizados: r.affectedRows ?? 0 } });
     } catch (error) {
       if (tablaFaltante(error)) return next(errorHttp(FALTAN_TABLAS, 503));
+      if (columnaFaltante(error)) return next(errorHttp(FALTAN_COLUMNAS, 503));
       next(error);
     }
   }

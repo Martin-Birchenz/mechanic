@@ -51,6 +51,28 @@ function puntaje(a, b) {
   return union === 0 ? 0 : comunes / union;
 }
 
+const soloAlfanum = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+// ¿El código de la lista aparece en el nombre o en el código del artículo? Es la forma más segura de
+// reconocer repuestos ("EC48810HP" en el nombre = "EC48810 HP" en la lista). Pide al menos 5 caracteres.
+function codigoCoincide(stockItem, listaItem) {
+  const c = soloAlfanum(listaItem.codigo);
+  if (c.length < 5) return false;
+  if (soloAlfanum(stockItem.codigo) === c) return true;
+  return String(stockItem.nombre || "")
+    .toUpperCase()
+    .split(/[\s/,;()]+/)
+    .some((t) => soloAlfanum(t) === c);
+}
+
+// Las palabras de cada línea de la lista se calculan una sola vez (la lista puede tener decenas de miles).
+const cacheTokens = new WeakMap();
+function tokensDeLinea(it, marca) {
+  let t = cacheTokens.get(it);
+  if (!t) { t = tokens(it.descripcion, [marca, it.codigo]); cacheTokens.set(it, t); }
+  return t;
+}
+
 // stockItem: { id, nombre, marca, codigo }   listaItems: [{ id, marca, codigo, descripcion }]
 function mejorCoincidencia(stockItem, listaItems, { umbral = 0.85, ventaja = 0.1 } = {}) {
   const marca = String(stockItem.marca || "").trim().toUpperCase();
@@ -60,15 +82,15 @@ function mejorCoincidencia(stockItem, listaItems, { umbral = 0.85, ventaja = 0.1
   const candidatos = [];
   for (const it of listaItems) {
     if (String(it.marca || "").trim().toUpperCase() !== marca) continue;
-    const b = tokens(it.descripcion, [marca, it.codigo]);
-    const p = puntaje(a, b);
-    if (p > 0) candidatos.push({ item: it, puntaje: p });
+    const porCodigo = codigoCoincide(stockItem, it);
+    const p = porCodigo ? 1 : puntaje(a, tokensDeLinea(it, marca));
+    if (p > 0) candidatos.push({ item: it, puntaje: p, porCodigo });
   }
   candidatos.sort((x, y) => y.puntaje - x.puntaje);
   const [mejor, segundo] = candidatos;
   if (!mejor || mejor.puntaje < umbral) return null;
   if (segundo && mejor.puntaje - segundo.puntaje < ventaja) return null;
-  return { lista: mejor.item, puntaje: Math.round(mejor.puntaje * 100) / 100 };
+  return { lista: mejor.item, puntaje: Math.round(mejor.puntaje * 100) / 100, metodo: mejor.porCodigo ? "codigo" : "nombre" };
 }
 
 module.exports = { normalizarTexto, tokens, puntaje, mejorCoincidencia };
