@@ -97,6 +97,12 @@ function generarCodigoSiguiente(items, tipo) {
   return `${prefijo}-${siguiente}`;
 }
 
+// Se vende por debajo de lo que cuesta (solo si ya se cargó el costo).
+const estaBajoCosto = (it) =>
+  (it.tipo || "REPUESTO").toUpperCase() !== "MANO_DE_OBRA" &&
+  Number(it.precio_costo) > 0 &&
+  Number(it.precio_venta) < Number(it.precio_costo);
+
 export default function StockRepuestos() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -117,6 +123,7 @@ export default function StockRepuestos() {
   const [modoEscaneo, setModoEscaneo] = useState(true);
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
   const [soloBajos, setSoloBajos] = useState(false);
+  const [soloBajoCosto, setSoloBajoCosto] = useState(false);
   const [filtroMarca, setFiltroMarca] = useState("TODAS");
   const [seleccionados, setSeleccionados] = useState([]);
   const inputBusquedaRef = useRef(null);
@@ -469,6 +476,7 @@ export default function StockRepuestos() {
         tipoItem !== "MANO_DE_OBRA" &&
         Number(it.stock_actual) <= Number(it.stock_minimo);
       if (soloBajos && !esBajo) return false;
+      if (soloBajoCosto && !estaBajoCosto(it)) return false;
       if (!q) return true;
       const todosCodigos = obtenerTodosLosCodigos(it).join(" ").toLowerCase();
       return (
@@ -481,7 +489,7 @@ export default function StockRepuestos() {
         todosCodigos.includes(q)
       );
     });
-  }, [items, busqueda, filtroTipo, filtroMarca, soloBajos]);
+  }, [items, busqueda, filtroTipo, filtroMarca, soloBajos, soloBajoCosto]);
 
   const toggleSeleccion = (id) => {
     setSeleccionados((prev) =>
@@ -571,6 +579,7 @@ export default function StockRepuestos() {
     }
   };
 
+  const bajoCosto = items.filter(estaBajoCosto);
   const bajosDeStock = items.filter(
     (i) =>
       (i.tipo || "REPUESTO").toUpperCase() !== "MANO_DE_OBRA" &&
@@ -603,6 +612,18 @@ export default function StockRepuestos() {
           <div className="bg-red-100 border-l-4 border-red-600 text-red-900 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {bajoCosto.length > 0 && (
+          <div role="alert" className="bg-red-100 border-l-4 border-red-600 text-red-950 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+            <span>
+              {bajoCosto.length} {bajoCosto.length === 1 ? "artículo se vende" : "artículos se venden"} por debajo de lo que cuesta
+            </span>
+            <button type="button" onClick={() => setSoloBajoCosto((v) => !v)} className="underline font-black cursor-pointer">
+              {soloBajoCosto ? "Ver todos" : "Ver cuáles son"}
+            </button>
           </div>
         )}
 
@@ -903,6 +924,9 @@ export default function StockRepuestos() {
                               </span>
                             )}
                             <span>{it.nombre}</span>
+                            {estaBajoCosto(it) && (
+                              <span title={`Cuesta ${Number(it.precio_costo).toLocaleString("es-AR")} y se vende a ${Number(it.precio_venta).toLocaleString("es-AR")}`} className="ml-1.5 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-black align-middle">Bajo costo</span>
+                            )}
                           </div>
                         </td>
                         <td className="py-2 px-3 text-stone-600 font-medium whitespace-nowrap">

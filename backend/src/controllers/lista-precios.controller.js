@@ -106,6 +106,18 @@ class ListaPreciosController {
         if (!Number.isFinite(precio) || precio < 0 || precio > 999999999) throw errorHttp(`La línea ${i + 1} tiene un precio inválido`);
         limpias.push([req.tallerId, proveedorId, proveedor, marcaL, codigo, descripcion, texto(l?.rubro, 100) || null, Math.round(precio * 100) / 100, req.body.iva_incluido ? 1 : 0]);
       }
+      // Si el proveedor no vino de la agenda, se busca por nombre en Compras y, si no está, se crea ahí.
+      if (proveedorId === null) {
+        const [agenda] = await pool.query("SELECT id, nombre FROM proveedores WHERE taller_id = ?", [req.tallerId]);
+        const igual = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+        const ya = agenda.find((p) => igual(p.nombre, proveedor));
+        if (ya) { proveedorId = ya.id; proveedor = String(ya.nombre).trim(); }
+        else {
+          const [alta] = await pool.query("INSERT INTO proveedores (taller_id, nombre, saldo) VALUES (?, ?, 0)", [req.tallerId, proveedor]);
+          proveedorId = alta.insertId;
+        }
+        for (const f of limpias) { f[1] = proveedorId; f[2] = proveedor; }
+      }
       await pool.query(
         `INSERT INTO lista_precios_proveedor (taller_id, proveedor_id, proveedor, marca, codigo, descripcion, rubro, precio, iva_incluido, fecha_lista)
          VALUES ? AS nuevo
