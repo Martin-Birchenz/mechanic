@@ -52,25 +52,25 @@ export default function AdminNavbar() {
 
   const allMainNavItems = [
     { to: "/admin/mostrador", label: "Orden rápida", icon: Zap },
-    { to: "/admin/ordenes", label: "Tablero de órdenes", icon: LayoutDashboard },
+    { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
     { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
     { to: "/admin/clientes", label: "Clientes", icon: Users },
     { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
     { to: "/admin/stock", label: "Stock", icon: Package },
     {
       to: "/admin/compras-ventas",
-      label: "Compras y cuentas",
+      label: "Compras",
       icon: Truck,
       adminOnly: true,
     },
+  ];
+
+  const allSecondaryNavItems = [
     {
       to: "/admin/recordatorios",
       label: "Recordatorios",
       icon: CalendarClock,
     },
-  ];
-
-  const allSecondaryNavItems = [
     { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
     { to: "/admin/paquetes", label: "Paquetes de servicio", icon: Boxes },
     { to: "/admin/lista-proveedores", label: "Listas de precios", icon: ClipboardList, adminOnly: true },
@@ -134,7 +134,7 @@ export default function AdminNavbar() {
         </div>
 
         {/* Navegación escritorio */}
-        <nav className="hidden min-[1800px]:flex items-center gap-1">
+        <nav className="hidden min-[2300px]:flex items-center gap-1">
           {allNavItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -147,7 +147,7 @@ export default function AdminNavbar() {
         </nav>
 
         {/* Navegación intermedia (lg a 2xl) con desplegable "Más" */}
-        <nav className="hidden xl:flex min-[1800px]:hidden items-center gap-1">
+        <nav className="hidden xl:flex min-[2300px]:hidden items-center gap-1">
           {mainNavItems.map((item) => {
             const Icon = item.icon;
             return (
