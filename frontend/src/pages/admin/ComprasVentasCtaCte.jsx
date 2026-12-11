@@ -48,8 +48,8 @@ function extraerCodigosItem(item) {
   );
 }
 
-export default function ComprasVentasCtaCte() {
-  const [tab, setTab] = useState("COMPRAS"); // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
+export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
+  const [tab, setTab] = useState(tabInicial); // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
   const [busqueda, setBusqueda] = useState("");
   const [loading, setLoading] = useState(true);
   const [notif, setNotif] = useState(null);
