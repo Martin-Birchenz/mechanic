@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
+  ShoppingBag,
   Wrench,
   Hammer,
   Zap,
@@ -52,6 +53,7 @@ export default function AdminNavbar() {
 
   const allMainNavItems = [
     { to: "/admin/mostrador", label: "Orden rápida", icon: Zap },
+    { to: "/admin/venta-mostrador", label: "Venta mostrador", icon: ShoppingBag, adminOnly: true },
     { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
     { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
     { to: "/admin/clientes", label: "Clientes", icon: Users },

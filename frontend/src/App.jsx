@@ -102,7 +102,11 @@ export default function App() {
               <Route path="/admin/caja" element={<CajaDiaria />} />
               <Route
                 path="/admin/compras-ventas"
-                element={<ComprasVentasCtaCte />}
+                element={<ComprasVentasCtaCte key="compras" />}
+              />
+              <Route
+                path="/admin/venta-mostrador"
+                element={<ComprasVentasCtaCte key="venta" tabInicial="VENTAS" />}
               />
               <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
               <Route path="/admin/auditoria" element={<Auditoria />} />
