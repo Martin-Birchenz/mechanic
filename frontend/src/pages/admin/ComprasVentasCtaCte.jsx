@@ -6,7 +6,6 @@ import {
   Truck,
   Users,
   Wallet,
-  ShoppingBag,
   Plus,
   Search,
   CheckCircle2,
@@ -49,7 +48,9 @@ function extraerCodigosItem(item) {
 }
 
 export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
-  const [tab, setTab] = useState(tabInicial); // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
+  const [tab, setTab] = useState(tabInicial);
+  // Con tabInicial="VENTAS" la pantalla es solo "Venta mostrador"; si no, es "Compras y cuentas".
+  const soloVenta = tabInicial === "VENTAS"; // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
   const [busqueda, setBusqueda] = useState("");
   const [loading, setLoading] = useState(true);
   const [notif, setNotif] = useState(null);
@@ -486,7 +487,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
         cantidad: 1,
         precio_unitario: "",
       }));
-      mostrarNotif("Venta suelta registrada.");
+      mostrarNotif("Venta registrada.");
       cargarDatos();
     } catch (err) {
       setErrorMsg(err.message || "No se pudo registrar la venta.");
@@ -714,11 +715,14 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                Compras, Proveedores, Cuenta Corriente y Venta suelta
+                {soloVenta
+                  ? "Venta mostrador"
+                  : "Compras, Proveedores y Cuenta Corriente"}
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Registro operativo de compras a proveedores, saldos en cuenta
-                corriente y ventas directas.
+                {soloVenta
+                  ? "Ventas sueltas de la tienda, sin orden de trabajo. Se descuenta del stock y se puede dejar a cuenta corriente."
+                  : "Compras a proveedores y saldos en cuenta corriente de clientes y proveedores."}
               </p>
             </div>
 
@@ -732,7 +736,19 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          {soloVenta ? (
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Ventas sueltas
+              </span>
+              <span className="font-mono font-black text-sm text-emerald-800">
+                ${totalVentas.toLocaleString("es-AR")}
+              </span>
+            </div>
+            </div>
+          ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
             <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
               <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
                 Compras registradas
@@ -757,26 +773,21 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
                 ${saldoProveedores.toLocaleString("es-AR")}
               </span>
             </div>
-            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
-              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Ventas sueltas
-              </span>
-              <span className="font-mono font-black text-sm text-emerald-800">
-                ${totalVentas.toLocaleString("es-AR")}
-              </span>
-            </div>
           </div>
+          )}
         </div>
 
         {/* Pestañas + buscador */}
         <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: "COMPRAS", label: "Compras", icon: Truck },
-              { id: "PROVEEDORES", label: "Proveedores", icon: Users },
-              { id: "CTA_CTE", label: "Cuenta Corriente", icon: Wallet },
-              { id: "VENTAS", label: "Venta suelta", icon: ShoppingBag },
-            ].map((item) => {
+            {(soloVenta
+              ? []
+              : [
+                  { id: "COMPRAS", label: "Compras", icon: Truck },
+                  { id: "PROVEEDORES", label: "Proveedores", icon: Users },
+                  { id: "CTA_CTE", label: "Cuenta Corriente", icon: Wallet },
+                ]
+            ).map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -1400,7 +1411,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
               className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
             >
               <h3 className="text-sm font-black text-stone-900">
-                Nueva venta suelta (sin orden de trabajo)
+                Nueva venta
               </h3>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1567,7 +1578,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
 
             <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
               <h3 className="text-sm font-black text-stone-900 mb-3">
-                Ventas sueltas ({ventasFiltradas.length})
+                Ventas registradas ({ventasFiltradas.length})
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
