@@ -57,6 +57,9 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
   const [errorMsg, setErrorMsg] = useState(null);
 
   const [proveedores, setProveedores] = useState([]);
+  // Sugerencias de la lista de precios del proveedor elegido (se buscan mientras se escribe).
+  const [sugLista, setSugLista] = useState([]);
+  const [sugAbierta, setSugAbierta] = useState(false);
   const [compras, setCompras] = useState([]);
   const [ventas, setVentas] = useState([]);
   const [stockItems, setStockItems] = useState([]);
@@ -209,6 +212,44 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
         extraerCodigosItem(it).some((c) => c.toLowerCase() === target),
       ) || null
     );
+  };
+
+  useEffect(() => {
+    const texto = String(compraForm.descripcion || "").trim();
+    if (!sugAbierta || texto.length < 3 || compraForm.stock_item_id) return undefined;
+    const prov = proveedores.find((p) => String(p.id) === String(compraForm.proveedor_id));
+    const params = new URLSearchParams({ q: texto, limit: "8" });
+    if (prov?.nombre) params.set("proveedor", prov.nombre);
+    let vigente = true;
+    const t = setTimeout(async () => {
+      try {
+        const res = await apiFetch(`/gestion/lista-precios?${params.toString()}`);
+        if (vigente) setSugLista(Array.isArray(res?.data) ? res.data : []);
+      } catch {
+        if (vigente) setSugLista([]);
+      }
+    }, 250);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [compraForm.descripcion, compraForm.proveedor_id, compraForm.stock_item_id, proveedores, sugAbierta]);
+
+  // El costo siempre se guarda con IVA: si la lista viene sin IVA, se le suma el 21%.
+  const elegirDeLista = (l) => {
+    const costo = l.iva_incluido === false ? l.precio * 1.21 : l.precio;
+    const existente = stockItems.find((it) =>
+      extraerCodigosItem(it).some((c) => l.codigo && c.toLowerCase() === String(l.codigo).toLowerCase()),
+    );
+    setCompraForm((prev) => ({
+      ...prev,
+      stock_item_id: existente ? existente.id : null,
+      codigo: l.codigo || prev.codigo,
+      descripcion: l.marca ? `${l.descripcion} (${l.marca})` : l.descripcion,
+      costo_unitario: String(Math.round(costo * 100) / 100),
+    }));
+    setSugLista([]);
+    setSugAbierta(false);
   };
 
   const handleSeleccionarStockCompra = (nombreOCodigo) => {
@@ -891,11 +932,38 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
                     list="sugerencias-stock"
                     placeholder="Ej: Filtro aceite 5W30"
                     value={compraForm.descripcion}
-                    onChange={(e) =>
-                      handleSeleccionarStockCompra(e.target.value)
-                    }
+                    onChange={(e) => {
+                      setSugAbierta(true);
+                      handleSeleccionarStockCompra(e.target.value);
+                    }}
+                    onBlur={() => setTimeout(() => setSugAbierta(false), 150)}
                     className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
                   />
+                  {sugAbierta && !compraForm.stock_item_id && String(compraForm.descripcion || "").trim().length >= 3 && sugLista.length > 0 && (
+                    <ul
+                      data-testid="sugerencias-lista"
+                      className="mt-1 max-h-48 overflow-auto rounded-lg border border-stone-300 bg-white shadow-sm"
+                    >
+                      {sugLista.map((l) => (
+                        <li key={l.id}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => elegirDeLista(l)}
+                            className="w-full text-left px-2.5 py-1.5 hover:bg-amber-50 flex justify-between gap-2"
+                          >
+                            <span className="font-semibold truncate">
+                              {l.descripcion}
+                              {l.marca ? ` · ${l.marca}` : ""}
+                            </span>
+                            <span className="font-mono text-stone-600 shrink-0">
+                              ${Math.round((l.iva_incluido === false ? l.precio * 1.21 : l.precio) * 100) / 100}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
