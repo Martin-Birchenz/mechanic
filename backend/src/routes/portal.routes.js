@@ -42,7 +42,19 @@ router.get("/:slug", async (req, res, next) => {
       return next(err);
     }
 
-    return res.status(200).json({ status: "success", data: taller });
+    // Novedades del taller; si la tabla todavía no existe, la página sigue andando sin ellas.
+    let novedades = [];
+    try {
+      const [rows] = await pool.query(
+        "SELECT id, imagen_url, titulo FROM taller_novedades WHERE taller_id = ? ORDER BY id DESC LIMIT 8",
+        [taller.id],
+      );
+      novedades = rows;
+    } catch {
+      novedades = [];
+    }
+
+    return res.status(200).json({ status: "success", data: { ...taller, novedades } });
   } catch (error) {
     next(error);
   }
