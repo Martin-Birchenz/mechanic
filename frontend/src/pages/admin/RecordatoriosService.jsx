@@ -70,6 +70,17 @@ export default function RecordatoriosService() {
 
   // Repuestos y mano de obra dentro del service
   const [repuestosService, setRepuestosService] = useState([]);
+  // Nombre del taller con el que se está trabajando (si el SuperAdmin gestiona otro, no es el suyo).
+  const [tallerNombre, setTallerNombre] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    apiFetch("/gestion/mi-taller")
+      .then((r) => vivo && setTallerNombre(r?.data?.nombre || ""))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
   const [nuevoRepuesto, setNuevoRepuesto] = useState({ ...REPUESTO_INICIAL });
 
   const [form, setForm] = useState({
@@ -280,7 +291,10 @@ export default function RecordatoriosService() {
   const enviarRecordatorioWhatsApp = async (item) => {
     const tel = String(item.cliente_telefono || "").replace(/\D/g, "");
     const telAR = tel.startsWith("54") ? tel : `549${tel}`;
-    const taller = user?.taller_nombre || "el taller";
+    const taller =
+      tallerNombre ||
+      (localStorage.getItem("superadmin_taller_id") ? "" : user?.taller_nombre) ||
+      "el taller";
     const msg = `Hola ${item.cliente_nombre}, te saludamos desde ${taller}. Te recordamos que tu ${item.marca} ${item.modelo} (${item.patente}) ya está próximo a su service (${item.motivo}). ¿Querés que te reservemos un turno?`;
 
     window.open(

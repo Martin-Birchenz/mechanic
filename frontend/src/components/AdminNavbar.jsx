@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { apiFetch } from "../api/client";
 import {
   ShoppingBag,
   Wrench,
@@ -75,6 +76,28 @@ export default function AdminNavbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [nombreOperado, setNombreOperado] = useState(null);
+
+  // El SuperAdmin puede "gestionar" el taller de un cliente: ahí los datos son de ese
+  // taller, así que el menú tiene que mostrar SU nombre y no el del propio SuperAdmin.
+  const operandoOtroTaller =
+    user?.rol === "SUPERADMIN" && !!localStorage.getItem("superadmin_taller_id");
+  useEffect(() => {
+    if (!operandoOtroTaller) return undefined;
+    let vivo = true;
+    apiFetch("/gestion/mi-taller")
+      .then((r) => vivo && setNombreOperado(r?.data?.nombre || null))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [operandoOtroTaller]);
+
+  const salirDelTaller = () => {
+    localStorage.removeItem("superadmin_taller_id");
+    setMobileOpen(false);
+    navigate("/superadmin");
+  };
 
   // Deja lugar al menú lateral en pantallas grandes (ver index.css).
   useEffect(() => {
@@ -112,9 +135,21 @@ export default function AdminNavbar() {
           Gesto<span className="text-amber-600">Car</span>
         </span>
         <span className="text-[13px] text-stone-600 font-medium block truncate">
-          {user?.taller_nombre || "Panel de Taller"}
+          {operandoOtroTaller
+            ? nombreOperado || "Cargando..."
+            : user?.taller_nombre || "Panel de Taller"}
         </span>
       </div>
+    </div>
+  );
+
+  const avisoOperando = operandoOtroTaller && (
+    <div role="status" className="mt-3 rounded-xl border border-amber-400 bg-amber-100 px-3 py-2.5 text-[13px] text-stone-900">
+      <div className="font-bold">Estás gestionando el taller de un cliente</div>
+      <div className="font-semibold">{nombreOperado || "Cargando..."}</div>
+      <button type="button" onClick={salirDelTaller} className="mt-1.5 font-extrabold text-amber-800 underline cursor-pointer">
+        Salir de este taller
+      </button>
     </div>
   );
 
@@ -170,6 +205,7 @@ export default function AdminNavbar() {
         className="hidden xl:flex fixed left-0 top-0 bottom-0 w-60 z-40 flex-col bg-white border-r border-stone-200 px-3.5 pt-5 pb-4 overflow-y-auto"
       >
         <div className="px-2">{marca}</div>
+        {avisoOperando}
         <nav className="flex-1">{listaGrupos()}</nav>
         <div className="sticky bottom-0 bg-white mt-3 pt-3 space-y-2 border-t border-stone-100">
           <div className="px-3 text-[13px] font-medium text-stone-500 truncate">
@@ -196,6 +232,7 @@ export default function AdminNavbar() {
         </div>
         {mobileOpen && (
           <div className="bg-white border-t border-stone-200 px-4 pt-1 pb-5 shadow-xl max-h-[80vh] overflow-y-auto">
+            {avisoOperando}
             {listaGrupos(() => setMobileOpen(false))}
             <div className="pt-4 mt-4 border-t border-stone-200 space-y-2">{acciones}</div>
           </div>
