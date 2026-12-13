@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import { consultarEstadoBasico } from "../../api/portalPublico";
 import VerificarDetalle from "../../components/public/VerificarDetalle";
 import logoOzono from "../../assets/clientes/ozono-logo.jpg";
+import { aplicarIdentidadPestana } from "../../lib/identidad-pestana";
 import "./ozono.css";
 
 // Página a medida de OZONO A/C Automotor (Nogoyá). Los datos del negocio van fijos acá;
@@ -79,6 +80,8 @@ export default function TallerOzono() {
     }
   };
   const etapaActual = resultado ? ETAPAS.findIndex((x) => x.key === resultado.orden?.estado) : -1;
+
+  useEffect(() => aplicarIdentidadPestana({ titulo: "OZONO A/C Automotor · Nogoyá", icono: logoOzono }), []);
 
   useEffect(() => {
     let vivo = true;

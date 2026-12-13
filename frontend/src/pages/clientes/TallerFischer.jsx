@@ -8,6 +8,7 @@ import {
 import { apiFetch } from "../../api/client";
 import VerificarDetalle from "../../components/public/VerificarDetalle";
 import logoFischer from "../../assets/clientes/fischer-logo.png";
+import { aplicarIdentidadPestana } from "../../lib/identidad-pestana";
 import {
   Search,
   MapPin,
@@ -230,9 +231,7 @@ export default function TallerFischer({ demo = false }) {
   const [luzId, setLuzId] = useState(null);
   const luz = LUCES.find((l) => l.id === luzId) || null;
 
-  useEffect(() => {
-    document.title = NOMBRE;
-  }, []);
+  useEffect(() => aplicarIdentidadPestana({ titulo: NOMBRE, icono: logoFischer }), []);
 
   // Al llegar el resultado, la pantalla baja sola hasta él (importa en el celular).
   useEffect(() => {
