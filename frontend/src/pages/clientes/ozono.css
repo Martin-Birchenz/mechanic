@@ -11,7 +11,7 @@
   --body:"Barlow","Segoe UI",system-ui,sans-serif;
 }
 &,& *{box-sizing:border-box}
-& *{margin:0}
+:where(&) *{margin:0}
 &{font-family:var(--body);background:var(--ink);color:#e9f0fb;line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--heat);outline-offset:3px;border-radius:6px}
@@ -141,3 +141,27 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .oz .novedades li{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--ink-2)}
 .oz .novedades img{display:block;width:100%;height:auto}
 .oz .novedades p{padding:12px 16px;font-weight:600}
+
+.oz .consulta{background:var(--paper);color:var(--ink);padding:72px 0}
+.oz .consulta h2{color:var(--ink)}
+.oz .consulta .sub{color:#34486c;margin-bottom:28px}
+.oz .patente-form{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.oz .placa{display:flex;flex-direction:column;width:min(420px,100%);border:3px solid var(--ink);border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 8px 24px rgba(8,17,31,.18)}
+.oz .placa-arg{background:#1d4f9c;color:#fff;text-align:center;font:700 11px/1 var(--body);letter-spacing:.3em;padding:3px 0}
+.oz .placa input{border:0;outline:0;background:#fff;color:var(--ink);text-align:center;font:800 40px/1.2 var(--display);letter-spacing:.1em;text-transform:uppercase;padding:8px 12px;width:100%}
+.oz .placa input::placeholder{color:rgba(8,17,31,.25)}
+.oz .placa:focus-within{outline:3px solid var(--heat);outline-offset:3px}
+.oz .patente-form .btn{background:var(--ink);color:#fff;border:0;cursor:pointer}
+.oz .patente-form .btn:disabled{opacity:.5}
+.oz .error-patente{margin-top:18px;max-width:520px;padding:12px 16px;border-radius:12px;background:#ffe9e0;color:#7a2a00;font-weight:600}
+.oz .resultado{margin-top:28px;max-width:720px;background:#fff;border:1px solid #dbe5f3;border-radius:18px;padding:24px;box-shadow:0 18px 50px rgba(20,50,100,.12);display:grid;gap:20px}
+.oz .resultado-cab{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.oz .resultado-cab b{font:800 26px/1 var(--display);text-transform:uppercase}
+.oz .chip-patente{font:800 20px/1 var(--display);letter-spacing:.08em;background:var(--ink);color:#fff;padding:8px 12px;border-radius:8px}
+.oz .estado-chip{margin-left:auto;background:var(--heat);color:#fff;font:700 16px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;padding:8px 14px;border-radius:999px}
+.oz .etapas{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.oz .etapas i{display:block;height:10px;border-radius:4px;background:#d5deec;margin-bottom:8px}
+.oz .etapas li.hecha i{background:var(--cold)}
+.oz .etapas span{display:block;text-align:center;font:600 13px/1.2 var(--body);color:#6b7d9c}
+.oz .etapas li.hecha span{color:var(--ink)}
+.oz .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

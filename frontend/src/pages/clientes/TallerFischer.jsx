@@ -21,6 +21,8 @@ import {
   Bike,
   Tractor,
   Check,
+  Thermometer,
+  Cog,
 } from "lucide-react";
 // Tipografías incluidas en el proyecto: no dependen de internet ni de Google.
 import "@fontsource/big-shoulders-display/latin-700";
@@ -54,6 +56,16 @@ const ESTADOS_ORDEN = [
   { key: "ESPERANDO_REPUESTO", label: "Repuestos" },
   { key: "EN_REPARACION", label: "En taller" },
   { key: "LISTO", label: "Listo" },
+];
+
+// Luces del tablero: cada una explica qué significa y qué conviene hacer.
+const LUCES = [
+  { id: "aceite", nombre: "Presión de aceite", color: "#d61f26", icono: Droplets, titulo: "Baja presión de aceite", texto: "El motor no se está lubricando como debería. Conviene detener el auto en un lugar seguro y consultarnos antes de seguir andando." },
+  { id: "bateria", nombre: "Batería", color: "#d61f26", icono: BatteryCharging, titulo: "Problema en el sistema de carga", texto: "La batería no se está cargando. Puede ser el alternador, la correa o la propia batería. Si se descarga, el auto no vuelve a arrancar." },
+  { id: "motor", nombre: "Motor", color: "#e8a317", icono: Cog, titulo: "Falla del motor", texto: "El auto detectó una falla en el motor o en la inyección. Si la luz titila, evitá exigirlo y traelo a revisar." },
+  { id: "frenos", nombre: "Frenos", color: "#d61f26", icono: AlertCircle, titulo: "Problema en el sistema de frenos", texto: "Puede ser el freno de mano puesto, poco líquido o desgaste. Con los frenos no se espera: pedí turno cuanto antes." },
+  { id: "abs", nombre: "ABS", color: "#e8a317", texto2: "ABS", titulo: "Falla del ABS", texto: "El auto frena, pero sin el sistema antibloqueo. Conviene revisarlo para que responda bien en una frenada fuerte." },
+  { id: "temperatura", nombre: "Temperatura", color: "#d61f26", icono: Thermometer, titulo: "Sobrecalentamiento", texto: "El motor se está recalentando. Apagalo en un lugar seguro y no abras la tapa del radiador en caliente. Después, traelo a revisar." },
 ];
 
 const SERVICIOS = [
@@ -215,6 +227,8 @@ export default function TallerFischer({ demo = false }) {
   const [turno, setTurno] = useState({ cliente: "", patente: "", franja: FRANJAS[0], detalle: "" });
   const [avisoTurno, setAvisoTurno] = useState(null);
   const refResultado = useRef(null);
+  const [luzId, setLuzId] = useState(null);
+  const luz = LUCES.find((l) => l.id === luzId) || null;
 
   useEffect(() => {
     document.title = NOMBRE;
@@ -516,6 +530,61 @@ export default function TallerFischer({ demo = false }) {
               </li>
             ))}
           </ul>
+        </section>
+
+        {/* Luces del tablero: se toca una luz y explica qué significa */}
+        <section aria-labelledby="luces">
+          <h2 id="luces" className="fx-display text-4xl font-black uppercase leading-none sm:text-5xl">
+            ¿Se te prendió una luz?
+          </h2>
+          <p className="mt-3 max-w-xl text-base text-[#141414]/70">Tocá la luz que ves en tu tablero y te contamos qué significa.</p>
+          <div className="mt-6 overflow-hidden rounded-xl border-2 border-[#141414] bg-[#141414] text-white shadow-lg">
+            <div role="group" aria-label="Luces del tablero" className="grid grid-cols-3 gap-3 p-4 sm:grid-cols-6 sm:p-6">
+              {LUCES.map((l) => {
+                const Icono = l.icono;
+                const activa = l.id === luzId;
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    aria-pressed={activa}
+                    onClick={() => setLuzId(activa ? null : l.id)}
+                    className="fx-foco flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-lg border-2 bg-black/40 px-2 py-3 text-center transition"
+                    style={{ borderColor: activa ? l.color : "rgba(255,255,255,0.15)", boxShadow: activa ? `0 0 0 4px ${l.color}33, 0 0 24px ${l.color}66` : "none" }}
+                  >
+                    <span className="flex h-10 items-center justify-center" style={{ color: l.color, filter: activa ? `drop-shadow(0 0 6px ${l.color})` : "none" }}>
+                      {Icono ? <Icono className="h-8 w-8" aria-hidden="true" /> : <span className="fx-display text-2xl font-black leading-none">{l.texto2}</span>}
+                    </span>
+                    <span className="text-xs font-semibold text-white/80">{l.nombre}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div aria-live="polite" className="border-t border-white/15 bg-black/30 px-5 py-5 sm:px-6">
+              {luz ? (
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="max-w-2xl">
+                    <h3 className="fx-display text-2xl font-extrabold uppercase leading-none" style={{ color: luz.color }}>{luz.titulo}</h3>
+                    <p className="mt-2 text-[15px] leading-relaxed text-white/85">{luz.texto}</p>
+                    <p className="mt-2 text-xs text-white/50">Es una guía general: el diagnóstico real se hace en el taller.</p>
+                  </div>
+                  {whatsapp && (
+                    <a
+                      href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hola ${NOMBRE}, se me prendió la luz de "${luz.titulo}" en el tablero. ¿Me pueden dar un turno?`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="fx-foco inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-[#d61f26] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#b5181e]"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                      Consultar por esta luz
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm text-white/60">Elegí una luz para ver qué significa.</p>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* Novedades: las imágenes que el taller sube desde Mi Taller */}

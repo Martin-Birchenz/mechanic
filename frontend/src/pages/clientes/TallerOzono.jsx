@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import { consultarEstadoBasico } from "../../api/portalPublico";
+import VerificarDetalle from "../../components/public/VerificarDetalle";
 import logoOzono from "../../assets/clientes/ozono-logo.jpg";
 import "./ozono.css";
 
@@ -9,6 +11,13 @@ import "./ozono.css";
 const TEL_WA = "5493435409192";
 const WA_TURNO = `https://wa.me/${TEL_WA}?text=${encodeURIComponent("Hola, quiero sacar un turno en OZONO")}`;
 const MAPS = "https://www.google.com/maps/search/?api=1&query=Federaci%C3%B3n+644+Nogoy%C3%A1+Entre+R%C3%ADos";
+const ETAPAS = [
+  { key: "INGRESADO", label: "Recibido" },
+  { key: "EN_DIAGNOSTICO", label: "Diagnóstico" },
+  { key: "ESPERANDO_REPUESTO", label: "Repuestos" },
+  { key: "EN_REPARACION", label: "En taller" },
+  { key: "LISTO", label: "Listo" },
+];
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
 // 16° = frío total, 30° = calor total.
@@ -49,6 +58,27 @@ export default function TallerOzono() {
   const { slug } = useParams();
   const [temp, setTemp] = useState(18);
   const [novedades, setNovedades] = useState([]);
+  const [patente, setPatente] = useState("");
+  const [buscando, setBuscando] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const [errorPatente, setErrorPatente] = useState(null);
+
+  const consultar = async (e) => {
+    e.preventDefault();
+    const limpia = patente.trim().toUpperCase().replace(/\s+/g, "");
+    if (!limpia) return;
+    setBuscando(true);
+    setErrorPatente(null);
+    setResultado(null);
+    try {
+      setResultado(await consultarEstadoBasico(slug, limpia));
+    } catch (err) {
+      setErrorPatente(err.message || `No encontramos una orden activa o reciente para la patente ${limpia}.`);
+    } finally {
+      setBuscando(false);
+    }
+  };
+  const etapaActual = resultado ? ETAPAS.findIndex((x) => x.key === resultado.orden?.estado) : -1;
 
   useEffect(() => {
     let vivo = true;
@@ -89,6 +119,7 @@ export default function TallerOzono() {
               <div className="acciones">
                 <a className="btn" href={WA_TURNO} target="_blank" rel="noopener noreferrer">Escribinos por WhatsApp</a>
                 <a className="btn ghost" href="#servicios">Ver servicios</a>
+                <a className="btn ghost" href="#consulta">Consultar mi vehículo</a>
               </div>
             </div>
 
@@ -125,6 +156,39 @@ export default function TallerOzono() {
             <div className="dato"><small>Ahora</small><strong className="abierto"><i className={`punto${abierto ? " on" : ""}`} /><span>{textoAbierto}</span></strong></div>
           </div>
         </div>
+
+        <section className="consulta" id="consulta" aria-labelledby="oz-consulta">
+          <div className="wrap">
+            <h2 id="oz-consulta">Mirá cómo va tu vehículo</h2>
+            <p className="sub">Escribí la patente y te mostramos en qué etapa está el trabajo.</p>
+            <form className="patente-form" onSubmit={consultar}>
+              <label className="placa">
+                <span className="sr-only">Patente de tu vehículo</span>
+                <span className="placa-arg">ARGENTINA</span>
+                <input type="text" value={patente} onChange={(e) => setPatente(e.target.value.toUpperCase())} disabled={buscando} maxLength={9} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="AB123CD" />
+              </label>
+              <button type="submit" className="btn" disabled={buscando}>{buscando ? "Buscando..." : "Ver estado"}</button>
+            </form>
+            {errorPatente && <p role="alert" className="error-patente">{errorPatente}</p>}
+            {resultado && (
+              <div className="resultado" aria-live="polite">
+                <div className="resultado-cab">
+                  <span className="chip-patente">{resultado.vehiculo?.patente}</span>
+                  <b>{[resultado.vehiculo?.marca, resultado.vehiculo?.modelo].filter(Boolean).join(" ")}</b>
+                  {etapaActual >= 0 && <span className="estado-chip">{ETAPAS[etapaActual].label}</span>}
+                </div>
+                {etapaActual >= 0 && resultado.orden?.estado !== "ENTREGADO" && (
+                  <ol className="etapas" aria-label="Etapas del trabajo">
+                    {ETAPAS.map((e, i) => (
+                      <li key={e.key} className={i <= etapaActual ? "hecha" : ""}><i /><span>{e.label}</span></li>
+                    ))}
+                  </ol>
+                )}
+                {!resultado.completo && <VerificarDetalle tema="azul" whatsapp={TEL_WA} patente={resultado.vehiculo?.patente} tallerNombre="OZONO" />}
+              </div>
+            )}
+          </div>
+        </section>
 
         <section id="servicios">
           <div className="wrap">
