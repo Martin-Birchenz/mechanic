@@ -1,3 +1,10 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Deja lugar al menú lateral del panel (AdminNavbar) en pantallas grandes */
+@media (min-width: 1280px) {
+  body.con-menu-lateral {
+    padding-left: 15rem;
+  }
+}
