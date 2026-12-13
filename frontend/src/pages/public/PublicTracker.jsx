@@ -647,6 +647,20 @@ function PortalGenerico() {
           </div>
         </div>
 
+        {Array.isArray(taller.novedades) && taller.novedades.length > 0 && (
+          <section aria-label="Novedades" className="space-y-3">
+            <h2 className="text-base sm:text-lg font-black text-stone-900">Novedades</h2>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {taller.novedades.map((n) => (
+                <li key={n.id} className="bg-white border-2 border-stone-300 rounded-2xl overflow-hidden shadow-xs">
+                  <img src={n.imagen_url} alt={n.titulo || "Novedad del taller"} loading="lazy" className="w-full h-auto object-cover" />
+                  {n.titulo && <p className="px-3 py-2 text-sm font-bold text-stone-800">{n.titulo}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-xs">
             <div className="flex items-center gap-2 mb-3.5">

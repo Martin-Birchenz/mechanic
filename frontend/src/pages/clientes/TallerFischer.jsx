@@ -518,6 +518,23 @@ export default function TallerFischer({ demo = false }) {
           </ul>
         </section>
 
+        {/* Novedades: las imágenes que el taller sube desde Mi Taller */}
+        {Array.isArray(taller?.novedades) && taller.novedades.length > 0 && (
+          <section aria-labelledby="novedades">
+            <h2 id="novedades" className="fx-display text-4xl font-black uppercase leading-none sm:text-5xl">
+              Novedades
+            </h2>
+            <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {taller.novedades.map((n) => (
+                <li key={n.id} className="overflow-hidden border-2 border-[#141414] bg-white">
+                  <img src={n.imagen_url} alt={n.titulo || "Novedad de Mecánica Fischer"} loading="lazy" className="block h-auto w-full" />
+                  {n.titulo && <p className="px-4 py-3 text-[15px] font-bold">{n.titulo}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* Pedir turno */}
         <section id="turno" aria-labelledby="titulo-turno" className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
           <div>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import NovedadesTaller from "../../components/NovedadesTaller";
 import {
   Store,
   CheckCircle2,
@@ -493,6 +494,9 @@ export default function MiTallerConfig() {
               </div>
             </form>
           )}
+        </div>
+        <div className="mt-6">
+          <NovedadesTaller />
         </div>
       </main>
     </div>
