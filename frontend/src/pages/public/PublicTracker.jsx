@@ -8,6 +8,7 @@ import {
 import VerificarDetalle from "../../components/public/VerificarDetalle";
 import TallerLitoral from "../clientes/TallerLitoral";
 import TallerFischer from "../clientes/TallerFischer";
+import TallerOzono from "../clientes/TallerOzono";
 import {
   Wrench,
   Search,
@@ -41,15 +42,18 @@ function paginaMedida(slug) {
   const s = slug.toLowerCase();
   if (s.includes("fischer")) return "fischer";
   if (s.includes("litoral") || s.includes("diego")) return "litoral";
+  if (s.includes("ozono")) return "ozono";
   return null;
 }
 
 // Algunos talleres tienen una página a medida; el resto usa el portal genérico.
 // Están separados en dos componentes para que los hooks se llamen siempre en el mismo orden.
 export default function PublicTracker() {
-  const { slug } = useParams();
+  const { slug, token } = useParams();
 
   const medida = paginaMedida(slug);
+  // Ozono tiene portada a medida; los links de seguimiento con token usan el portal genérico.
+  if (medida === "ozono") return token ? <PortalGenerico /> : <TallerOzono />;
   if (medida === "fischer") return <TallerFischer />;
   if (medida === "litoral") return <TallerLitoral />;
   return <PortalGenerico />;
