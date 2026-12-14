@@ -26,6 +26,7 @@ const TALLERES = {
   4: { id: 4, nombre: "Prod sin cert", cuit: "20123456786", condicion_iva: "MONOTRIBUTO", pto_vta: 3, arca_ambiente: "PROD" },
 };
 let COMP = [];
+let sinColumnasPdf = false, ultimaInsertSql = "";
 const fakePool = {
   async execute(sql) { if (/FROM talleres/.test(sql)) return [[{ id: 1, nombre: "x", slug: "x" }]]; return [[]]; },
   async query(sql, p = []) {
@@ -33,7 +34,8 @@ const fakePool = {
     if (/SELECT id, nombre, cuit, condicion_iva, pto_vta, arca_ambiente, arca_cert_pem/.test(sql)) return [[TALLERES[p[0]]].filter(Boolean)];
     if (/SELECT id, nombre, cuit, condicion_iva, pto_vta, arca_ambiente FROM talleres/.test(sql)) return [[TALLERES[p[0]]].filter(Boolean)];
     if (/FROM comprobantes_arca\s+WHERE taller_id = \? AND (orden_id|venta_mostrador_id) = \?/.test(sql)) return [COMP.filter((c) => c.taller_id === p[0] && (c.orden_id === p[1])).slice(-1)];
-    if (/INSERT INTO comprobantes_arca/.test(sql)) { COMP.push({ id: COMP.length + 1, taller_id: p[0], orden_id: p[1], cbte_tipo: p[3], pto_vta: p[4], cbte_nro: p[5], importe_total: p[8], cae: p[11], cae_vto: p[12], estado: "APROBADO" }); return [{ insertId: COMP.length }]; }
+    if (/INSERT INTO comprobantes_arca/.test(sql) && sinColumnasPdf && /fecha_emision/.test(sql)) throw Object.assign(new Error("Unknown column 'fecha_emision'"), { code: "ER_BAD_FIELD_ERROR" });
+    if (/INSERT INTO comprobantes_arca/.test(sql)) { ultimaInsertSql = sql; COMP.push({ id: COMP.length + 1, taller_id: p[0], orden_id: p[1], cbte_tipo: p[3], pto_vta: p[4], cbte_nro: p[5], importe_total: p[8], cae: p[11], cae_vto: p[12], estado: "APROBADO", extra: /fecha_emision/.test(sql) ? p.slice(14) : null }); return [{ insertId: COMP.length }]; }
     if (/FROM ordenes/.test(sql) || /total_final/.test(sql)) return [[{ id: 1, taller_id: p[0], total_final: 12100 }]];
     return [[]];
   },
@@ -137,4 +139,22 @@ test("diagnóstico: cada paso informa y nunca muestra claves", async () => {
   assert.equal(pasos.length, 1);
   assert.equal(pasos[0].ok, false);
   assert.match(pasos[0].detalle, /ARCA_HOMO_CERT_B64/);
+});
+
+test("si falta el script del PDF, la factura se emite igual (no se pierde)", async () => {
+  reset();
+  process.env.ARCA_HOMO_CERT_B64 = Buffer.from(certPem).toString("base64");
+  process.env.ARCA_HOMO_KEY_B64 = Buffer.from(keyPem).toString("base64");
+  sinColumnasPdf = true;
+  const r = await arca.emitirComprobante(1, { orden_id: 60, importe_total: 800 });
+  assert.equal(r.cae, "74123456789012");
+  assert.equal(COMP.length, 1);
+  assert.ok(!/fecha_emision/.test(ultimaInsertSql));
+  sinColumnasPdf = false;
+  const r2 = await arca.emitirComprobante(1, { orden_id: 61, importe_total: 1210, receptor_nombre: "Juan Pérez", detalle: [{ descripcion: "Pastillas", cantidad: 1, subtotal: 700 }, { descripcion: "Mano de obra", cantidad: 1, subtotal: 510 }] });
+  const extra = COMP.find((c) => c.orden_id === 61).extra;
+  assert.match(String(extra[0]), /^\d{4}-\d{2}-\d{2}$/, "guarda la fecha enviada a ARCA");
+  assert.equal(JSON.parse(extra[4]).length, 2, "guarda el detalle");
+  await arca.emitirComprobante(1, { orden_id: 62, importe_total: 999, detalle: [{ descripcion: "No suma", cantidad: 1, subtotal: 5 }] });
+  assert.equal(JSON.parse(COMP.find((c) => c.orden_id === 62).extra[4]).length, 1, "si el detalle no suma el total, queda una sola línea");
 });

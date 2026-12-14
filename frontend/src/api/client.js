@@ -60,3 +60,32 @@ export async function apiFetch(endpoint, options = {}) {
 
   return data;
 }
+
+// Baja un archivo protegido (por ejemplo el PDF de una factura) con la sesión del usuario.
+export async function descargarArchivo(endpoint, nombreSugerido = "archivo.pdf") {
+  const token = localStorage.getItem("taller_token");
+  const activeTallerId = localStorage.getItem("superadmin_taller_id");
+  const headers = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (activeTallerId) headers["x-taller-id"] = activeTallerId;
+  const response = await fetch(`${BASE_URL}${endpoint}`, { headers });
+  if (!response.ok) {
+    let mensaje = `No se pudo descargar (error ${response.status}).`;
+    try {
+      const j = await response.json();
+      if (j?.message) mensaje = j.message;
+    } catch {
+      /* respuesta sin cuerpo */
+    }
+    throw new Error(mensaje);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombreSugerido;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}

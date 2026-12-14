@@ -194,6 +194,17 @@ class OTController {
         doc_tipo: req.body?.doc_tipo || 99, // 99 = Consumidor Final; 80 = CUIT; 96 = DNI
         doc_nro: req.body?.doc_nro || "0",
         importe_total: importeBase,
+        receptor_nombre: orden.cliente_nombre,
+        descripcion_general: `Reparación y servicios - Orden de trabajo N° ${id} (${[orden.marca, orden.modelo, orden.patente].filter(Boolean).join(" ")})`,
+        detalle: [
+          ...(Array.isArray(orden.repuestos) ? orden.repuestos : []).map((r) => ({
+            codigo: r.codigo,
+            descripcion: r.descripcion,
+            cantidad: r.cantidad,
+            subtotal: r.subtotal,
+          })),
+          { descripcion: "Mano de obra", cantidad: 1, subtotal: Number(orden.total_mano_obra || 0) },
+        ],
         importe_neto: req.body?.importe_neto,
         importe_iva: req.body?.importe_iva,
       });

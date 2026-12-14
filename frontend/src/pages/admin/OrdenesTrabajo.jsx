@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { apiFetch } from "../../api/client";
+import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import NuevaOTModal from "../../components/NuevaOTModal";
@@ -22,6 +22,7 @@ import {
   Barcode,
   Wrench,
   FileCheck2,
+  Download,
   Link2,
 } from "lucide-react";
 
@@ -70,6 +71,12 @@ function normalizarRepuestos(ot) {
   return [];
 }
 
+// ARCA informa el vencimiento del CAE como AAAAMMDD.
+const fmtVtoCae = (v) => {
+  const t = String(v || "").replace(/\D/g, "");
+  return t.length === 8 ? `${t.slice(6, 8)}/${t.slice(4, 6)}/${t.slice(0, 4)}` : v || "-";
+};
+
 export default function OrdenesTrabajo() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -95,6 +102,24 @@ export default function OrdenesTrabajo() {
   const [docNro, setDocNro] = useState("0");
   const [emitiendoArca, setEmitiendoArca] = useState(false);
   const [comprobanteArca, setComprobanteArca] = useState(null);
+  const [bajandoPdf, setBajandoPdf] = useState(false);
+  const [errorPdf, setErrorPdf] = useState(null);
+
+  const handleDescargarFactura = async () => {
+    if (!comprobanteArca?.id) return;
+    setBajandoPdf(true);
+    setErrorPdf(null);
+    try {
+      await descargarArchivo(
+        `/gestion/comprobantes/${comprobanteArca.id}/pdf`,
+        `Factura ${comprobanteArca.numero || comprobanteArca.cbte_nro}.pdf`,
+      );
+    } catch (e) {
+      setErrorPdf(e.message);
+    } finally {
+      setBajandoPdf(false);
+    }
+  };
 
   // Cobro de la orden abierta en el detalle
   const [cobroMonto, setCobroMonto] = useState("");
@@ -1484,7 +1509,7 @@ export default function OrdenesTrabajo() {
                     </p>
                     <p className="font-mono">
                       N° {comprobanteArca.numero || comprobanteArca.cbte_nro} ·
-                      CAE: {comprobanteArca.cae} · Vto: {comprobanteArca.cae_vto}
+                      CAE: {comprobanteArca.cae} · Vto: {fmtVtoCae(comprobanteArca.cae_vto)}
                     </p>
                     <p className="font-bold">
                       No se lo entregues al cliente como si fuera una factura.
@@ -1496,9 +1521,26 @@ export default function OrdenesTrabajo() {
                       Comprobante {comprobanteArca.numero || comprobanteArca.cbte_nro}
                     </strong>{" "}
                     · CAE: <strong>{comprobanteArca.cae}</strong> · Vto:{" "}
-                    {comprobanteArca.cae_vto}
+                    {fmtVtoCae(comprobanteArca.cae_vto)}
                   </div>
                 ))}
+
+              {comprobanteArca && (
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={handleDescargarFactura}
+                    disabled={bajandoPdf}
+                    className="bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-stone-950 font-extrabold px-3.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{bajandoPdf ? "Generando PDF..." : "Descargar factura en PDF"}</span>
+                  </button>
+                  {errorPdf && (
+                    <p className="text-[11px] font-bold text-red-700">{errorPdf}</p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
