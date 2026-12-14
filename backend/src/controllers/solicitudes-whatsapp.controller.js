@@ -17,7 +17,7 @@ async function listar(req, res, next) {
          FROM solicitudes_whatsapp s
          LEFT JOIN vehiculos v
            ON v.taller_id = s.taller_id AND v.deleted_at IS NULL
-          AND REPLACE(UPPER(TRIM(v.patente)), ' ', '') = s.patente
+          AND REPLACE(UPPER(TRIM(v.patente)), ' ', '') = (s.patente COLLATE utf8mb4_unicode_ci)
          LEFT JOIN clientes c ON c.id = v.cliente_id AND c.taller_id = s.taller_id
          WHERE s.taller_id = ? ${filtro ? "AND s.estado = ?" : ""}
          ORDER BY (s.estado = 'PENDIENTE') DESC, s.id DESC
