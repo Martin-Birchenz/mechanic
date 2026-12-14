@@ -920,8 +920,10 @@ class GestionController {
           ? Number(pto_vta)
           : null;
 
+      // Pasar un taller a producción (o volverlo a pruebas) lo decide solo la consola central:
+      // un administrador de taller no puede activar facturas reales por su cuenta.
       const ambienteValido =
-        arca_ambiente === "PROD" || arca_ambiente === "HOMO"
+        req.user?.rol === "SUPERADMIN" && (arca_ambiente === "PROD" || arca_ambiente === "HOMO")
           ? arca_ambiente
           : null;
 
