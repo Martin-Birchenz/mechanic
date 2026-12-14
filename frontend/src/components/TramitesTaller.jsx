@@ -65,6 +65,42 @@ function Campo({ campo, valor, error, onChange }) {
   );
 }
 
+function PasoAPaso({ pasos }) {
+  const tuyos = pasos.filter((p) => p.quien === "CLIENTE");
+  const nuestros = pasos.filter((p) => p.quien === "EQUIPO");
+  return (
+    <div className="space-y-3">
+      <div className="font-black text-stone-900">Paso a paso: lo que tenés que hacer vos</div>
+      <ol className="space-y-3">
+        {tuyos.map((p, i) => (
+          <li key={p.titulo} className="flex gap-3">
+            <span className="shrink-0 w-7 h-7 rounded-full bg-amber-500 text-stone-950 font-black flex items-center justify-center">{i + 1}</span>
+            <div className="min-w-0">
+              <div className="font-extrabold text-stone-900">{p.titulo}</div>
+              <ul className="mt-1 list-disc pl-5 space-y-1 text-stone-700 font-semibold">
+                {p.detalle.map((l) => <li key={l}>{l}</li>)}
+              </ul>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {nuestros.length > 0 && (
+        <div className="bg-white border border-stone-300 rounded-lg p-3 space-y-1">
+          <div className="font-black text-stone-900">Después lo hacemos nosotros</div>
+          {nuestros.map((p) => (
+            <div key={p.titulo}>
+              <div className="font-extrabold text-stone-800">{p.titulo}</div>
+              <ul className="list-disc pl-5 text-stone-600 font-semibold">
+                {p.detalle.map((l) => <li key={l}>{l}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Tramite({ t, onGuardado }) {
   const [abierto, setAbierto] = useState(t.estado === "PENDIENTE");
   const [datos, setDatos] = useState(t.datos || {});
@@ -115,6 +151,8 @@ function Tramite({ t, onGuardado }) {
               Mensaje del equipo: {t.nota_equipo}
             </div>
           )}
+          {t.pasos?.length > 0 && <PasoAPaso pasos={t.pasos} />}
+          <div className="font-black text-stone-900 pt-2 border-t border-stone-300">Tus datos</div>
           {t.campos.map((c) => (
             <Campo key={c.clave} campo={c} valor={datos[c.clave]} error={errores[c.clave]} onChange={(v) => setDatos((d) => ({ ...d, [c.clave]: v }))} />
           ))}
@@ -148,7 +186,7 @@ export default function TramitesTaller() {
     return () => { vivo = false; };
   }, []);
 
-  const actualizar = (nuevo) => setItems((prev) => prev.map((x) => (x.tipo === nuevo.tipo ? { ...x, ...nuevo, campos: x.campos } : x)));
+  const actualizar = (nuevo) => setItems((prev) => prev.map((x) => (x.tipo === nuevo.tipo ? { ...x, ...nuevo, campos: x.campos, pasos: x.pasos } : x)));
 
   return (
     <section className="bg-white border-2 border-stone-300 rounded-2xl shadow-sm p-5 space-y-3">

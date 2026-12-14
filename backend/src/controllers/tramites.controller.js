@@ -1,5 +1,5 @@
 const pool = require("../config/db");
-const { TRAMITES, ESTADOS, procesar } = require("../config/tramites");
+const { TRAMITES, ESTADOS, CUIT_GESTOCAR, procesar } = require("../config/tramites");
 
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { statusCode: status, ...extra });
 const FALTA_TABLA = "Falta crear la tabla de trámites. Ejecutá backend/scripts/crear-tramites-taller.sql.";
@@ -18,6 +18,10 @@ function armar(tipo, fila) {
     titulo: def.titulo,
     ayuda: def.ayuda,
     campos: def.campos,
+    pasos: (def.pasos || []).map((p) => ({
+      ...p,
+      detalle: p.detalle.map((l) => l.replace("{CUIT_GESTOCAR}", CUIT_GESTOCAR())),
+    })),
     estado: fila?.estado || "PENDIENTE",
     datos: leerDatos(fila?.datos),
     nota_equipo: fila?.nota_equipo || null,

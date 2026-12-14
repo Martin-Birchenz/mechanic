@@ -63,6 +63,12 @@ test("trámites del taller", async () => {
     assert.deepEqual(r.body.data.map((x) => x.tipo), ["FACTURACION", "WHATSAPP"]);
     assert.ok(r.body.data[0].campos.length > 5);
     assert.equal(r.body.data[0].estado, "PENDIENTE");
+    // paso a paso: ARCA indica el CUIT de GestoCar a delegar y no pide nunca la clave
+    const pasosArca = JSON.stringify(r.body.data[0].pasos);
+    assert.match(pasosArca, /27-45168948-2/);
+    assert.ok(!pasosArca.includes("{CUIT_GESTOCAR}"));
+    assert.ok(r.body.data[0].pasos.some((p) => p.quien === "CLIENTE") && r.body.data[0].pasos.some((p) => p.quien === "EQUIPO"));
+    assert.ok(r.body.data[1].pasos.length >= 4, "WhatsApp también trae paso a paso");
     assert.ok(!JSON.stringify(r.body).includes("AJENO"), "no se filtran datos de otro taller");
 
     // CUIT inválido: se rechaza y no se guarda nada
