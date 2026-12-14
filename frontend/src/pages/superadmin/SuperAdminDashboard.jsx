@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
+import TramitesConsola from "../../components/TramitesConsola";
 import {
   Wrench,
   Plus,
@@ -351,6 +352,8 @@ export default function SuperAdminDashboard() {
             </div>
           )}
         </div>
+
+        <TramitesConsola />
       </main>
 
       {showModal && (

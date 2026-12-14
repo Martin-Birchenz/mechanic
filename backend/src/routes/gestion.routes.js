@@ -12,6 +12,7 @@ const {
 const { uploadImagen } = require("../middlewares/upload.middleware");
 const { auditar } = require("../middlewares/audit.middleware");
 const novedadesController = require("../controllers/novedades.controller");
+const tramitesController = require("../controllers/tramites.controller");
 
 const router = Router();
 router.use(authenticate);
@@ -130,6 +131,11 @@ router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), auditar("ACT
 );
 
 // Novedades (imágenes de promos y avisos) que se muestran en la página pública del taller
+router.get("/tramites", requireAdmin, (req, res, next) => tramitesController.listar(req, res, next));
+router.put("/tramites/:tipo", requireAdmin, auditar("ACTUALIZAR", "tramite", {
+  detalle: (req) => ({ tipo: req.params.tipo }),
+  entidadId: (req) => req.params.tipo,
+}), (req, res, next) => tramitesController.guardar(req, res, next));
 router.get("/novedades", requireAdmin, (req, res, next) => novedadesController.listar(req, res, next));
 router.post("/novedades", requireAdmin, uploadImagen.single("imagen"), auditar("CREAR", "novedad", {
   detalle: (req) => ({ titulo: req.body?.titulo }),
