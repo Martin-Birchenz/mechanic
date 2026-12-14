@@ -759,6 +759,9 @@ class GestionController {
             doc_tipo: doc_tipo || 99,
             doc_nro: doc_nro || "0",
             importe_total: total,
+            receptor_nombre: cliente_nombre,
+            descripcion_general: String(descripcion).trim(),
+            detalle: [{ codigo, descripcion: String(descripcion).trim(), cantidad: cant, subtotal: total }],
           });
         } catch (errArca) {
           advertenciaArca = `La venta se registró, pero no se emitió el comprobante: ${errArca.message}`;

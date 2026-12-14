@@ -43,7 +43,7 @@ function Campo({ campo, valor, error, onChange }) {
     control = (
       <input
         id={id}
-        type={campo.tipo === "email" ? "email" : "text"}
+        type={campo.tipo === "email" ? "email" : campo.tipo === "fecha" ? "date" : "text"}
         inputMode={["cuit", "telefono", "numero"].includes(campo.tipo) ? "numeric" : undefined}
         value={valor || ""}
         onChange={(e) => onChange(e.target.value)}

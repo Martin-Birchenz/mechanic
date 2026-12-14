@@ -34,6 +34,25 @@ function mapearComprobante(row) {
   };
 }
 
+// Arma las líneas que se guardan con la factura (para su PDF). Si no suman el total facturado
+// (por ejemplo, se cambió el importe a mano), se deja una sola línea con el total: la factura
+// nunca muestra renglones que no coincidan con el importe autorizado por ARCA.
+function normalizarDetalle(detalle, total, descripcionGeneral) {
+  const lineas = (Array.isArray(detalle) ? detalle : [])
+    .map((l) => ({
+      codigo: String(l.codigo || "").slice(0, 30),
+      descripcion: String(l.descripcion || "").trim().slice(0, 150),
+      cantidad: Number(l.cantidad) > 0 ? Number(l.cantidad) : 1,
+      subtotal: Number(Number(l.subtotal ?? 0).toFixed(2)),
+    }))
+    .filter((l) => l.descripcion && l.subtotal > 0);
+  const suma = lineas.reduce((a, l) => a + l.subtotal, 0);
+  if (!lineas.length || Math.abs(suma - Number(total)) > 0.011) {
+    return [{ codigo: "", descripcion: descripcionGeneral || "Servicios y repuestos", cantidad: 1, subtotal: Number(Number(total).toFixed(2)) }];
+  }
+  return lineas;
+}
+
 class ArcaService {
   async obtenerConfigTaller(tallerId) {
     const [[taller]] = await pool.query(
@@ -83,6 +102,24 @@ class ArcaService {
 
   async obtenerComprobanteDeOrden(tallerId, ordenId) {
     return this._buscarComprobante(tallerId, "orden_id", ordenId);
+  }
+
+  // Guarda el comprobante. Si la base todavía no tiene las columnas del PDF (script
+  // agregar-datos-factura-pdf.sql), guarda igual lo esencial: nunca se pierde una factura.
+  async _guardarComprobante(base, extra) {
+    const colsBase = ["taller_id", "orden_id", "venta_mostrador_id", "cbte_tipo", "pto_vta", "cbte_nro", "doc_tipo", "doc_nro", "importe_total", "importe_neto", "importe_iva", "cae", "cae_vto", "estado"];
+    const run = (cols, vals) =>
+      pool.query(`INSERT INTO comprobantes_arca (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`, vals);
+    const vBase = colsBase.map((c) => base[c]);
+    const colsExtra = ["fecha_emision", "receptor_nombre", "receptor_domicilio", "receptor_cond_iva", "detalle"];
+    try {
+      const [r] = await run([...colsBase, ...colsExtra], [...vBase, ...colsExtra.map((c) => (c === "detalle" ? JSON.stringify(extra.detalle) : extra[c] ?? null))]);
+      return r;
+    } catch (e) {
+      if (e?.code !== "ER_BAD_FIELD_ERROR") throw e;
+      const [r] = await run(colsBase, vBase);
+      return r;
+    }
   }
 
   // Emisión real contra ARCA con el certificado de GestoCar y la delegación del taller.
@@ -147,13 +184,15 @@ class ArcaService {
       throw httpError(`ARCA rechazó el comprobante: ${motivo}`, 422);
     }
     const caeVto = String(r.caeVto || "");
-    const [result] = await pool.query(
-      `INSERT INTO comprobantes_arca (
-         taller_id, orden_id, venta_mostrador_id, cbte_tipo, pto_vta, cbte_nro,
-         doc_tipo, doc_nro, importe_total, importe_neto, importe_iva, cae, cae_vto, estado
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'APROBADO')`,
-      [tallerId, payload.orden_id || null, payload.venta_mostrador_id || null, cbteTipo, ptoVta, cbteNro,
-        docTipo, docNro, importeTotal, importeNeto, importeIva, r.cae, caeVto],
+    const result = await this._guardarComprobante(
+      { taller_id: tallerId, orden_id: payload.orden_id || null, venta_mostrador_id: payload.venta_mostrador_id || null, cbte_tipo: cbteTipo, pto_vta: ptoVta, cbte_nro: cbteNro, doc_tipo: docTipo, doc_nro: docNro, importe_total: importeTotal, importe_neto: importeNeto, importe_iva: importeIva, cae: r.cae, cae_vto: caeVto, estado: "APROBADO" },
+      {
+        fecha_emision: hoy,
+        receptor_nombre: docTipo === 99 ? null : String(payload.receptor_nombre || "").trim().slice(0, 150) || null,
+        receptor_domicilio: String(payload.receptor_domicilio || "").trim().slice(0, 200) || null,
+        receptor_cond_iva: condIvaReceptor,
+        detalle: normalizarDetalle(payload.detalle, importeTotal, payload.descripcion_general),
+      },
     );
     return {
       id: result.insertId, taller_id: tallerId, ambiente, simulado: false,
@@ -239,27 +278,15 @@ class ArcaService {
     const caeVto = vtoDate.toISOString().slice(0, 10).replace(/-/g, "");
     const estado = "APROBADO";
 
-    const [result] = await pool.query(
-      `INSERT INTO comprobantes_arca (
-         taller_id, orden_id, venta_mostrador_id, cbte_tipo, pto_vta, cbte_nro,
-         doc_tipo, doc_nro, importe_total, importe_neto, importe_iva, cae, cae_vto, estado
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        tallerId,
-        payload.orden_id || null,
-        payload.venta_mostrador_id || null,
-        cbteTipo,
-        ptoVta,
-        cbteNro,
-        docTipo,
-        docNro,
-        importeTotal,
-        importeNeto,
-        importeIva,
-        cae,
-        caeVto,
-        estado,
-      ],
+    const result = await this._guardarComprobante(
+      { taller_id: tallerId, orden_id: payload.orden_id || null, venta_mostrador_id: payload.venta_mostrador_id || null, cbte_tipo: cbteTipo, pto_vta: ptoVta, cbte_nro: cbteNro, doc_tipo: docTipo, doc_nro: docNro, importe_total: importeTotal, importe_neto: importeNeto, importe_iva: importeIva, cae, cae_vto: caeVto, estado },
+      {
+        fecha_emision: new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10),
+        receptor_nombre: docTipo === 99 ? null : String(payload.receptor_nombre || "").trim().slice(0, 150) || null,
+        receptor_domicilio: String(payload.receptor_domicilio || "").trim().slice(0, 200) || null,
+        receptor_cond_iva: docTipo === 99 ? 5 : cbteTipo === 1 ? 1 : 5,
+        detalle: normalizarDetalle(payload.detalle, importeTotal, payload.descripcion_general),
+      },
     );
 
     return {
