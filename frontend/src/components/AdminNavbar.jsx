@@ -24,6 +24,7 @@ import {
   ClipboardList,
   FileSpreadsheet,
   Contact,
+  MessageCircle,
 } from "lucide-react";
 
 // Menú agrupado por lo que se hace en el taller. En pantallas grandes es
@@ -36,6 +37,7 @@ const GRUPOS = [
       { to: "/admin/venta-mostrador", label: "Venta mostrador", icon: ShoppingBag, adminOnly: true },
       { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
       { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
+      { to: "/admin/solicitudes-whatsapp", label: "Solicitudes WhatsApp", icon: MessageCircle, badge: "wa" },
     ],
   },
   {
@@ -98,6 +100,22 @@ export default function AdminNavbar() {
     setMobileOpen(false);
     navigate("/superadmin");
   };
+
+  // Cantidad de pedidos de WhatsApp sin atender (si falla, simplemente no se muestra).
+  const [pendientesWa, setPendientesWa] = useState(0);
+  useEffect(() => {
+    let vivo = true;
+    const traer = () =>
+      apiFetch("/gestion/solicitudes-whatsapp/pendientes")
+        .then((r) => vivo && setPendientesWa(Number(r?.data?.pendientes || 0)))
+        .catch(() => {});
+    traer();
+    window.addEventListener("solicitudes-wa:cambio", traer);
+    return () => {
+      vivo = false;
+      window.removeEventListener("solicitudes-wa:cambio", traer);
+    };
+  }, []);
 
   // Deja lugar al menú lateral en pantallas grandes (ver index.css).
   useEffect(() => {
@@ -165,6 +183,11 @@ export default function AdminNavbar() {
             <NavLink key={item.to} to={item.to} onClick={onClick} className={linkClass}>
               <Icon className="w-[18px] h-[18px] shrink-0" />
               {item.label}
+              {item.badge === "wa" && pendientesWa > 0 && (
+                <span data-testid="badge-wa" className="ml-auto bg-amber-500 text-stone-950 text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
+                  {pendientesWa}
+                </span>
+              )}
             </NavLink>
           );
         })}
