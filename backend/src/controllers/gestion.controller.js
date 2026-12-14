@@ -755,7 +755,7 @@ class GestionController {
         try {
           comprobanteArca = await arcaService.emitirComprobante(req.tallerId, {
             venta_mostrador_id: result.insertId,
-            cbte_tipo: cbte_tipo || 11,
+            cbte_tipo,
             doc_tipo: doc_tipo || 99,
             doc_nro: doc_nro || "0",
             importe_total: total,
@@ -874,7 +874,7 @@ class GestionController {
       // este endpoint lo consulta cualquier usuario logueado, mecánicos incluidos.
       if (taller) {
         const { arca_cert_pem, arca_key_pem, ...tallerSeguro } = taller;
-        tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem);
+        tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem) || Boolean(require("../services/arca.ws").credenciales(tallerSeguro.arca_ambiente));
         // El panel lo usa para saber si se puede emitir (certificado cargado o modo de prueba).
         tallerSeguro.arca_simulacion = ARCA_SIMULAR;
         return res.status(200).json({ status: "success", data: tallerSeguro });

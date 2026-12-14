@@ -25,6 +25,7 @@ const fakePool = {
     if (/SELECT tipo, estado, datos, nota_equipo, updated_at FROM taller_tramites WHERE taller_id = \?/.test(sql)) return [TR.filter((x) => x.taller_id === params[0])];
     if (/SELECT taller_id, tipo, estado, datos/.test(sql)) return [TR];
     if (/SELECT id, nombre, slug FROM talleres/.test(sql)) return [TALLERES];
+    if (/SELECT id, nombre, cuit, condicion_iva, pto_vta, arca_ambiente FROM talleres/.test(sql)) return [TALLERES.filter((t) => t.id === params[0]).map((t) => ({ ...t, arca_ambiente: "HOMO" }))];
     if (/INSERT INTO taller_tramites/.test(sql)) {
       const [taller_id, tipo, estado, datos] = params;
       const f = TR.find((x) => x.taller_id === taller_id && x.tipo === tipo);
@@ -120,6 +121,14 @@ test("trámites del taller", async () => {
     // si edita datos con el trámite en proceso, sigue en proceso
     r = await call("PUT", "/api/gestion/tramites/FACTURACION", { body: { datos: { ...FACT, contador_nombre: "Ana" } } });
     assert.equal(r.body.data.estado, "EN_PROCESO");
+
+    // diagnóstico de ARCA: solo la consola central
+    assert.equal((await call("POST", "/api/superadmin/arca/probar", { body: { taller_id: 4 } })).status, 403);
+    r = await call("POST", "/api/superadmin/arca/probar", { token: sa, body: { taller_id: 4 } });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.ok, false, "sin certificado cargado no pasa");
+    assert.match(r.body.data.pasos[0].detalle, /ARCA_HOMO_CERT_B64/);
+    assert.equal((await call("POST", "/api/superadmin/arca/probar", { token: sa, body: { taller_id: "x" } })).status, 400);
 
     // sin la tabla: el admin igual ve el formulario; guardar avisa qué script correr
     sinTabla = true;

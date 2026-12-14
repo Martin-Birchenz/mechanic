@@ -108,9 +108,9 @@ async function main() {
     check("taller SIN certificado -> 409 con mensaje claro", r.status === 409 && /certificado/i.test(r.json.message), `${r.status} ${r.json.message}`);
     check("no se creó ningún comprobante", comprobantes.length === antes);
     r = await call("POST", "/api/ordenes/1/facturar-arca", { tok: tok(3), body: {} });
-    check("taller CON certificado (HOMO) -> 501: la conexión real no existe todavía", r.status === 501, `${r.status}`);
+    check("sin certificado de GestoCar en el servidor (HOMO) -> 409, no inventa nada", r.status === 409 && /certificado de ARCA de pruebas/.test(r.json.message), `${r.status} ${r.json.message}`);
     r = await call("POST", "/api/ordenes/1/facturar-arca", { tok: tok(2), body: {} });
-    check("taller CON certificado (PROD) -> 501, tampoco inventa", r.status === 501, `${r.status}`);
+    check("sin certificado de GestoCar en el servidor (PROD) -> 409, tampoco inventa", r.status === 409 && /producción/.test(r.json.message), `${r.status} ${r.json.message}`);
     check("sigue sin crearse ningún comprobante", comprobantes.length === antes);
     r = await call("POST", "/api/ordenes/1/facturar-arca", { tok: tok(1, "MECANICO"), body: {} });
     check("MECANICO -> 403", r.status === 403, r.status);

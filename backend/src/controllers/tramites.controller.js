@@ -149,4 +149,31 @@ async function cambiarEstado(req, res, next) {
   }
 }
 
-module.exports = { listar, guardar, listarTodos, cambiarEstado };
+// Consola central: prueba la conexión con ARCA de un taller, paso a paso, SIN emitir nada.
+async function probarArca(req, res, next) {
+  try {
+    const tallerId = Number(req.body?.taller_id);
+    if (!Number.isInteger(tallerId) || tallerId <= 0) throw err(400, "Taller inválido.");
+    const [[t]] = await pool.query(
+      "SELECT id, nombre, cuit, condicion_iva, pto_vta, arca_ambiente FROM talleres WHERE id = ?",
+      [tallerId],
+    );
+    if (!t) throw err(404, "Taller no encontrado.");
+    const arcaWs = require("../services/arca.ws");
+    const { discriminaIva } = require("../utils/iva");
+    const pasos = await arcaWs.diagnosticar({
+      ambiente: t.arca_ambiente,
+      cuit: String(t.cuit || "").replace(/\D/g, ""),
+      ptoVta: t.pto_vta,
+      cbteTipo: discriminaIva(t.condicion_iva) ? 6 : 11,
+    });
+    res.json({
+      status: "success",
+      data: { taller: t.nombre, ambiente: arcaWs.ambienteNorm(t.arca_ambiente), ok: pasos.every((p) => p.ok), pasos },
+    });
+  } catch (e) {
+    next(e);
+  }
+}
+
+module.exports = { probarArca, listar, guardar, listarTodos, cambiarEstado };

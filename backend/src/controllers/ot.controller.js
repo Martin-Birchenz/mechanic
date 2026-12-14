@@ -190,7 +190,7 @@ class OTController {
 
       const comprobante = await arcaService.emitirComprobante(req.tallerId, {
         orden_id: Number(id),
-        cbte_tipo: req.body?.cbte_tipo || 11, // 11 = Factura C; 1 = Factura A; 6 = Factura B
+        cbte_tipo: req.body?.cbte_tipo, // si no viene: 11 (Factura C) o 6 (B) según la condición del taller; 1 = Factura A
         doc_tipo: req.body?.doc_tipo || 99, // 99 = Consumidor Final; 80 = CUIT; 96 = DNI
         doc_nro: req.body?.doc_nro || "0",
         importe_total: importeBase,
