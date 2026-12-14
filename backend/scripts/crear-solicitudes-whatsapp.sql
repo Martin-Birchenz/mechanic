@@ -12,4 +12,4 @@ CREATE TABLE IF NOT EXISTS solicitudes_whatsapp (
   estado VARCHAR(30) NOT NULL DEFAULT 'PENDIENTE',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_taller_estado (taller_id, estado)
-);
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

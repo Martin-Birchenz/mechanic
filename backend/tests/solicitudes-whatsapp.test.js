@@ -8,7 +8,7 @@ process.env.JWT_SECRET = "x".repeat(48);
 process.env.NODE_ENV = "test";
 const jwt = require(path.join(BACKEND, "node_modules/jsonwebtoken"));
 
-let SOL, sinTabla, ambienteGuardado;
+let SOL, sinTabla, ambienteGuardado, ultimoSqlListado = "";
 const reset = () => {
   SOL = [
     { id: 1, taller_id: 4, telefono: "5493435000001", patente: "AB123CD", tipo: "TURNO", detalle: "Cambio de aceite", franja_horaria: "mañana", estado: "PENDIENTE", created_at: new Date(), marca: "Ford", modelo: "Ka", cliente_nombre: "Juan" },
@@ -24,6 +24,7 @@ const fakePool = {
     if (/INSERT INTO auditoria/.test(sql)) return [{ insertId: 1 }];
     if (/solicitudes_whatsapp/.test(sql) && sinTabla) throw Object.assign(new Error("no table"), { code: "ER_NO_SUCH_TABLE" });
     if (/COUNT\(\*\) AS n FROM solicitudes_whatsapp/.test(sql)) return [[{ n: SOL.filter((s) => s.taller_id === p[0] && s.estado === "PENDIENTE").length }]];
+    if (/FROM solicitudes_whatsapp s/.test(sql)) ultimoSqlListado = sql;
     if (/FROM solicitudes_whatsapp s/.test(sql)) return [SOL.filter((s) => s.taller_id === p[0] && (!p[1] || s.estado === p[1]))];
     if (/UPDATE solicitudes_whatsapp SET estado/.test(sql)) { const s = SOL.find((x) => x.id === p[1] && x.taller_id === p[2]); if (s) s.estado = p[0]; return [{ affectedRows: s ? 1 : 0 }]; }
     if (/UPDATE talleres/.test(sql)) { ambienteGuardado = p[10]; return [{ affectedRows: 1 }]; }
@@ -54,6 +55,8 @@ test("solicitudes de WhatsApp y ambiente de ARCA", async () => {
     assert.ok(!JSON.stringify(r.body).includes("AJENA"));
     r = await call("GET", "/api/gestion/solicitudes-whatsapp?estado=pendiente");
     assert.deepEqual(r.body.data.map((x) => x.id), [1]);
+    // la tabla la crea el chatbot con otra colación: la patente se compara con colación explícita (si no, MySQL da error 1267)
+    assert.match(ultimoSqlListado, /s\.patente COLLATE utf8mb4_unicode_ci/);
     assert.equal((await call("GET", "/api/gestion/solicitudes-whatsapp/pendientes")).body.data.pendientes, 1);
     // cambiar estado: solo las propias, con estado válido
     assert.equal((await call("PATCH", "/api/gestion/solicitudes-whatsapp/3", { body: { estado: "ATENDIDA" } })).status, 404);
