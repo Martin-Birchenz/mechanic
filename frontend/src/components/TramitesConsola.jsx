@@ -47,6 +47,17 @@ export default function TramitesConsola() {
     return () => { vivo = false; };
   }, []);
 
+  const [diag, setDiag] = useState({});
+  const probar = async (tallerId) => {
+    setDiag((d) => ({ ...d, [tallerId]: { cargando: true } }));
+    try {
+      const r = await apiFetch("/superadmin/arca/probar", { method: "POST", body: JSON.stringify({ taller_id: tallerId }) });
+      setDiag((d) => ({ ...d, [tallerId]: r.data }));
+    } catch (e) {
+      setDiag((d) => ({ ...d, [tallerId]: { error: e.message || "No se pudo probar." } }));
+    }
+  };
+
   const cambiar = async (tallerId, tipo, estado) => {
     setError(null);
     try {
@@ -82,6 +93,24 @@ export default function TramitesConsola() {
                         <EtiquetaEstado estado={t.estado} />
                       </div>
                       <Datos t={t} />
+                      {t.tipo === "FACTURACION" && (
+                        <div className="space-y-1.5">
+                          <button type="button" onClick={() => probar(tl.taller_id)} disabled={diag[tl.taller_id]?.cargando} className="text-xs font-extrabold px-3 py-1.5 rounded-lg border-2 border-amber-500 text-stone-900 bg-amber-50 hover:bg-amber-100 disabled:opacity-60 cursor-pointer">
+                            {diag[tl.taller_id]?.cargando ? "Probando..." : "Probar conexión con ARCA"}
+                          </button>
+                          {diag[tl.taller_id]?.error && <p className="text-xs font-bold text-red-700">{diag[tl.taller_id].error}</p>}
+                          {diag[tl.taller_id]?.pasos && (
+                            <ul data-testid="diag-arca" className="text-xs space-y-0.5">
+                              {diag[tl.taller_id].pasos.map((p) => (
+                                <li key={p.nombre} className={p.ok ? "text-emerald-800" : "text-red-700"}>
+                                  <span className="font-black">{p.ok ? "✔" : "✘"} {p.nombre}</span>
+                                  {p.detalle ? <span className="font-semibold"> · {p.detalle}</span> : null}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
                       {t.estado !== "PENDIENTE" && (
                         <div className="space-y-2">
                           <input
