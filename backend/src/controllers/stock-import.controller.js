@@ -20,6 +20,9 @@ const numero = (v, campo, i, { entero = false, negativoACero = false } = {}) => 
   return entero ? Math.round(n) : Math.round(n * 100) / 100;
 };
 
+// Códigos de barras extra de un artículo: "779123, 779456" -> lista sin repetidos.
+const separarCodigos = (v) => [...new Set(String(v ?? "").split(/[,\n;|]+/).map((c) => c.trim()).filter(Boolean).map((c) => c.slice(0, 80)))];
+
 function leerItems(body) {
   const items = Array.isArray(body?.items) ? body.items : [];
   if (items.length === 0) throw errorHttp("No hay artículos para cargar");
@@ -41,6 +44,7 @@ function leerItems(body) {
       stock_minimo: numero(it?.stock_minimo, "stock mínimo", i, { entero: true }),
       precio_costo: numero(it?.precio_costo, "costo", i),
       precio_venta: numero(it?.precio_venta, "precio de venta", i),
+      codigos_alternativos: separarCodigos(it?.codigos_alternativos).filter((c) => c.toLowerCase() !== codigo.toLowerCase()),
     };
     porCodigo.set(codigo.toLowerCase(), limpio); // si el código viene repetido, queda el último
   });
@@ -58,13 +62,15 @@ class StockImportController {
       conn = await pool.getConnection();
       await conn.beginTransaction();
       const [existentes] = await conn.query(
-        "SELECT id, codigo FROM repuestos_stock WHERE taller_id = ? AND codigo IN (?)",
+        "SELECT id, codigo, codigos_alternativos FROM repuestos_stock WHERE taller_id = ? AND codigo IN (?)",
         [req.tallerId, items.map((i) => i.codigo)],
       );
       const idsPorCodigo = new Map();
+      const filasPorCodigo = new Map();
       for (const e of existentes) {
         const k = String(e.codigo).trim().toLowerCase();
         idsPorCodigo.set(k, [...(idsPorCodigo.get(k) || []), e.id]);
+        filasPorCodigo.set(k, [...(filasPorCodigo.get(k) || []), e]);
       }
 
       const nuevos = [];
@@ -74,22 +80,37 @@ class StockImportController {
         const ids = idsPorCodigo.get(it.codigo.toLowerCase());
         if (ids) {
           const sets = campos.filter((c) => it[c] !== undefined);
-          if (sets.length === 0) { sinCambios += 1; continue; }
-          await conn.query(
-            `UPDATE repuestos_stock SET ${sets.map((c) => `${c} = ?`).join(", ")} WHERE taller_id = ? AND id IN (?)`,
-            [...sets.map((c) => it[c]), req.tallerId, ids],
-          );
-          actualizados += 1;
+          let tocado = false;
+          if (sets.length > 0) {
+            await conn.query(
+              `UPDATE repuestos_stock SET ${sets.map((c) => `${c} = ?`).join(", ")} WHERE taller_id = ? AND id IN (?)`,
+              [...sets.map((c) => it[c]), req.tallerId, ids],
+            );
+            tocado = true;
+          }
+          // Los códigos de barras del archivo se SUMAN a los que ya tenía el artículo (nunca se borran).
+          if (it.codigos_alternativos.length > 0) {
+            for (const fila of filasPorCodigo.get(it.codigo.toLowerCase()) || []) {
+              const actuales = separarCodigos(fila.codigos_alternativos);
+              const claves = new Set(actuales.map((c) => c.toLowerCase()));
+              const nuevosCod = it.codigos_alternativos.filter((c) => !claves.has(c.toLowerCase()));
+              if (nuevosCod.length === 0) continue;
+              await conn.query("UPDATE repuestos_stock SET codigos_alternativos = ? WHERE taller_id = ? AND id = ?", [[...actuales, ...nuevosCod].join(", "), req.tallerId, fila.id]);
+              tocado = true;
+            }
+          }
+          if (tocado) actualizados += 1; else sinCambios += 1;
         } else {
           nuevos.push([
             req.tallerId, it.tipo || "REPUESTO", it.codigo, it.nombre, it.marca || null,
             it.stock_actual ?? 0, it.stock_minimo ?? 0, it.precio_costo ?? 0, it.precio_venta ?? 0,
+            it.codigos_alternativos.length ? it.codigos_alternativos.join(", ") : null,
           ]);
         }
       }
       if (nuevos.length) {
         await conn.query(
-          "INSERT INTO repuestos_stock (taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta) VALUES ?",
+          "INSERT INTO repuestos_stock (taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta, codigos_alternativos) VALUES ?",
           [nuevos],
         );
       }
