@@ -75,7 +75,10 @@ export default function Proveedores() {
   const sinProveedor = useMemo(() => resumen.filter((r) => !r.proveedor), [resumen]);
   const lineasSinProveedor = sinProveedor.reduce((a, r) => a + r.lineas, 0);
   const elegido = proveedores.find((p) => p.id === elegidoId) || null;
-  const filtrados = proveedores.filter((p) => !busqueda.trim() || `${p.nombre} ${p.rubro || ""}`.toLowerCase().includes(busqueda.trim().toLowerCase()));
+  const filtrados = proveedores
+    .filter((p) => !busqueda.trim() || `${p.nombre} ${p.rubro || ""}`.toLowerCase().includes(busqueda.trim().toLowerCase()))
+    .sort((a, b) => Number(b.saldo || 0) - Number(a.saldo || 0) || String(a.nombre).localeCompare(String(b.nombre)));
+  const conDeuda = proveedores.filter((p) => Number(p.saldo || 0) > 0).sort((a, b) => Number(b.saldo) - Number(a.saldo));
   const totalDeuda = proveedores.reduce((a, p) => a + Math.max(0, Number(p.saldo || 0)), 0);
 
   const elegir = (p, pestana) => {
@@ -141,7 +144,12 @@ export default function Proveedores() {
                       <Plus className="w-3.5 h-3.5" /> Nuevo proveedor
                     </button>
                   </div>
-                  {totalDeuda > 0 && <p className="text-xs font-bold text-stone-600">En total les debés <span className="font-mono font-black text-red-700">{pesos(totalDeuda)}</span></p>}
+                  {totalDeuda > 0 && (
+                    <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs font-bold text-stone-700" aria-label="Deudas">
+                      En total les debés <span className="font-mono font-black text-red-700">{pesos(totalDeuda)}</span>
+                      {conDeuda.length > 1 && <span className="block text-[11px] font-semibold text-stone-500">{conDeuda.length} proveedores con deuda, ordenados de mayor a menor.</span>}
+                    </div>
+                  )}
                   {proveedores.length > 4 && (
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
@@ -604,11 +612,24 @@ function TabCuenta({ proveedor, compras, pagos, onCambio, onAviso, onError }) {
   const deuda = Number(proveedor.saldo || 0);
   const [form, setForm] = useState({ monto: "", metodo_pago: "EFECTIVO", notas: "" });
   const [guardando, setGuardando] = useState(false);
-  const movimientos = useMemo(() => {
+  const { movimientos, aCredito, pagado, ultimoPago } = useMemo(() => {
     const cargos = compras.filter((c) => c.condicion === "CTA_CTE").map((c) => ({ clave: `c${c.id}`, fecha: String(c.fecha || ""), texto: `Compra: ${c.descripcion}`, monto: Number(c.total || 0), tipo: "CARGO" }));
     const abonos = pagos.map((m) => ({ clave: `p${m.id}`, fecha: String(m.fecha || ""), texto: `Pago (${nombreMetodo(m.metodo_pago)})${m.notas ? ` · ${m.notas}` : ""}`, monto: Number(m.monto || 0), tipo: "PAGO" }));
-    return [...cargos, ...abonos].sort((a, b) => b.fecha.localeCompare(a.fecha));
-  }, [compras, pagos]);
+    const orden = [...cargos, ...abonos].sort((a, b) => b.fecha.localeCompare(a.fecha));
+    // El saldo de cada línea se calcula hacia atrás desde la deuda de hoy, así siempre cierra con ella.
+    const conSaldo = [];
+    for (const m of orden) {
+      const anterior = conSaldo.length ? conSaldo[conSaldo.length - 1] : null;
+      const saldo = anterior ? anterior.saldo + (anterior.tipo === "PAGO" ? anterior.monto : -anterior.monto) : deuda;
+      conSaldo.push({ ...m, saldo: Math.round(saldo * 100) / 100 });
+    }
+    return {
+      movimientos: conSaldo,
+      aCredito: cargos.reduce((a, m) => a + m.monto, 0),
+      pagado: abonos.reduce((a, m) => a + m.monto, 0),
+      ultimoPago: abonos.map((m) => m.fecha).sort().pop() || null,
+    };
+  }, [compras, pagos, deuda]);
 
   const pagar = async (e) => {
     e.preventDefault();
@@ -628,11 +649,23 @@ function TabCuenta({ proveedor, compras, pagos, onCambio, onAviso, onError }) {
     }
   };
 
+  const dato = (titulo, valor, color = "text-stone-900") => (
+    <div className="bg-stone-50 border border-stone-200 rounded-lg px-3 py-2">
+      <span className="block text-[11px] font-extrabold text-stone-500">{titulo}</span>
+      <span className={`block font-mono font-black text-sm ${color}`}>{valor}</span>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       <p className="text-sm font-bold">
         {deuda > 0 ? <>Le debés <span className="font-mono font-black text-red-700">{pesos(deuda)}</span> a {proveedor.nombre}.</> : <>No le debés nada a {proveedor.nombre}.</>}
       </p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label="Resumen de la cuenta">
+        {dato("Comprado a cuenta corriente", pesos(aCredito))}
+        {dato("Pagado", pesos(pagado), "text-emerald-700")}
+        {dato("Último pago", ultimoPago ? fechaCorta(ultimoPago) : "Todavía ninguno")}
+      </div>
       {deuda > 0 && (
         <form onSubmit={pagar} className="bg-stone-50 border border-stone-200 rounded-lg p-3 grid gap-2 sm:grid-cols-4 items-end" aria-label="Registrar pago">
           <label className="text-[11px] font-extrabold text-stone-600">Monto que le pagás ($)
@@ -656,14 +689,23 @@ function TabCuenta({ proveedor, compras, pagos, onCambio, onAviso, onError }) {
         {movimientos.length === 0 ? (
           <p className="text-xs font-semibold text-stone-500">Todavía no hay compras a cuenta corriente ni pagos con este proveedor.</p>
         ) : (
-          <ul className="divide-y divide-stone-100 text-xs">
-            {movimientos.slice(0, 100).map((m) => (
-              <li key={m.clave} className="py-1.5 flex items-center justify-between gap-3">
-                <span><span className="font-mono text-stone-500 mr-2">{fechaCorta(m.fecha)}</span><span className="font-semibold">{m.texto}</span></span>
-                <span className={`font-mono font-black whitespace-nowrap ${m.tipo === "PAGO" ? "text-emerald-700" : "text-red-700"}`}>{m.tipo === "PAGO" ? "−" : "+"}{pesos(m.monto)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="text-[11px] font-black text-stone-500 border-b border-stone-200">
+                <tr><th className="py-1.5 pr-2">Fecha</th><th className="py-1.5 pr-2">Detalle</th><th className="py-1.5 pr-2 text-right">Monto</th><th className="py-1.5 text-right">Deuda después</th></tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {movimientos.slice(0, 100).map((m) => (
+                  <tr key={m.clave}>
+                    <td className="py-1.5 pr-2 font-mono whitespace-nowrap">{fechaCorta(m.fecha)}</td>
+                    <td className="py-1.5 pr-2 font-semibold">{m.texto}</td>
+                    <td className={`py-1.5 pr-2 text-right font-mono font-black whitespace-nowrap ${m.tipo === "PAGO" ? "text-emerald-700" : "text-red-700"}`}>{m.tipo === "PAGO" ? "−" : "+"}{pesos(m.monto)}</td>
+                    <td className="py-1.5 text-right font-mono whitespace-nowrap">{pesos(m.saldo)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
