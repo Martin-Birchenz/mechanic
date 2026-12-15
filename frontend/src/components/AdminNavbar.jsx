@@ -65,7 +65,7 @@ const GRUPOS = [
       { to: "/admin/gastos-fijos", label: "Gastos fijos", icon: Receipt, adminOnly: true },
       { to: "/admin/estadisticas", label: "Estadísticas", icon: BarChart3, adminOnly: true },
       { to: "/admin/proveedores", label: "Proveedores", icon: Truck, adminOnly: true },
-      { to: "/admin/compras-ventas", label: "Compras y cuentas", icon: ShoppingCart, adminOnly: true },
+      { to: "/admin/compras-ventas", label: "Compras y clientes", icon: ShoppingCart, adminOnly: true },
     ],
   },
   {
