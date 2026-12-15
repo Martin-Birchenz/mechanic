@@ -1,3 +1,4 @@
+import { rutaPaginaTaller } from "../../lib/paginasTaller";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -172,7 +173,7 @@ export default function MiTallerConfig() {
 
           {form.slug && (
             <a
-              href={`/p/${form.slug}`}
+              href={rutaPaginaTaller(form.slug)}
               target="_blank"
               rel="noreferrer"
               className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs px-4 py-2 rounded-lg flex items-center gap-1.5 transition"
@@ -418,7 +419,7 @@ export default function MiTallerConfig() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="flex items-center justify-between bg-stone-50 border border-stone-200 rounded-lg px-3 py-2.5 cursor-pointer">
                     <span className="font-bold text-stone-800">
-                      Página web pública activa (/p/{form.slug || "taller"})
+                      Página web pública activa ({rutaPaginaTaller(form.slug || "taller")})
                     </span>
                     <input
                       type="checkbox"

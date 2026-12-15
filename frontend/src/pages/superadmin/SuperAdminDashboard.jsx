@@ -1,3 +1,4 @@
+import { PAGINAS_A_MEDIDA_POR_SLUG } from "../../lib/paginasTaller";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -27,12 +28,6 @@ const INITIAL_FORM = {
   adminNombre: "",
   adminEmail: "",
   adminPassword: "",
-};
-
-// Mapeo de páginas a medida por slug de taller
-const PAGINAS_A_MEDIDA_POR_SLUG = {
-  "taller-integral-litoral": "/clientes/taller-litoral",
-  "taller-sp": "/clientes/sp-taller-mecanico",
 };
 
 function obtenerPaginaActiva(taller) {
