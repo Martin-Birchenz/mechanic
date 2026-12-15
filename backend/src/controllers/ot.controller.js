@@ -60,6 +60,15 @@ class OTController {
     }
   }
 
+  async editar(req, res, next) {
+    try {
+      const result = await otService.editarOrden(req.tallerId, Number(req.params.id), req.body);
+      return res.status(200).json({ status: "success", message: `Orden #${result.ordenId} actualizada`, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async obtenerPorId(req, res, next) {
     try {
       const { id } = req.params;
