@@ -25,6 +25,8 @@ import {
   FileSpreadsheet,
   Contact,
   MessageCircle,
+  Receipt,
+  BarChart3,
 } from "lucide-react";
 
 // Menú agrupado por lo que se hace en el taller. En pantallas grandes es
@@ -61,6 +63,8 @@ const GRUPOS = [
     titulo: "Dinero",
     items: [
       { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
+      { to: "/admin/gastos-fijos", label: "Gastos fijos", icon: Receipt, adminOnly: true },
+      { to: "/admin/estadisticas", label: "Estadísticas", icon: BarChart3, adminOnly: true },
       { to: "/admin/compras-ventas", label: "Compras y cuentas", icon: Truck, adminOnly: true },
     ],
   },
