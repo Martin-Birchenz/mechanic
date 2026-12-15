@@ -33,7 +33,7 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
     setError(null); setResultado(null); setArchivo(null); setLeyendo(true);
     try {
       if (f.size > 25 * 1024 * 1024) throw new Error("El archivo es demasiado grande (máximo 25 MB).");
-      const XLSX = await import("xlsx");
+      const XLSX = await import("@e965/xlsx");
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
       const hoja = wb.Sheets[wb.SheetNames[0]];
       if (!hoja) throw new Error("El archivo no tiene hojas.");
