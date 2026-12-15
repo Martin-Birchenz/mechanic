@@ -449,6 +449,86 @@ class GestionController {
     }
   }
 
+  // Corrige los datos de un proveedor. El nombre también está guardado en su lista de precios,
+  // en sus compras y en sus pagos, así que al cambiarlo se actualiza todo junto.
+  async editarProveedor(req, res, next) {
+    const connection = await pool.getConnection();
+    try {
+      const campos = {};
+      if (req.body?.nombre !== undefined) campos.nombre = String(req.body.nombre).trim();
+      if (req.body?.telefono !== undefined) campos.telefono = String(req.body.telefono).trim().slice(0, 60) || null;
+      if (req.body?.rubro !== undefined) campos.rubro = String(req.body.rubro).trim().slice(0, 100) || null;
+      if (Object.keys(campos).length === 0) {
+        const err = new Error("No hay nada para cambiar");
+        err.statusCode = 400;
+        throw err;
+      }
+      if (campos.nombre !== undefined && (campos.nombre.length < 2 || campos.nombre.length > 120)) {
+        const err = new Error("El nombre debe tener entre 2 y 120 letras");
+        err.statusCode = 400;
+        throw err;
+      }
+      await connection.beginTransaction();
+      const [[prov]] = await connection.query(
+        "SELECT id, nombre FROM proveedores WHERE id = ? AND taller_id = ? FOR UPDATE",
+        [req.params.id, req.tallerId],
+      );
+      if (!prov) {
+        const err = new Error("Proveedor no encontrado");
+        err.statusCode = 404;
+        throw err;
+      }
+      const cambiaNombre = campos.nombre !== undefined && campos.nombre !== String(prov.nombre).trim();
+      if (cambiaNombre) {
+        const [otros] = await connection.query("SELECT id, nombre FROM proveedores WHERE taller_id = ? AND id <> ?", [req.tallerId, prov.id]);
+        if (otros.some((o) => String(o.nombre).trim().toLowerCase() === campos.nombre.toLowerCase())) {
+          const err = new Error("Ya tenés otro proveedor con ese nombre");
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+      const columnas = Object.keys(campos);
+      await connection.query(
+        `UPDATE proveedores SET ${columnas.map((c) => `${c} = ?`).join(", ")} WHERE id = ? AND taller_id = ?`,
+        [...columnas.map((c) => campos[c]), prov.id, req.tallerId],
+      );
+      if (cambiaNombre) {
+        const viejo = String(prov.nombre).trim();
+        const intentar = async (sql, params) => {
+          try {
+            await connection.query(sql, params);
+          } catch (e) {
+            if (e?.code !== "ER_NO_SUCH_TABLE" && e?.code !== "ER_BAD_FIELD_ERROR") throw e;
+          }
+        };
+        await intentar(
+          "UPDATE lista_precios_proveedor SET proveedor = ? WHERE taller_id = ? AND (proveedor_id = ? OR (proveedor_id IS NULL AND proveedor = ?))",
+          [campos.nombre, req.tallerId, prov.id, viejo],
+        );
+        await intentar(
+          "UPDATE compras_proveedor SET proveedor_nombre = ? WHERE taller_id = ? AND (proveedor_id = ? OR (proveedor_id IS NULL AND proveedor_nombre = ?))",
+          [campos.nombre, req.tallerId, prov.id, viejo],
+        );
+        await intentar(
+          "UPDATE cuenta_corriente_mov SET entidad = ? WHERE taller_id = ? AND tipo = 'PAGO_PROVEEDOR' AND entidad = ?",
+          [campos.nombre, req.tallerId, viejo],
+        );
+      }
+      await connection.commit();
+      return res.status(200).json({ status: "success", data: { id: prov.id, ...campos } });
+    } catch (error) {
+      try { await connection.rollback(); } catch { /* sin transacción activa */ }
+      if (error?.code === "ER_DUP_ENTRY") {
+        const err = new Error("Ese cambio choca con una lista de precios ya cargada. Revisala antes de renombrar.");
+        err.statusCode = 409;
+        return next(err);
+      }
+      next(error);
+    } finally {
+      connection.release();
+    }
+  }
+
   async pagarProveedor(req, res, next) {
     const connection = await pool.getConnection();
     try {
