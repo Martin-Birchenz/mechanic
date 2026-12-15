@@ -68,20 +68,21 @@ export default function MostradorRapido() {
   }, []);
 
   const pat = normPatente(patente);
-  // Siempre se ven los vehículos cargados (los últimos primero); al escribir se filtran
-  // por patente, cliente o modelo. La lista tiene scroll, así que no se esconde ninguno.
+  // Lista siempre visible (con el campo vacío aparecen todos los vehículos). Se filtra por
+  // patente, cliente, marca o modelo mientras se escribe.
   const coincidencias = useMemo(() => {
     if (vehiculo) return [];
     const q = patente.trim().toLowerCase();
-    const ordenados = [...vehiculos].sort((a, b) => Number(b.id) - Number(a.id));
-    if (!q) return ordenados;
-    return ordenados.filter(
-      (v) =>
-        normPatente(v.patente).includes(pat) && pat.length > 0
-        || String(v.cliente_nombre || "").toLowerCase().includes(q)
-        || `${v.marca || ""} ${v.modelo || ""}`.toLowerCase().includes(q),
-    );
-  }, [vehiculos, patente, pat, vehiculo]);
+    return vehiculos
+      .filter((v) => {
+        if (!q) return true;
+        return (
+          (pat && normPatente(v.patente).includes(pat)) ||
+          [v.cliente_nombre, v.marca, v.modelo].some((x) => String(x || "").toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => normPatente(a.patente).localeCompare(normPatente(b.patente)));
+  }, [vehiculos, pat, patente, vehiculo]);
   const exacto = vehiculos.find((v) => normPatente(v.patente) === pat);
 
   const elegirVehiculo = (v) => {
@@ -127,13 +128,15 @@ export default function MostradorRapido() {
     });
   };
 
-  const sugerencias = useMemo(() => {
+  // Lista siempre visible con TODO el catálogo (se filtra al escribir o escanear).
+  const listaCatalogo = useMemo(() => {
     const q = escaneo.trim().toLowerCase();
-    if (q.length < 2) return [];
     return catalogo
-      .filter((i) => String(i.nombre || "").toLowerCase().includes(q) || String(i.marca || "").toLowerCase().includes(q) || codigosDe(i).join(" ").toLowerCase().includes(q))
-      .slice(0, 6);
+      .filter((i) => !q || String(i.nombre || "").toLowerCase().includes(q) || String(i.marca || "").toLowerCase().includes(q) || codigosDe(i).join(" ").toLowerCase().includes(q))
+      .sort((a, b) => String(a.nombre || "").localeCompare(String(b.nombre || "")));
   }, [escaneo, catalogo]);
+  // Para el Enter del lector: solo cuenta cuando hay algo escrito.
+  const sugerencias = escaneo.trim() ? listaCatalogo : [];
 
   const esMO = (i) => String(i.tipo || "").toUpperCase() === "MANO_DE_OBRA";
   // Catálogo siempre a la vista: por pestaña (mano de obra / repuestos) y filtrado por lo que se escriba o escanee.
