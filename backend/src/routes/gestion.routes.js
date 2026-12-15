@@ -106,6 +106,9 @@ router.post("/compras", requireAdmin, auditar("CREAR", "compra", {
 router.get("/ventas-mostrador", requireAdmin, (req, res, next) =>
   gestionController.listarVentasMostrador(req, res, next),
 );
+router.post("/ventas-mostrador/:id/facturar-arca", requireAdmin, auditar("EMITIR_COMPROBANTE", "venta_mostrador"), (req, res, next) =>
+  gestionController.facturarVentaMostrador(req, res, next),
+);
 router.post("/ventas-mostrador", requireAdmin, auditar("CREAR", "venta_mostrador", {
   detalle: (req, body) => ({ total: body?.data?.total }),
 }), (req, res, next) =>

@@ -100,6 +100,11 @@ class ArcaService {
     return mapearComprobante(row);
   }
 
+  // Mismo formato de comprobante que usan las órdenes (para mostrarlo junto a cada venta).
+  formatearComprobante(row) {
+    return mapearComprobante(row);
+  }
+
   async obtenerComprobanteDeOrden(tallerId, ordenId) {
     return this._buscarComprobante(tallerId, "orden_id", ordenId);
   }
