@@ -1,3 +1,4 @@
+const { codigosDe, separarCodigos, mapaDeCodigos, conflictosDe, textoConflicto, gruposRepetidos, claveCodigo } = require("../utils/codigos");
 const pool = require("../config/db");
 const { subirBufferACloudinary } = require("../config/cloudinary");
 const arcaService = require("../services/arca.service");
@@ -139,6 +140,37 @@ class GestionController {
   }
 
   // === 2. STOCK DE REPUESTOS PROPIOS ===
+  // Cada código (interno o de barras) tiene que ser de un solo artículo.
+  async validarCodigosLibres(db, tallerId, codigos, excluirId) {
+    const pedidos = codigos.filter((c) => claveCodigo(c));
+    if (pedidos.length === 0) return;
+    const [filas] = await db.query(
+      "SELECT id, codigo, codigos_alternativos, nombre, marca FROM repuestos_stock WHERE taller_id = ?",
+      [tallerId],
+    ).catch(async (e) => {
+      if (e?.code !== "ER_BAD_FIELD_ERROR") throw e;
+      return db.query("SELECT id, codigo, nombre, marca FROM repuestos_stock WHERE taller_id = ?", [tallerId]);
+    });
+    const conflictos = conflictosDe(mapaDeCodigos(filas), pedidos, excluirId);
+    if (conflictos.length > 0) {
+      const err = new Error(`${conflictos.map(textoConflicto).join(" ")} Si es el mismo artículo, editá ese en lugar de crear otro.`);
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
+  async codigosRepetidos(req, res, next) {
+    try {
+      const [filas] = await pool.query(
+        "SELECT id, codigo, codigos_alternativos, nombre, marca, stock_actual FROM repuestos_stock WHERE taller_id = ?",
+        [req.tallerId],
+      );
+      return res.status(200).json({ status: "success", data: gruposRepetidos(filas) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listarStock(req, res, next) {
     try {
       const [rows] = await pool.query(
@@ -171,6 +203,11 @@ class GestionController {
         err.statusCode = 400;
         throw err;
       }
+
+      await this.validarCodigosLibres(pool, req.tallerId, [
+        ...(codigo ? [String(codigo).trim()] : []),
+        ...separarCodigos(codigos_alternativos),
+      ]);
 
       let finalFotoUrl = foto_url ? String(foto_url).trim() : null;
       if (req.file?.buffer) {
@@ -256,6 +293,22 @@ class GestionController {
 
       const sets = [];
       const params = [];
+
+      // Solo se controlan los códigos que se agregan o cambian (los repetidos viejos no frenan otras ediciones).
+      if (codigo !== undefined || codigos_alternativos !== undefined) {
+        const [[actual]] = await pool.query(
+          "SELECT * FROM repuestos_stock WHERE id = ? AND taller_id = ?",
+          [req.params.id, req.tallerId],
+        );
+        if (actual) {
+          const yaTenia = new Set(codigosDe(actual).map(claveCodigo));
+          const quiere = [
+            ...(codigo !== undefined ? (codigo ? [String(codigo).trim()] : []) : []),
+            ...(codigos_alternativos !== undefined ? separarCodigos(codigos_alternativos) : []),
+          ].filter((c) => !yaTenia.has(claveCodigo(c)));
+          await this.validarCodigosLibres(pool, req.tallerId, quiere, req.params.id);
+        }
+      }
 
       if (delta !== undefined) {
         sets.push("stock_actual = GREATEST(0, stock_actual + ?)");

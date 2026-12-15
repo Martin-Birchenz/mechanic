@@ -35,9 +35,9 @@ const GRUPOS = [
   {
     titulo: "Atención",
     items: [
+      { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
       { to: "/admin/mostrador", label: "Orden rápida", icon: Zap },
       { to: "/admin/venta-mostrador", label: "Venta mostrador", icon: ShoppingBag, adminOnly: true },
-      { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
       { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
       { to: "/admin/solicitudes-whatsapp", label: "Solicitudes WhatsApp", icon: MessageCircle, badge: "wa" },
     ],
@@ -65,7 +65,7 @@ const GRUPOS = [
       { to: "/admin/gastos-fijos", label: "Gastos fijos", icon: Receipt, adminOnly: true },
       { to: "/admin/estadisticas", label: "Estadísticas", icon: BarChart3, adminOnly: true },
       { to: "/admin/proveedores", label: "Proveedores", icon: Truck, adminOnly: true },
-      { to: "/admin/compras-ventas", label: "Compras y clientes", icon: ShoppingCart, adminOnly: true },
+      { to: "/admin/compras-ventas", label: "Cuentas de clientes", icon: ShoppingCart, adminOnly: true },
     ],
   },
   {

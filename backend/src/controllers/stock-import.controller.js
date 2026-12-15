@@ -1,6 +1,7 @@
 // Importar artículos al stock desde un Excel: crea los nuevos y actualiza los que ya existen (por código).
 // Llega en lotes chicos. Cada lote es atómico: o se guarda entero o no se guarda nada.
 const pool = require("../config/db");
+const { claveCodigo, mapaDeCodigos, textoConflicto } = require("../utils/codigos");
 
 const errorHttp = (msg, status = 400) => {
   const err = new Error(msg);
@@ -73,6 +74,14 @@ class StockImportController {
         filasPorCodigo.set(k, [...(filasPorCodigo.get(k) || []), e]);
       }
 
+      // Cada código (interno o de barras) puede ser de un solo artículo: si ya es de otro, no se pisa.
+      const [todos] = await conn.query(
+        "SELECT id, codigo, codigos_alternativos, nombre, marca FROM repuestos_stock WHERE taller_id = ?",
+        [req.tallerId],
+      );
+      const duenos = mapaDeCodigos(todos);
+      const omitidos = [];
+
       const nuevos = [];
       let actualizados = 0;
       let sinCambios = 0;
@@ -92,8 +101,18 @@ class StockImportController {
           if (it.codigos_alternativos.length > 0) {
             for (const fila of filasPorCodigo.get(it.codigo.toLowerCase()) || []) {
               const actuales = separarCodigos(fila.codigos_alternativos);
-              const claves = new Set(actuales.map((c) => c.toLowerCase()));
-              const nuevosCod = it.codigos_alternativos.filter((c) => !claves.has(c.toLowerCase()));
+              const claves = new Set(actuales.map((c) => claveCodigo(c)));
+              const candidatos = it.codigos_alternativos.filter((c) => !claves.has(claveCodigo(c)) && claveCodigo(c) !== claveCodigo(fila.codigo));
+              const nuevosCod = [];
+              for (const c of candidatos) {
+                const dueno = duenos.get(claveCodigo(c));
+                if (dueno && String(dueno.id) !== String(fila.id)) {
+                  omitidos.push({ codigo: it.codigo, motivo: `${textoConflicto({ codigo: c, dueno })} No se agregó como código de barras.` });
+                } else {
+                  nuevosCod.push(c);
+                  duenos.set(claveCodigo(c), { ...fila, nombre: it.nombre });
+                }
+              }
               if (nuevosCod.length === 0) continue;
               await conn.query("UPDATE repuestos_stock SET codigos_alternativos = ? WHERE taller_id = ? AND id = ?", [[...actuales, ...nuevosCod].join(", "), req.tallerId, fila.id]);
               tocado = true;
@@ -101,10 +120,27 @@ class StockImportController {
           }
           if (tocado) actualizados += 1; else sinCambios += 1;
         } else {
+          const duenoPrincipal = duenos.get(claveCodigo(it.codigo));
+          if (duenoPrincipal) {
+            omitidos.push({ codigo: it.codigo, motivo: `${textoConflicto({ codigo: it.codigo, dueno: duenoPrincipal })} No se creó «${it.nombre}»: revisá si es el mismo artículo.` });
+            continue;
+          }
+          const propio = { id: `nuevo-${nuevos.length}`, nombre: it.nombre, marca: it.marca };
+          duenos.set(claveCodigo(it.codigo), propio);
+          const alternativos = [];
+          for (const c of it.codigos_alternativos) {
+            const dueno = duenos.get(claveCodigo(c));
+            if (dueno && dueno !== propio) {
+              omitidos.push({ codigo: it.codigo, motivo: `${textoConflicto({ codigo: c, dueno })} Se creó «${it.nombre}» sin ese código de barras.` });
+            } else {
+              alternativos.push(c);
+              duenos.set(claveCodigo(c), propio);
+            }
+          }
           nuevos.push([
             req.tallerId, it.tipo || "REPUESTO", it.codigo, it.nombre, it.marca || null,
             it.stock_actual ?? 0, it.stock_minimo ?? 0, it.precio_costo ?? 0, it.precio_venta ?? 0,
-            it.codigos_alternativos.length ? it.codigos_alternativos.join(", ") : null,
+            alternativos.length ? alternativos.join(", ") : null,
           ]);
         }
       }
@@ -115,7 +151,7 @@ class StockImportController {
         );
       }
       await conn.commit();
-      return res.status(200).json({ status: "success", data: { creados: nuevos.length, actualizados, sin_cambios: sinCambios } });
+      return res.status(200).json({ status: "success", data: { creados: nuevos.length, actualizados, sin_cambios: sinCambios, omitidos } });
     } catch (error) {
       try { await conn?.rollback(); } catch { /* sin transacción */ }
       next(error);
