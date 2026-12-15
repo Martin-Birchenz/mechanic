@@ -33,6 +33,7 @@ export default function MostradorRapido() {
   const [cobro, setCobro] = useState({ monto: "", metodo: "EFECTIVO" });
   const [error, setError] = useState(null);
   const [aviso, setAviso] = useState(null);
+  const [codigoDesconocido, setCodigoDesconocido] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [creada, setCreada] = useState(null);
   const [condicionIva, setCondicionIva] = useState("");
@@ -157,8 +158,10 @@ export default function MostradorRapido() {
       sumarItem(elegido);
       setEscaneo("");
       setAviso(null);
+      setCodigoDesconocido("");
     } else {
       setAviso(`No encontré «${escaneo.trim()}» en el catálogo.`);
+      setCodigoDesconocido(escaneo.trim());
     }
   };
 
@@ -342,11 +345,23 @@ export default function MostradorRapido() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[220px]">
               <Barcode className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
-              <input ref={escanerRef} aria-label="Escanear código o buscar" value={escaneo} onChange={(e) => { setEscaneo(e.target.value); setAviso(null); }} onKeyDown={teclaEscaner} placeholder="Escaneá un código o buscá un repuesto o servicio" className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg pl-9 pr-3 py-2.5 text-sm font-semibold outline-none" />
+              <input ref={escanerRef} aria-label="Escanear código o buscar" value={escaneo} onChange={(e) => { setEscaneo(e.target.value); setAviso(null); setCodigoDesconocido(""); }} onKeyDown={teclaEscaner} placeholder="Escaneá un código o buscá un repuesto o servicio" className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg pl-9 pr-3 py-2.5 text-sm font-semibold outline-none" />
             </div>
             <SelectorPaquete onElegir={agregarPaquete} />
           </div>
-          {aviso && <p className="text-xs font-bold text-amber-800">{aviso}</p>}
+          {aviso && (
+            <p className="text-xs font-bold text-amber-800">
+              {aviso}
+              {codigoDesconocido && (
+                <>
+                  {" "}
+                  <Link to={`/admin/stock?nuevo_codigo=${encodeURIComponent(codigoDesconocido)}`} className="underline font-black text-stone-900">
+                    Cargarlo en el stock ahora
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
           <div className="flex gap-1.5 text-xs font-extrabold" role="tablist" aria-label="Qué mostrar">
             {[["TODO", `Todo (${catalogo.length})`], ["MANO_DE_OBRA", `Mano de obra (${cantMO})`], ["REPUESTOS", `Repuestos (${catalogo.length - cantMO})`]].map(([id, etiqueta]) => (
               <button key={id} type="button" role="tab" aria-selected={pestana === id} onClick={() => setPestana(id)} className={`px-3 py-1.5 rounded-lg border cursor-pointer ${pestana === id ? "bg-stone-900 text-amber-400 border-stone-900" : "bg-white border-stone-300"}`}>

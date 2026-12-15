@@ -31,6 +31,17 @@ const PREFIJO_POR_TIPO = {
   MANO_DE_OBRA: "MO",
 };
 
+// Los lectores de código de barras mandan "Enter" al terminar de leer. Dentro de un formulario eso lo
+// guardaba y cerraba antes de tiempo: ahora el Enter solo pasa al campo siguiente.
+function enterPasaAlSiguiente(e) {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const f = e.currentTarget.form;
+  if (!f) return;
+  const campos = Array.from(f.querySelectorAll("input:not([type=hidden]):not([type=file]):not([disabled]), select, textarea"));
+  campos[campos.indexOf(e.currentTarget) + 1]?.focus();
+}
+
 const FORM_INICIAL = {
   tipo: "REPUESTO",
   codigo: "",
@@ -108,7 +119,8 @@ export default function StockRepuestos() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
   const [notif, setNotif] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const codigoNuevo = new URLSearchParams(window.location.search).get("nuevo_codigo") || "";
+  const [modalOpen, setModalOpen] = useState(Boolean(codigoNuevo));
   const [guardandoNuevo, setGuardandoNuevo] = useState(false);
   const [archivoFoto, setArchivoFoto] = useState(null);
 
@@ -133,7 +145,7 @@ export default function StockRepuestos() {
   const [aplicandoMasivo, setAplicandoMasivo] = useState(false);
   const [importando, setImportando] = useState(false);
 
-  const [form, setForm] = useState(FORM_INICIAL);
+  const [form, setForm] = useState(() => ({ ...FORM_INICIAL, codigos_alternativos: codigoNuevo.slice(0, 80) }));
 
   const cargarStock = async () => {
     try {
@@ -1069,6 +1081,7 @@ export default function StockRepuestos() {
                     type="text"
                     placeholder="REP-001"
                     value={form.codigo}
+                    onKeyDown={enterPasaAlSiguiente}
                     onChange={(e) =>
                       setForm({ ...form, codigo: e.target.value.toUpperCase() })
                     }
@@ -1085,6 +1098,7 @@ export default function StockRepuestos() {
                   type="text"
                   placeholder="Ej: 7791234567890, EST-12 (separados por coma)"
                   value={form.codigos_alternativos}
+                  onKeyDown={enterPasaAlSiguiente}
                   onChange={(e) =>
                     setForm({ ...form, codigos_alternativos: e.target.value })
                   }
@@ -1297,6 +1311,7 @@ export default function StockRepuestos() {
                     type="text"
                     placeholder="REP-001"
                     value={editForm.codigo}
+                    onKeyDown={enterPasaAlSiguiente}
                     onChange={(e) =>
                       setEditForm({
                         ...editForm,
@@ -1316,6 +1331,7 @@ export default function StockRepuestos() {
                   type="text"
                   placeholder="Ej: 7791234567890, EST-12 (separados por coma)"
                   value={editForm.codigos_alternativos}
+                  onKeyDown={enterPasaAlSiguiente}
                   onChange={(e) =>
                     setEditForm({
                       ...editForm,

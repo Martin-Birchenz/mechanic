@@ -67,11 +67,12 @@ class StockImportController {
 
       const nuevos = [];
       let actualizados = 0;
+      let sinCambios = 0;
       for (const it of items) {
         const ids = idsPorCodigo.get(it.codigo.toLowerCase());
         if (ids) {
           const sets = campos.filter((c) => it[c] !== undefined);
-          if (sets.length === 0) continue;
+          if (sets.length === 0) { sinCambios += 1; continue; }
           await conn.query(
             `UPDATE repuestos_stock SET ${sets.map((c) => `${c} = ?`).join(", ")} WHERE taller_id = ? AND id IN (?)`,
             [...sets.map((c) => it[c]), req.tallerId, ids],
@@ -91,7 +92,7 @@ class StockImportController {
         );
       }
       await conn.commit();
-      return res.status(200).json({ status: "success", data: { creados: nuevos.length, actualizados } });
+      return res.status(200).json({ status: "success", data: { creados: nuevos.length, actualizados, sin_cambios: sinCambios } });
     } catch (error) {
       try { await conn?.rollback(); } catch { /* sin transacción */ }
       next(error);
