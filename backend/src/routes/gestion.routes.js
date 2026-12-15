@@ -42,6 +42,9 @@ router.get("/metricas", requireAdmin, (req, res, next) =>
 router.get("/stock", (req, res, next) =>
   gestionController.listarStock(req, res, next),
 );
+router.get("/stock/codigos-repetidos", requireAdmin, (req, res, next) =>
+  gestionController.codigosRepetidos(req, res, next),
+);
 // Paquetes de servicio (mano de obra + repuestos que se agregan juntos)
 router.get("/paquetes", (req, res, next) => paqueteController.listar(req, res, next));
 router.post("/paquetes", requireAdmin, auditar("CREAR", "paquete_servicio", {

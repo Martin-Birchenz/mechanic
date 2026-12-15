@@ -79,18 +79,18 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
     if (!window.confirm(`Vas a crear ${clasif.nuevos.length} artículos nuevos.${textoAct} ¿Confirmás?`)) return;
     setError(null); setResultado(null);
     setProgreso({ hechas: 0, total });
-    let creados = 0; let actualizados = 0; let sinCambios = 0;
+    let creados = 0; let actualizados = 0; let sinCambios = 0; const omitidos = [];
     try {
       for (let i = 0; i < total; i += LOTE) {
         const r = await apiFetch("/gestion/stock/importar", {
           method: "POST",
           body: JSON.stringify({ items: extraido.items.slice(i, i + LOTE), actualizar }),
         });
-        creados += r.data?.creados ?? 0; actualizados += r.data?.actualizados ?? 0; sinCambios += r.data?.sin_cambios ?? 0;
+        creados += r.data?.creados ?? 0; actualizados += r.data?.actualizados ?? 0; sinCambios += r.data?.sin_cambios ?? 0; omitidos.push(...(r.data?.omitidos || []));
         setProgreso({ hechas: Math.min(i + LOTE, total), total });
       }
       await apiFetch("/gestion/stock/importar/fin", { method: "POST", body: JSON.stringify({ creados, actualizados, campos: marcados.join(", ") }) });
-      setResultado({ creados, actualizados, sinCambios });
+      setResultado({ creados, actualizados, sinCambios, omitidos });
       setArchivo(null);
       onListo?.();
     } catch (err) {
@@ -132,6 +132,15 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
 
         {error && <div role="alert" className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-3 py-2 text-xs font-bold flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> {error}</div>}
         {resultado && <div role="status" className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs font-bold flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Listo: {resultado.creados} artículos nuevos y {resultado.actualizados} actualizados.{resultado.sinCambios > 0 && ` ${resultado.sinCambios} ya existían y no se tocaron (marcá qué campos actualizar si querés pisarlos).`}</div>}
+        {resultado?.omitidos?.length > 0 && (
+          <div role="alert" className="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg px-3 py-2 text-xs space-y-1">
+            <p className="font-black">{resultado.omitidos.length} código(s) no se cargaron porque ya son de otro artículo:</p>
+            <ul className="list-disc pl-4 font-semibold max-h-40 overflow-y-auto">
+              {resultado.omitidos.slice(0, 50).map((o, i) => <li key={i}><span className="font-mono">{o.codigo}</span>: {o.motivo}</li>)}
+            </ul>
+            {resultado.omitidos.length > 50 && <p>Y {resultado.omitidos.length - 50} más.</p>}
+          </div>
+        )}
 
         <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-900 text-amber-400 font-extrabold text-xs cursor-pointer">
           <Upload className="w-3.5 h-3.5" /> {leyendo ? "Leyendo..." : "Elegir archivo (.xls, .xlsx o .csv)"}
