@@ -158,14 +158,16 @@ class ListaPreciosController {
         [req.tallerId],
       );
       const yaVinculadas = new Set(lista.filter((l) => l.stock_item_id).map((l) => l.id));
-      const libres = lista.filter((l) => !yaVinculadas.has(l.id));
+      // Con ?proveedor=Nombre solo se buscan coincidencias en la lista de ese proveedor.
+      const proveedor = String(req.query.proveedor || "").trim();
+      const libres = lista.filter((l) => !yaVinculadas.has(l.id) && (!proveedor || l.proveedor === proveedor));
       const data = [];
       for (const s of stock) {
         const m = mejorCoincidencia(s, libres);
         if (m) {
           data.push({
             stock: { id: s.id, codigo: s.codigo, nombre: s.nombre, marca: s.marca, precio_venta: Number(s.precio_venta), precio_costo: Number(s.precio_costo) },
-            lista: { id: m.lista.id, descripcion: m.lista.descripcion, precio: m.lista.precio, marca: m.lista.marca },
+            lista: { id: m.lista.id, descripcion: m.lista.descripcion, precio: m.lista.precio, marca: m.lista.marca, iva_incluido: m.lista.iva_incluido },
             puntaje: m.puntaje,
             metodo: m.metodo,
           });

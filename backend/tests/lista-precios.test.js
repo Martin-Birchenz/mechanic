@@ -153,6 +153,8 @@ test("lista de precios: sugerencias, vínculos y costos", async () => {
     assert.equal(r.status, 200); assert.equal(r.body.data.length, 7, "solo la lista de su taller");
     assert.ok(!r.body.data.some((l) => l.taller_id === 9 || /OTRO TALLER/.test(l.descripcion)));
 
+    r = await call("GET", "/api/gestion/lista-precios/sugerencias?proveedor=Nadie");
+    assert.equal(r.body.data.length, 0, "filtrando por un proveedor sin líneas no sugiere nada");
     r = await call("GET", "/api/gestion/lista-precios/sugerencias");
     const pares = r.body.data.map((d) => [d.stock.id, d.lista.id]).sort((a, b) => a[0] - b[0]);
     assert.deepEqual(pares, [[10, 1], [11, 2], [12, 3], [14, 6], [17, 7]], JSON.stringify(pares));
