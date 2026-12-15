@@ -4,7 +4,9 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import ImportarLista from "../../components/ImportarLista";
+import FormularioCompra from "../../components/FormularioCompra";
 import { fechaCorta, nombreMetodo } from "../../lib/imprimir";
+import { comprasPendientes, estadoVencimiento, hoyISO } from "../../lib/vencimientos";
 import { Truck, Plus, Search, AlertCircle, CheckCircle2, ChevronLeft, ClipboardList, ShoppingCart, Wallet, IdCard, Phone } from "lucide-react";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
@@ -29,6 +31,7 @@ export default function Proveedores() {
   const [compras, setCompras] = useState([]);
   const [movimientos, setMovimientos] = useState([]);
   const [sinCosto, setSinCosto] = useState(0);
+  const [stockItems, setStockItems] = useState([]);
   const [cargando, setCargando] = useState(esAdmin);
   const [error, setError] = useState(null);
   const [aviso, setAviso] = useState(null);
@@ -61,6 +64,7 @@ export default function Proveedores() {
         setCompras(Array.isArray(c.data) ? c.data : []);
         setMovimientos(Array.isArray(m.data) ? m.data : []);
         const stock = Array.isArray(s.data) ? s.data : [];
+        setStockItems(stock);
         setSinCosto(stock.filter((x) => x.tipo !== "MANO_DE_OBRA" && !(Number(x.precio_costo) > 0)).length);
         setError(null);
       })
@@ -79,6 +83,19 @@ export default function Proveedores() {
     .filter((p) => !busqueda.trim() || `${p.nombre} ${p.rubro || ""}`.toLowerCase().includes(busqueda.trim().toLowerCase()))
     .sort((a, b) => Number(b.saldo || 0) - Number(a.saldo || 0) || String(a.nombre).localeCompare(String(b.nombre)));
   const conDeuda = proveedores.filter((p) => Number(p.saldo || 0) > 0).sort((a, b) => Number(b.saldo) - Number(a.saldo));
+  const hoy = hoyISO();
+  const avisosVencimiento = useMemo(() => {
+    const lista = [];
+    for (const p of proveedores) {
+      const suyas = compras.filter((c) => (c.proveedor_id && Number(c.proveedor_id) === p.id) || (!c.proveedor_id && mismo(c.proveedor_nombre, p.nombre)));
+      const pagosP = movimientos.filter((m) => m.tipo === "PAGO_PROVEEDOR" && mismo(m.entidad, p.nombre));
+      for (const c of comprasPendientes(suyas, pagosP)) {
+        const estado = estadoVencimiento(c.vence, hoy);
+        if (estado === "vencida" || estado === "semana") lista.push({ proveedor: p, compra: c, estado });
+      }
+    }
+    return lista.sort((a, b) => a.compra.vence.localeCompare(b.compra.vence));
+  }, [proveedores, compras, movimientos, hoy]);
   const totalDeuda = proveedores.reduce((a, p) => a + Math.max(0, Number(p.saldo || 0)), 0);
 
   const elegir = (p, pestana) => {
@@ -133,6 +150,24 @@ export default function Proveedores() {
           <>
             {lineasSinProveedor > 0 && (
               <SinProveedor grupos={sinProveedor} total={lineasSinProveedor} proveedores={proveedores} onListo={(m) => { mostrar(m); recargar(); }} onError={setError} onNuevo={() => setNuevo({ nombre: "", telefono: "", rubro: "", saldo: "" })} />
+            )}
+
+            {avisosVencimiento.length > 0 && (
+              <section className="bg-red-50 border border-red-300 rounded-xl p-3 space-y-2" aria-label="Vencimientos">
+                <h2 className="text-sm font-black flex items-center gap-1.5"><AlertCircle className="w-4 h-4 text-red-700" /> Pagos que vencen o ya vencieron</h2>
+                <ul className="divide-y divide-red-200 text-xs">
+                  {avisosVencimiento.slice(0, 6).map(({ proveedor: p, compra: c, estado }) => (
+                    <li key={`${p.id}-${c.id}`}>
+                      <button type="button" onClick={() => elegir(p, "CUENTA")} className="w-full text-left py-1.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-red-100/60 rounded">
+                        <span className="font-semibold"><span className="font-black">{p.nombre}</span> · {c.descripcion}</span>
+                        <span className="whitespace-nowrap font-mono font-black text-red-800">{pesos(c.pendiente)} · {estado === "vencida" ? "venció" : "vence"} {fechaCorta(c.vence)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {avisosVencimiento.length > 6 && <p className="text-[11px] font-semibold text-stone-600">Y {avisosVencimiento.length - 6} más. Entrá a cada proveedor para verlos.</p>}
+                <p className="text-[11px] font-semibold text-stone-500">Estimado: los pagos que hiciste se aplican a las compras más viejas primero.</p>
+              </section>
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -217,6 +252,9 @@ export default function Proveedores() {
                     compras={compras.filter((c) => (c.proveedor_id && Number(c.proveedor_id) === elegido.id) || (!c.proveedor_id && mismo(c.proveedor_nombre, elegido.nombre)))}
                     pagos={movimientos.filter((m) => m.tipo === "PAGO_PROVEEDOR" && mismo(m.entidad, elegido.nombre))}
                     sinCosto={sinCosto}
+                    proveedores={proveedores}
+                    stockItems={stockItems}
+                    onStockChange={setStockItems}
                     onVolver={() => setElegidoId(null)}
                     onCambio={recargar}
                     onAviso={mostrar}
@@ -339,7 +377,7 @@ function SinProveedor({ grupos, total, proveedores, onListo, onError, onNuevo })
   );
 }
 
-function Ficha({ proveedor, tab, setTab, lineas, resumen, compras, pagos, sinCosto, onVolver, onCambio, onAviso, onError }) {
+function Ficha({ proveedor, tab, setTab, lineas, resumen, compras, pagos, sinCosto, proveedores, stockItems, onStockChange, onVolver, onCambio, onAviso, onError }) {
   const deuda = Number(proveedor.saldo || 0);
   const pasos = [
     { ok: true, texto: "Proveedor cargado" },
@@ -383,7 +421,7 @@ function Ficha({ proveedor, tab, setTab, lineas, resumen, compras, pagos, sinCos
 
       <div className="p-4" role="tabpanel">
         {tab === "LISTA" && <TabLista proveedor={proveedor} lineas={lineas} resumen={resumen} sinCosto={sinCosto} onCambio={onCambio} />}
-        {tab === "COMPRAS" && <TabCompras proveedor={proveedor} compras={compras} lineas={lineas} />}
+        {tab === "COMPRAS" && <TabCompras proveedor={proveedor} compras={compras} lineas={lineas} proveedores={proveedores} stockItems={stockItems} onStockChange={onStockChange} onCambio={onCambio} onAviso={onAviso} onError={onError} />}
         {tab === "CUENTA" && <TabCuenta proveedor={proveedor} compras={compras} pagos={pagos} onCambio={onCambio} onAviso={onAviso} onError={onError} />}
         {tab === "DATOS" && <TabDatos proveedor={proveedor} />}
       </div>
@@ -571,8 +609,9 @@ function CompletarCostos({ proveedor, sinCosto, onCambio }) {
   );
 }
 
-function TabCompras({ proveedor, compras, lineas }) {
+function TabCompras({ proveedor, compras, lineas, proveedores, stockItems, onStockChange, onCambio, onAviso, onError }) {
   const total = compras.reduce((a, c) => a + Number(c.total || 0), 0);
+  const [registrando, setRegistrando] = useState(false);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -580,15 +619,32 @@ function TabCompras({ proveedor, compras, lineas }) {
           {compras.length > 0 ? <>Le compraste <span className="font-mono font-black">{pesos(total)}</span> en total.</> : "Todavía no le registraste compras."}
           {lineas > 0 && " Al cargar una, te sugiere los artículos de su lista."}
         </p>
-        <Link to={`/admin/compras-ventas?proveedor=${proveedor.id}`} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-stone-900 text-amber-400 text-xs font-extrabold">
-          <Plus className="w-3.5 h-3.5" /> Registrar compra a {proveedor.nombre}
-        </Link>
+        {!registrando && (
+          <button type="button" onClick={() => setRegistrando(true)} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-stone-900 text-amber-400 text-xs font-extrabold cursor-pointer">
+            <Plus className="w-3.5 h-3.5" /> Registrar compra a {proveedor.nombre}
+          </button>
+        )}
       </div>
+      {registrando && (
+        <div className="max-w-md space-y-2">
+          <FormularioCompra
+            proveedores={proveedores}
+            proveedorFijoId={proveedor.id}
+            stockItems={stockItems}
+            onStockChange={onStockChange}
+            onRecargarStock={onCambio}
+            onRegistrada={() => onCambio()}
+            onAviso={onAviso}
+            onError={onError}
+          />
+          <button type="button" onClick={() => setRegistrando(false)} className="text-xs font-extrabold text-stone-600 underline cursor-pointer">Cerrar formulario</button>
+        </div>
+      )}
       {compras.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="text-[11px] font-black text-stone-500 border-b border-stone-200">
-              <tr><th className="py-1.5 pr-2">Fecha</th><th className="py-1.5 pr-2">Qué</th><th className="py-1.5 pr-2 text-right">Cant.</th><th className="py-1.5 pr-2">Pago</th><th className="py-1.5 text-right">Total</th></tr>
+              <tr><th className="py-1.5 pr-2">Fecha</th><th className="py-1.5 pr-2">Qué</th><th className="py-1.5 pr-2 text-right">Cant.</th><th className="py-1.5 pr-2">Pago</th><th className="py-1.5 pr-2">Vence</th><th className="py-1.5 text-right">Total</th></tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
               {compras.slice(0, 100).map((c) => (
@@ -597,6 +653,7 @@ function TabCompras({ proveedor, compras, lineas }) {
                   <td className="py-1.5 pr-2 font-semibold">{c.descripcion}</td>
                   <td className="py-1.5 pr-2 text-right font-mono">{c.cantidad}</td>
                   <td className="py-1.5 pr-2">{c.condicion === "CTA_CTE" ? "A cuenta corriente" : "Contado"}</td>
+                  <td className="py-1.5 pr-2 whitespace-nowrap">{c.condicion === "CTA_CTE" && c.fecha_vencimiento ? fechaCorta(c.fecha_vencimiento) : "—"}</td>
                   <td className="py-1.5 text-right font-mono font-bold">{pesos(c.total)}</td>
                 </tr>
               ))}
@@ -612,6 +669,8 @@ function TabCuenta({ proveedor, compras, pagos, onCambio, onAviso, onError }) {
   const deuda = Number(proveedor.saldo || 0);
   const [form, setForm] = useState({ monto: "", metodo_pago: "EFECTIVO", notas: "" });
   const [guardando, setGuardando] = useState(false);
+  const hoy = hoyISO();
+  const pendientes = useMemo(() => comprasPendientes(compras, pagos), [compras, pagos]);
   const { movimientos, aCredito, pagado, ultimoPago } = useMemo(() => {
     const cargos = compras.filter((c) => c.condicion === "CTA_CTE").map((c) => ({ clave: `c${c.id}`, fecha: String(c.fecha || ""), texto: `Compra: ${c.descripcion}`, monto: Number(c.total || 0), tipo: "CARGO" }));
     const abonos = pagos.map((m) => ({ clave: `p${m.id}`, fecha: String(m.fecha || ""), texto: `Pago (${nombreMetodo(m.metodo_pago)})${m.notas ? ` · ${m.notas}` : ""}`, monto: Number(m.monto || 0), tipo: "PAGO" }));
@@ -683,6 +742,25 @@ function TabCuenta({ proveedor, compras, pagos, onCambio, onAviso, onError }) {
           </label>
           <button type="submit" disabled={guardando || numero(form.monto) <= 0} className="px-3 py-2 rounded-lg bg-amber-500 text-stone-900 font-extrabold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Registrar pago</button>
         </form>
+      )}
+      {pendientes.length > 0 && (
+        <div>
+          <h3 className="text-xs font-black mb-1.5">Compras sin pagar (estimado)</h3>
+          <ul className="divide-y divide-stone-100 text-xs">
+            {pendientes.map((c) => {
+              const estado = estadoVencimiento(c.vence, hoy);
+              return (
+                <li key={c.id} className="py-1.5 flex items-center justify-between gap-3">
+                  <span className="font-semibold">{c.descripcion}</span>
+                  <span className={`font-mono font-black whitespace-nowrap ${estado === "vencida" ? "text-red-700" : estado === "semana" ? "text-amber-800" : "text-stone-700"}`}>
+                    {pesos(c.pendiente)} · {c.vence ? `${estado === "vencida" ? "venció" : "vence"} ${fechaCorta(c.vence)}` : "sin fecha de vencimiento"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-[11px] font-semibold text-stone-500 mt-1">Los pagos se aplican a las compras más viejas primero.</p>
+        </div>
       )}
       <div>
         <h3 className="text-xs font-black mb-1.5">Movimientos</h3>
