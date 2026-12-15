@@ -10,3 +10,7 @@ dist/
 certificado-arca-*/
 *.key
 *.csr
+
+# Respaldos de la base: tienen datos reales, nunca al repositorio
+backups/
+*.sql.gz

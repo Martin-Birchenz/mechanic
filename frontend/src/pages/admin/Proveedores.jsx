@@ -7,7 +7,7 @@ import ImportarLista from "../../components/ImportarLista";
 import FormularioCompra from "../../components/FormularioCompra";
 import { fechaCorta, nombreMetodo } from "../../lib/imprimir";
 import { comprasPendientes, estadoVencimiento, hoyISO } from "../../lib/vencimientos";
-import { Truck, Plus, Search, AlertCircle, CheckCircle2, ChevronLeft, ClipboardList, ShoppingCart, Wallet, IdCard, Phone } from "lucide-react";
+import { Truck, Plus, Search, AlertCircle, CheckCircle2, ChevronLeft, ClipboardList, ShoppingCart, Wallet, IdCard } from "lucide-react";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
 const mismo = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -423,7 +423,7 @@ function Ficha({ proveedor, tab, setTab, lineas, resumen, compras, pagos, sinCos
         {tab === "LISTA" && <TabLista proveedor={proveedor} lineas={lineas} resumen={resumen} sinCosto={sinCosto} onCambio={onCambio} />}
         {tab === "COMPRAS" && <TabCompras proveedor={proveedor} compras={compras} lineas={lineas} proveedores={proveedores} stockItems={stockItems} onStockChange={onStockChange} onCambio={onCambio} onAviso={onAviso} onError={onError} />}
         {tab === "CUENTA" && <TabCuenta proveedor={proveedor} compras={compras} pagos={pagos} onCambio={onCambio} onAviso={onAviso} onError={onError} />}
-        {tab === "DATOS" && <TabDatos proveedor={proveedor} />}
+        {tab === "DATOS" && <TabDatos proveedor={proveedor} onCambio={onCambio} onAviso={onAviso} onError={onError} />}
       </div>
     </section>
   );
@@ -790,20 +790,42 @@ function TabCuenta({ proveedor, compras, pagos, onCambio, onAviso, onError }) {
   );
 }
 
-function TabDatos({ proveedor }) {
-  const filas = [
-    ["Nombre", proveedor.nombre],
-    ["Qué vende", proveedor.rubro],
-    ["Teléfono / WhatsApp", proveedor.telefono],
-  ];
+function TabDatos({ proveedor, onCambio, onAviso, onError }) {
+  const [form, setForm] = useState({ nombre: proveedor.nombre || "", rubro: proveedor.rubro || "", telefono: proveedor.telefono || "" });
+  const [guardando, setGuardando] = useState(false);
+  const cambio = form.nombre.trim() !== (proveedor.nombre || "") || form.rubro.trim() !== (proveedor.rubro || "") || form.telefono.trim() !== (proveedor.telefono || "");
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    if (!cambio || form.nombre.trim().length < 2) return;
+    setGuardando(true);
+    onError(null);
+    try {
+      await apiFetch(`/gestion/proveedores/${proveedor.id}`, { method: "PATCH", body: JSON.stringify({ nombre: form.nombre.trim(), rubro: form.rubro.trim(), telefono: form.telefono.trim() }) });
+      onAviso("Datos guardados.");
+      onCambio();
+    } catch (err) {
+      onError(err.message || "No se pudieron guardar los datos.");
+    } finally {
+      setGuardando(false);
+    }
+  };
+
   return (
-    <dl className="grid gap-3 sm:grid-cols-2 text-xs">
-      {filas.map(([k, v]) => (
-        <div key={k}>
-          <dt className="font-extrabold text-stone-500">{k}</dt>
-          <dd className="font-bold text-sm flex items-center gap-1.5">{k.startsWith("Tel") && v && <Phone className="w-3.5 h-3.5 text-stone-400" />}{v || "—"}</dd>
-        </div>
-      ))}
-    </dl>
+    <form onSubmit={guardar} className="grid gap-3 sm:grid-cols-2 text-xs" aria-label="Datos del proveedor">
+      <Campo etiqueta="Nombre *">
+        <input aria-label="Nombre" required value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-semibold" />
+      </Campo>
+      <Campo etiqueta="Qué vende (rubro)">
+        <input aria-label="Qué vende" value={form.rubro} onChange={(e) => setForm({ ...form, rubro: e.target.value })} className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-semibold" />
+      </Campo>
+      <Campo etiqueta="Teléfono o WhatsApp">
+        <input aria-label="Teléfono o WhatsApp" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-mono" />
+      </Campo>
+      <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={!cambio || guardando} className="px-4 py-2 rounded-lg bg-stone-900 text-white font-extrabold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Guardar cambios</button>
+        <p className="text-[11px] font-semibold text-stone-500">Si cambiás el nombre, se actualiza también en su lista de precios, sus compras y sus pagos.</p>
+      </div>
+    </form>
   );
 }

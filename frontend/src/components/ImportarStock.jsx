@@ -33,7 +33,7 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
     setError(null); setResultado(null); setArchivo(null); setLeyendo(true);
     try {
       if (f.size > 25 * 1024 * 1024) throw new Error("El archivo es demasiado grande (máximo 25 MB).");
-      const XLSX = await import("xlsx");
+      const XLSX = await import("@e965/xlsx");
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
       const hoja = wb.Sheets[wb.SheetNames[0]];
       if (!hoja) throw new Error("El archivo no tiene hojas.");
@@ -143,6 +143,7 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
             <p className="text-xs font-bold text-stone-700">Archivo: {archivo.nombre} · {archivo.filas.length.toLocaleString("es-AR")} filas leídas</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {colSelect("codigo", "Columna del código", true)}
+              {colSelect("codigos_alternativos", "Columna de barras o EAN (si es distinto del código)")}
               {colSelect("nombre", "Columna del nombre", true)}
               {colSelect("marca", "Columna de la marca")}
               {colSelect("tipo", "Columna del tipo (repuesto, aceite, mano de obra)")}

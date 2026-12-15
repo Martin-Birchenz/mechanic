@@ -90,6 +90,11 @@ router.post("/proveedores", requireAdmin, auditar("CREAR", "proveedor", {
 }), (req, res, next) =>
   gestionController.crearProveedor(req, res, next),
 );
+router.patch("/proveedores/:id", requireAdmin, auditar("ACTUALIZAR", "proveedor", {
+  detalle: (req) => ({ proveedor_id: req.params.id, nombre: req.body?.nombre }),
+}), (req, res, next) =>
+  gestionController.editarProveedor(req, res, next),
+);
 router.post("/proveedores/:id/pagos", requireAdmin, auditar("CREAR", "pago_proveedor", {
   detalle: (req) => ({ proveedor_id: req.params.id, monto: req.body?.monto }),
 }), (req, res, next) =>
@@ -105,6 +110,9 @@ router.post("/compras", requireAdmin, auditar("CREAR", "compra", {
 );
 router.get("/ventas-mostrador", requireAdmin, (req, res, next) =>
   gestionController.listarVentasMostrador(req, res, next),
+);
+router.post("/ventas-mostrador/:id/facturar-arca", requireAdmin, auditar("EMITIR_COMPROBANTE", "venta_mostrador"), (req, res, next) =>
+  gestionController.facturarVentaMostrador(req, res, next),
 );
 router.post("/ventas-mostrador", requireAdmin, auditar("CREAR", "venta_mostrador", {
   detalle: (req, body) => ({ total: body?.data?.total }),
