@@ -17,6 +17,7 @@ const comprobantesController = require("../controllers/comprobantes.controller")
 const solicitudesWa = require("../controllers/solicitudes-whatsapp.controller");
 const gastosFijos = require("../controllers/gastos-fijos.controller");
 const estadisticas = require("../controllers/estadisticas.controller");
+const revisionDatos = require("../controllers/revision-datos.controller");
 
 const router = Router();
 router.use(authenticate);
@@ -135,6 +136,7 @@ router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), auditar("ACT
 );
 
 // Novedades (imágenes de promos y avisos) que se muestran en la página pública del taller
+router.get("/revision-datos", requireAdmin, (req, res, next) => revisionDatos.resumen(req, res, next));
 router.get("/estadisticas", requireAdmin, (req, res, next) => estadisticas.resumen(req, res, next));
 router.get("/gastos-fijos", requireAdmin, (req, res, next) => gastosFijos.listar(req, res, next));
 router.post("/gastos-fijos", requireAdmin, auditar("CREAR", "gasto_fijo", {

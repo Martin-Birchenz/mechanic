@@ -618,6 +618,55 @@ export default function StockRepuestos() {
     }
   };
 
+  // Si lo escrito parece un código y ningún artículo lo tiene EXACTO, se ofrece cargarlo o asociarlo
+  // (aunque la búsqueda muestre otros resultados que coinciden en parte).
+  const codigoBuscado = busqueda.trim();
+  const hayCodigoExacto = items.some((it) => obtenerTodosLosCodigos(it).some((c) => claveCodigo(c) === claveCodigo(codigoBuscado)));
+  const panelCodigo =
+    pareceCodigo(codigoBuscado) && !hayCodigoExacto ? (
+                              <div className="mt-4 mx-auto max-w-md text-left border-2 border-amber-300 bg-amber-50 rounded-xl p-3 space-y-2">
+                  <p className="text-xs font-black text-stone-900">
+                    Ningún artículo tiene el código «{busqueda.trim()}».
+                  </p>
+                  <p className="text-[11px] font-semibold text-stone-700">
+                    Puede ser un artículo nuevo, o uno que ya cargaste con otro código (por ejemplo el interno o el del proveedor).
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => crearConCodigo(busqueda.trim())} className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-xs font-black cursor-pointer">
+                      Es un artículo nuevo
+                    </button>
+                    <button type="button" onClick={() => { setAsociando((v) => !v); setBusquedaAsociar(""); }} className="px-3 py-1.5 rounded-lg border-2 border-stone-900 text-xs font-black cursor-pointer">
+                      Es un artículo que ya tengo
+                    </button>
+                  </div>
+                  {asociando && (
+                    <div className="space-y-1.5">
+                      <input
+                        aria-label="Buscar artículo para asociar"
+                        value={busquedaAsociar}
+                        onChange={(e) => setBusquedaAsociar(e.target.value)}
+                        placeholder="Buscá por nombre, marca o código interno (ej: APB-12)"
+                        className="w-full border-2 border-stone-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-white"
+                      />
+                      {(() => {
+                        const t = busquedaAsociar.trim().toLowerCase();
+                        if (t.length < 2) return null;
+                        const tc = claveCodigo(t);
+                        return items
+                          .filter((i) => String(i.nombre || "").toLowerCase().includes(t) || String(i.marca || "").toLowerCase().includes(t) || (tc.length >= 2 && obtenerTodosLosCodigos(i).some((c) => claveCodigo(c).includes(tc))))
+                          .slice(0, 5)
+                          .map((i) => (
+                            <button key={i.id} type="button" onClick={() => asociarCodigoA(i, busqueda.trim())} className="w-full text-left px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg hover:bg-amber-100 cursor-pointer flex justify-between gap-2">
+                              <span className="font-bold">{i.nombre}</span>
+                              <span className="font-mono font-semibold text-stone-500">{i.codigo}</span>
+                            </button>
+                          ));
+                      })()}
+                    </div>
+                  )}
+                </div>
+    ) : null;
+
   const bajoCosto = items.filter(estaBajoCosto);
   const bajosDeStock = items.filter(
     (i) =>
@@ -870,52 +919,11 @@ export default function StockRepuestos() {
                 Agregá repuestos, lubricantes o mano de obra, o ajustá los
                 filtros.
               </p>
-              {pareceCodigo(busqueda.trim()) && (
-                <div className="mt-4 mx-auto max-w-md text-left border-2 border-amber-300 bg-amber-50 rounded-xl p-3 space-y-2">
-                  <p className="text-xs font-black text-stone-900">
-                    Ningún artículo tiene el código «{busqueda.trim()}».
-                  </p>
-                  <p className="text-[11px] font-semibold text-stone-700">
-                    Puede ser un artículo nuevo, o uno que ya cargaste con otro código (por ejemplo el interno o el del proveedor).
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => crearConCodigo(busqueda.trim())} className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-xs font-black cursor-pointer">
-                      Es un artículo nuevo
-                    </button>
-                    <button type="button" onClick={() => { setAsociando((v) => !v); setBusquedaAsociar(""); }} className="px-3 py-1.5 rounded-lg border-2 border-stone-900 text-xs font-black cursor-pointer">
-                      Es un artículo que ya tengo
-                    </button>
-                  </div>
-                  {asociando && (
-                    <div className="space-y-1.5">
-                      <input
-                        aria-label="Buscar artículo para asociar"
-                        value={busquedaAsociar}
-                        onChange={(e) => setBusquedaAsociar(e.target.value)}
-                        placeholder="Buscá por nombre, marca o código interno (ej: APB-12)"
-                        className="w-full border-2 border-stone-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-white"
-                      />
-                      {(() => {
-                        const t = busquedaAsociar.trim().toLowerCase();
-                        if (t.length < 2) return null;
-                        const tc = claveCodigo(t);
-                        return items
-                          .filter((i) => String(i.nombre || "").toLowerCase().includes(t) || String(i.marca || "").toLowerCase().includes(t) || (tc.length >= 2 && obtenerTodosLosCodigos(i).some((c) => claveCodigo(c).includes(tc))))
-                          .slice(0, 5)
-                          .map((i) => (
-                            <button key={i.id} type="button" onClick={() => asociarCodigoA(i, busqueda.trim())} className="w-full text-left px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg hover:bg-amber-100 cursor-pointer flex justify-between gap-2">
-                              <span className="font-bold">{i.nombre}</span>
-                              <span className="font-mono font-semibold text-stone-500">{i.codigo}</span>
-                            </button>
-                          ));
-                      })()}
-                    </div>
-                  )}
-                </div>
-              )}
+              {panelCodigo}
             </div>
           ) : (
             <div className="overflow-x-auto">
+              {panelCodigo && <div className="p-3">{panelCodigo}</div>}
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
