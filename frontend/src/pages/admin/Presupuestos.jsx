@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
+import AvisoCodigo from "../../components/AvisoCodigo";
 import SelectorPaquete from "../../components/SelectorPaquete";
 import { filaDesdeItemPaquete } from "../../lib/paquetes";
 import { htmlLineasIva } from "../../lib/imprimir";
@@ -83,6 +84,15 @@ export default function Presupuestos() {
   });
 
   const [items, setItems] = useState([{ ...ITEM_PRESUPUESTO_VACIO }]);
+
+  const recargarCatalogoStock = async () => {
+    try {
+      const res = await apiFetch("/gestion/stock");
+      setCatalogoStock(res.data || []);
+    } catch {
+      /* se deja el catálogo como estaba */
+    }
+  };
 
   const cargarTodo = async () => {
     try {
@@ -1095,6 +1105,16 @@ export default function Presupuestos() {
                             )}
                           </div>
                         </div>
+
+                        <AvisoCodigo
+                          codigo={it.codigo}
+                          items={catalogoStock}
+                          onAsociado={(item) => {
+                            setCatalogoStock((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+                            aplicarItemCatalogo(idx, item);
+                          }}
+                          onRecargar={recargarCatalogoStock}
+                        />
 
                         {it.stock_disponible !== null && (
                           <div className="px-1 text-[10px] font-bold text-stone-600">

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import AvisoCodigo from "../../components/AvisoCodigo";
 import { fechaCorta } from "../../lib/imprimir";
 import {
   Truck,
@@ -904,6 +905,21 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
                     </ul>
                   )}
                 </div>
+              <AvisoCodigo
+                codigo={compraForm.codigo}
+                items={stockItems}
+                onRecargar={cargarDatos}
+                onAsociado={(item) => {
+                  setStockItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+                  setCompraForm((prev) => ({
+                    ...prev,
+                    stock_item_id: item.id,
+                    codigo: item.codigo || prev.codigo,
+                    descripcion: item.marca ? `${item.nombre} (${item.marca})` : item.nombre,
+                    costo_unitario: String(Number(item.precio_costo || 0)),
+                  }));
+                }}
+              />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1343,6 +1359,21 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
                     className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
                   />
                 </div>
+              <AvisoCodigo
+                codigo={ventaForm.codigo}
+                items={stockItems}
+                onRecargar={cargarDatos}
+                onAsociado={(item) => {
+                  setStockItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+                  setVentaForm((prev) => ({
+                    ...prev,
+                    stock_item_id: item.id,
+                    codigo: item.codigo || prev.codigo,
+                    descripcion: item.marca ? `${item.nombre} (${item.marca})` : item.nombre,
+                    precio_unitario: String(Number(item.precio_venta || 0)),
+                  }));
+                }}
+              />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>

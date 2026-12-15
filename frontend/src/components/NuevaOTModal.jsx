@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import SelectorPaquete from "./SelectorPaquete";
+import AvisoCodigo from "./AvisoCodigo";
 import { filaDesdeItemPaquete } from "../lib/paquetes";
 import { apiFetch } from "../api/client";
 import {
@@ -658,6 +659,16 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
                         )}
                       </div>
                     </div>
+
+                    <AvisoCodigo
+                      codigo={rep.codigo}
+                      items={catalogoStock}
+                      onAsociado={(item) => {
+                        setCatalogoStock((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+                        aplicarItemCatalogo(idx, item);
+                      }}
+                      onRecargar={cargarCatalogoStock}
+                    />
 
                     {rep.stock_disponible !== null && (
                       <div className="flex items-center justify-between px-1 text-[10px] font-bold">
