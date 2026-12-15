@@ -26,22 +26,22 @@ const conn = {
   async rollback() { log.push("rollback"); STOCK = JSON.parse(this.snap); },
   release() { log.push("release"); },
   async query(sql, params = []) {
-    if (/SELECT id, codigo FROM repuestos_stock WHERE taller_id = \? AND codigo IN/.test(sql)) {
+    if (/SELECT id, codigo, codigos_alternativos FROM repuestos_stock WHERE taller_id = \? AND codigo IN/.test(sql)) {
       const [taller, codigos] = params;
       const cs = codigos.map((c) => String(c).toLowerCase());
-      return [STOCK.filter((s) => s.taller_id === taller && cs.includes(String(s.codigo).toLowerCase())).map((s) => ({ id: s.id, codigo: s.codigo }))];
+      return [STOCK.filter((s) => s.taller_id === taller && cs.includes(String(s.codigo).toLowerCase())).map((s) => ({ id: s.id, codigo: s.codigo, codigos_alternativos: s.codigos_alternativos ?? null }))];
     }
     if (/^UPDATE repuestos_stock SET/.test(sql)) {
       if (fallar) throw new Error("falla simulada");
-      assert.match(sql, /WHERE taller_id = \? AND id IN/, "el UPDATE filtra por taller");
-      const cols = [...sql.matchAll(/(\w+) = \?/g)].map((m) => m[1]).filter((c) => c !== "taller_id");
+      assert.match(sql, /WHERE taller_id = \? AND id (IN|=)/, "el UPDATE filtra por taller");
+      const cols = [...sql.matchAll(/(\w+) = \?/g)].map((m) => m[1]).filter((c) => c !== "taller_id" && c !== "id");
       const valores = params.slice(0, cols.length); const [taller, ids] = params.slice(cols.length);
-      for (const s of STOCK) if (s.taller_id === taller && ids.includes(s.id)) cols.forEach((c, i) => { s[c] = valores[i]; });
+      for (const s of STOCK) if (s.taller_id === taller && [].concat(ids).includes(s.id)) cols.forEach((c, i) => { s[c] = valores[i]; });
       return [{ affectedRows: 1 }];
     }
     if (/^INSERT INTO repuestos_stock/.test(sql)) {
-      for (const [taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta] of params[0]) {
-        STOCK.push({ id: nextId++, taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta });
+      for (const [taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta, codigos_alternativos] of params[0]) {
+        STOCK.push({ id: nextId++, taller_id, tipo, codigo, nombre, marca, stock_actual, stock_minimo, precio_costo, precio_venta, codigos_alternativos });
       }
       return [{ affectedRows: params[0].length }];
     }
@@ -104,6 +104,16 @@ test("importar stock: crea, actualiza solo lo pedido y aísla talleres", async (
     r = await call({ items: [{ codigo: "DUP", nombre: "primero" }, { codigo: "dup", nombre: "segundo", precio_venta: 1 }] });
     assert.deepEqual(r.body.data, { creados: 1, actualizados: 0, sin_cambios: 0 });
     assert.equal(STOCK.find((s) => s.codigo === "dup").nombre, "segundo");
+
+    // códigos de barras: en un artículo nuevo se guardan; en uno existente se SUMAN a los que ya tenía
+    r = await call({ items: [{ codigo: "BAR1", nombre: "Con barras", codigos_alternativos: "7791111, 7792222, bar1" }] });
+    assert.equal(STOCK.find((s) => s.codigo === "BAR1").codigos_alternativos, "7791111, 7792222", "no repite el código principal");
+    r = await call({ items: [{ codigo: "bar1", nombre: "x", codigos_alternativos: "7792222; 7793333" }] });
+    assert.deepEqual(r.body.data, { creados: 0, actualizados: 1, sin_cambios: 0 });
+    assert.equal(STOCK.find((s) => s.codigo === "BAR1").codigos_alternativos, "7791111, 7792222, 7793333");
+    r = await call({ items: [{ codigo: "BAR1", nombre: "x", codigos_alternativos: "7791111" }] });
+    assert.deepEqual(r.body.data, { creados: 0, actualizados: 0, sin_cambios: 1 }, "lo que ya tenía no cuenta como cambio");
+    assert.equal(STOCK.find((s) => s.taller_id === 9).codigos_alternativos ?? null, null, "no toca otro taller");
 
     // si algo falla a mitad de camino, el lote no queda a medias
     const antes = JSON.stringify(STOCK);

@@ -143,6 +143,7 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
             <p className="text-xs font-bold text-stone-700">Archivo: {archivo.nombre} · {archivo.filas.length.toLocaleString("es-AR")} filas leídas</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {colSelect("codigo", "Columna del código", true)}
+              {colSelect("codigos_alternativos", "Columna de barras o EAN (si es distinto del código)")}
               {colSelect("nombre", "Columna del nombre", true)}
               {colSelect("marca", "Columna de la marca")}
               {colSelect("tipo", "Columna del tipo (repuesto, aceite, mano de obra)")}

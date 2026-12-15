@@ -96,7 +96,10 @@ export function extraerLineas(filas, filaTitulos, mapa, marcaFija = "") {
 export function sugerirColumnasStock(columnas) {
   const buscar = (re) => columnas.find((c) => re.test(normalizar(c.label)))?.idx ?? null;
   return {
-    codigo: buscar(/^(CODIGO|COD|COD\.|SKU|EAN|CODIGO DE BARRAS|COD\. BARRAS|REFERENCIA)$/),
+    // Si el archivo trae una columna de código interno y otra de barras, cada una va a su campo.
+    // Si solo trae barras, ese es el código del artículo.
+    codigo: buscar(/^(CODIGO|COD|COD\.|SKU|CODIGO INTERNO|REFERENCIA)$/) ?? buscar(/^(EAN|CODIGO DE BARRAS|COD\.? BARRAS|CODIGO BARRAS|BARRAS)$/),
+    codigos_alternativos: buscar(/^(EAN|CODIGO DE BARRAS|COD\.? BARRAS|CODIGO BARRAS|BARRAS)$/),
     nombre: buscar(/^(NOMBRE|DESCRIPCION|DETALLE|PRODUCTO|ARTICULO)$/),
     marca: buscar(/^(MARCA|LINEA|FABRICANTE)$/),
     tipo: buscar(/^(TIPO|RUBRO|CATEGORIA|FAMILIA)$/),
@@ -147,6 +150,10 @@ export function extraerStock(filas, filaTitulos, mapa, { tipoPorDefecto = "REPUE
       precio_venta: venta === undefined ? undefined : Math.round(venta * factorVenta * 100) / 100,
       precio_costo: costo === undefined ? undefined : Math.round(costo * factorCosto * 100) / 100,
     };
+    if (mapa.codigos_alternativos != null && mapa.codigos_alternativos !== mapa.codigo) {
+      const barras = String(f[mapa.codigos_alternativos] ?? "").trim();
+      if (barras) item.codigos_alternativos = barras.slice(0, 250);
+    }
     const clave = item.codigo.toLowerCase();
     if (items.has(clave)) avisos.repetidos += 1;
     items.set(clave, item);
