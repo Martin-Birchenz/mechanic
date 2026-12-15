@@ -12,6 +12,9 @@ const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 const normPatente = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const PATENTE_OK = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|\d{3}[A-Z]{3}|[A-Z]\d{3}[A-Z]{3})$/;
 
+// Para comparar códigos se ignoran mayúsculas, espacios, guiones y puntos: "APB-12", "apb 12" y "APB12" son el mismo.
+const claveCodigo = (c) => String(c || "").toLowerCase().replace(/[\s\-_.]/g, "");
+
 function codigosDe(it) {
   const alt = String(it?.codigos_alternativos || "").split(/[,\n;|]+/);
   return [it?.codigo, ...alt].map((c) => String(c || "").trim()).filter(Boolean);
@@ -34,6 +37,8 @@ export default function MostradorRapido() {
   const [error, setError] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [codigoDesconocido, setCodigoDesconocido] = useState("");
+  const [asociando, setAsociando] = useState(false);
+  const [busquedaAsociar, setBusquedaAsociar] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [creada, setCreada] = useState(null);
   const [condicionIva, setCondicionIva] = useState("");
@@ -147,12 +152,39 @@ export default function MostradorRapido() {
   }, [catalogo, pestana, escaneo]);
   const cantMO = catalogo.filter(esMO).length;
 
+  const candidatosAsociar = useMemo(() => {
+    const q = busquedaAsociar.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return catalogo
+      .filter((i) => String(i.nombre || "").toLowerCase().includes(q) || String(i.marca || "").toLowerCase().includes(q) || codigosDe(i).join(" ").toLowerCase().includes(q))
+      .slice(0, 5);
+  }, [busquedaAsociar, catalogo]);
+
+  // Guarda el código de barras leído como código alternativo de un artículo que ya está cargado.
+  const asociarCodigo = async (item) => {
+    try {
+      const actuales = String(item.codigos_alternativos || "").split(/[,\n;|]+/).map((c) => c.trim()).filter(Boolean);
+      const nuevos = [...new Set([...actuales, codigoDesconocido])].join(", ");
+      await apiFetch(`/gestion/stock/${item.id}`, { method: "PATCH", body: JSON.stringify({ codigos_alternativos: nuevos }) });
+      setCatalogo((prev) => prev.map((i) => (i.id === item.id ? { ...i, codigos_alternativos: nuevos } : i)));
+      sumarItem({ ...item, codigos_alternativos: nuevos });
+      setEscaneo("");
+      setAviso(null);
+      setCodigoDesconocido("");
+      setAsociando(false);
+      setBusquedaAsociar("");
+      escanerRef.current?.focus();
+    } catch (e) {
+      setAviso(e.message || "No se pudo guardar el código. Pedile a un administrador que lo asocie.");
+    }
+  };
+
   const teclaEscaner = (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
     const q = escaneo.trim().toLowerCase();
     if (!q) return;
-    const exactoItem = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q));
+    const exactoItem = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q || claveCodigo(c) === claveCodigo(q)));
     const elegido = exactoItem || (sugerencias.length === 1 ? sugerencias[0] : null);
     if (elegido) {
       sumarItem(elegido);
@@ -162,6 +194,7 @@ export default function MostradorRapido() {
     } else {
       setAviso(`No encontré «${escaneo.trim()}» en el catálogo.`);
       setCodigoDesconocido(escaneo.trim());
+      setAsociando(false);
     }
   };
 
@@ -356,11 +389,27 @@ export default function MostradorRapido() {
                 <>
                   {" "}
                   <Link to={`/admin/stock?nuevo_codigo=${encodeURIComponent(codigoDesconocido)}`} className="underline font-black text-stone-900">
-                    Cargarlo en el stock ahora
+                    Cargarlo como artículo nuevo
                   </Link>
+                  {" · "}
+                  <button type="button" onClick={() => { setAsociando(true); setBusquedaAsociar(""); }} className="underline font-black text-stone-900 cursor-pointer">
+                    Es un artículo que ya tengo
+                  </button>
                 </>
               )}
             </p>
+          )}
+          {asociando && codigoDesconocido && (
+            <div className="border-2 border-amber-300 bg-amber-50 rounded-lg p-2 space-y-1.5">
+              <p className="text-xs font-bold text-stone-800">Buscá el artículo y tocalo: queda guardado el código «{codigoDesconocido}» y la próxima vez el lector lo encuentra solo.</p>
+              <input aria-label="Buscar artículo para asociar" value={busquedaAsociar} onChange={(e) => setBusquedaAsociar(e.target.value)} placeholder="Nombre, marca o código interno (ej: APB-12)" className="w-full border-2 border-stone-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-white" />
+              {candidatosAsociar.map((i) => (
+                <button key={i.id} type="button" onClick={() => asociarCodigo(i)} className="w-full text-left px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg hover:bg-amber-100 cursor-pointer flex justify-between gap-2">
+                  <span className="font-bold">{i.nombre}{i.marca ? ` · ${i.marca}` : ""}</span>
+                  <span className="font-mono font-semibold text-stone-500">{i.codigo}</span>
+                </button>
+              ))}
+            </div>
           )}
           <div className="flex gap-1.5 text-xs font-extrabold" role="tablist" aria-label="Qué mostrar">
             {[["TODO", `Todo (${catalogo.length})`], ["MANO_DE_OBRA", `Mano de obra (${cantMO})`], ["REPUESTOS", `Repuestos (${catalogo.length - cantMO})`]].map(([id, etiqueta]) => (
