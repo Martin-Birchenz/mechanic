@@ -90,6 +90,11 @@ router.post("/proveedores", requireAdmin, auditar("CREAR", "proveedor", {
 }), (req, res, next) =>
   gestionController.crearProveedor(req, res, next),
 );
+router.patch("/proveedores/:id", requireAdmin, auditar("ACTUALIZAR", "proveedor", {
+  detalle: (req) => ({ proveedor_id: req.params.id, nombre: req.body?.nombre }),
+}), (req, res, next) =>
+  gestionController.editarProveedor(req, res, next),
+);
 router.post("/proveedores/:id/pagos", requireAdmin, auditar("CREAR", "pago_proveedor", {
   detalle: (req) => ({ proveedor_id: req.params.id, monto: req.body?.monto }),
 }), (req, res, next) =>
