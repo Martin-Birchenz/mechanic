@@ -427,10 +427,7 @@ function TabLista({ proveedor, lineas, resumen, sinCosto, onCambio }) {
             {marcas.map((m) => <span key={m} className="px-2 py-1 rounded-md bg-stone-100 border border-stone-200">{m}</span>)}
           </div>
           {ivaSinDefinir && <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">No está definido si estos precios traen IVA. Al subir la lista de nuevo, el sistema te lo pregunta.</p>}
-          <p className="text-xs font-bold text-stone-700 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2">
-            {sinCosto > 0 ? `${sinCosto.toLocaleString("es-AR")} artículos de tu stock no tienen costo. ` : "Para que tus artículos tomen el costo de esta lista, vinculalos con su stock. "}
-            <Link to="/admin/lista-proveedores" className="underline font-black">Vincular con mi stock y traer costos</Link>
-          </p>
+          <CompletarCostos proveedor={proveedor} sinCosto={sinCosto} onCambio={onCambio} />
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
             <input aria-label="Buscar en la lista" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por código o nombre en esta lista..." className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-2 text-xs font-semibold" />
@@ -463,6 +460,106 @@ function TabLista({ proveedor, lineas, resumen, sinCosto, onCambio }) {
       )}
       <ImportarLista key={proveedor.id} proveedorFijo={{ id: proveedor.id, nombre: proveedor.nombre }} onListo={onCambio} />
     </div>
+  );
+}
+
+// Empareja los artículos del stock con la lista de este proveedor y trae los costos, todo en un paso.
+function CompletarCostos({ proveedor, sinCosto, onCambio }) {
+  const [sugerencias, setSugerencias] = useState(null); // null = todavía no se buscó
+  const [marcadas, setMarcadas] = useState({});
+  const [iva, setIva] = useState("");
+  const [trabajando, setTrabajando] = useState(false);
+  const [error, setError] = useState(null);
+  const [hecho, setHecho] = useState(null);
+
+  const buscar = async () => {
+    setError(null);
+    setHecho(null);
+    setTrabajando(true);
+    try {
+      const res = await apiFetch(`/gestion/lista-precios/sugerencias?proveedor=${encodeURIComponent(proveedor.nombre)}`);
+      const data = Array.isArray(res.data) ? res.data : [];
+      setSugerencias(data);
+      setMarcadas(Object.fromEntries(data.map((d) => [d.stock.id, true])));
+    } catch (e) {
+      setError(e.message || "No se pudieron buscar coincidencias.");
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
+  const elegidas = (sugerencias || []).filter((d) => marcadas[d.stock.id]);
+  const hayIvaSinDefinir = elegidas.some((d) => d.lista.iva_incluido === null);
+  const puedeAplicar = elegidas.length > 0 && (!hayIvaSinDefinir || iva !== "") && !trabajando;
+
+  const aplicar = async () => {
+    setError(null);
+    setTrabajando(true);
+    try {
+      await apiFetch("/gestion/lista-precios/vincular", {
+        method: "POST",
+        body: JSON.stringify({ pares: elegidas.map((d) => ({ stock_item_id: d.stock.id, lista_item_id: d.lista.id })) }),
+      });
+      const body = { stock_item_ids: elegidas.map((d) => d.stock.id) };
+      if (hayIvaSinDefinir) body.iva = iva;
+      const res = await apiFetch("/gestion/lista-precios/aplicar-costos", { method: "POST", body: JSON.stringify(body) });
+      setHecho(res.data?.actualizados ?? elegidas.length);
+      setSugerencias(null);
+      onCambio();
+    } catch (e) {
+      setError(e.message || "No se pudo completar los costos.");
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
+  return (
+    <section className="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2.5" aria-label="Completar costos">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-bold text-stone-700">
+          {sinCosto > 0 ? `${sinCosto.toLocaleString("es-AR")} artículos de tu stock no tienen costo. ` : "Tus artículos ya tienen costo. "}
+          Buscá cuáles están en la lista de {proveedor.nombre} y se completan solos.
+        </p>
+        <button type="button" onClick={buscar} disabled={trabajando} className="px-3 py-1.5 rounded-lg bg-stone-900 text-amber-400 text-xs font-extrabold cursor-pointer disabled:opacity-50">
+          {trabajando && !sugerencias ? "Buscando..." : "Buscar coincidencias"}
+        </button>
+      </div>
+      {error && <p role="alert" className="text-xs font-bold text-red-700">{error}</p>}
+      {hecho !== null && <p role="status" className="text-xs font-bold text-emerald-800">Listo: {hecho} artículos ahora tienen costo y quedaron vinculados a esta lista.</p>}
+      {sugerencias && sugerencias.length === 0 && <p className="text-xs font-semibold text-stone-600">No encontré coincidencias claras. Los que falten los podés vincular a mano en <Link to="/admin/lista-proveedores" className="underline font-black">la pantalla de vincular</Link>.</p>}
+      {sugerencias && sugerencias.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-black">Encontré {sugerencias.length} coincidencias. Destildá las que no sean:</p>
+          <ul className="max-h-72 overflow-y-auto divide-y divide-stone-200 bg-white border border-stone-200 rounded-lg">
+            {sugerencias.map((d) => (
+              <li key={d.stock.id}>
+                <label className="flex items-start gap-2 p-2 text-xs cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" aria-label={`Vincular ${d.stock.nombre}`} checked={!!marcadas[d.stock.id]} onChange={(e) => setMarcadas({ ...marcadas, [d.stock.id]: e.target.checked })} />
+                  <span className="flex-1">
+                    <span className="block font-extrabold">{d.stock.nombre}</span>
+                    <span className="block text-stone-500 font-semibold">= {d.lista.descripcion}</span>
+                  </span>
+                  <span className="font-mono font-bold whitespace-nowrap">{pesos(d.lista.precio)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {hayIvaSinDefinir && (
+            <fieldset className="flex flex-wrap items-center gap-4 text-xs font-bold">
+              <legend className="sr-only">¿Esos precios incluyen IVA?</legend>
+              <span>¿Los precios de esta lista ya incluyen IVA?</span>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="iva-costos" checked={iva === "INCLUIDO"} onChange={() => setIva("INCLUIDO")} /> Sí</label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="iva-costos" checked={iva === "NO_INCLUIDO"} onChange={() => setIva("NO_INCLUIDO")} /> No, sumarles 21%</label>
+            </fieldset>
+          )}
+          <button type="button" onClick={aplicar} disabled={!puedeAplicar} className="px-4 py-2 rounded-lg bg-amber-500 text-stone-900 font-extrabold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            Vincular y poner costo a {elegidas.length} artículos
+          </button>
+          <p className="text-[11px] font-semibold text-stone-500">El costo queda con IVA, igual que el precio de venta.</p>
+        </div>
+      )}
+      <p className="text-[11px] font-semibold text-stone-500">Para vincular a mano uno por uno: <Link to="/admin/lista-proveedores" className="underline font-black">pantalla de vincular</Link>.</p>
+    </section>
   );
 }
 
