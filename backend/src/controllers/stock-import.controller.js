@@ -11,9 +11,11 @@ const TIPOS = ["REPUESTO", "LUBRICANTE", "MANO_DE_OBRA"];
 const MAX_LOTE = 200;
 const CAMPOS_ACTUALIZABLES = ["nombre", "marca", "tipo", "stock_actual", "stock_minimo", "precio_costo", "precio_venta"];
 
-const numero = (v, campo, i, { entero = false } = {}) => {
+// El stock negativo (el sistema anterior lo permitía) no frena el lote: se carga en 0.
+const numero = (v, campo, i, { entero = false, negativoACero = false } = {}) => {
   if (v === undefined || v === null || v === "") return undefined;
-  const n = Number(v);
+  let n = Number(v);
+  if (negativoACero && Number.isFinite(n) && n < 0) n = 0;
   if (!Number.isFinite(n) || n < 0 || n > 999999999) throw errorHttp(`La fila ${i + 1} tiene un valor inválido en ${campo}`);
   return entero ? Math.round(n) : Math.round(n * 100) / 100;
 };
@@ -35,7 +37,7 @@ function leerItems(body) {
       nombre: nombre.slice(0, 255),
       marca: it?.marca ? String(it.marca).trim().slice(0, 100) || undefined : undefined,
       tipo,
-      stock_actual: numero(it?.stock_actual, "stock", i, { entero: true }),
+      stock_actual: numero(it?.stock_actual, "stock", i, { entero: true, negativoACero: true }),
       stock_minimo: numero(it?.stock_minimo, "stock mínimo", i, { entero: true }),
       precio_costo: numero(it?.precio_costo, "costo", i),
       precio_venta: numero(it?.precio_venta, "precio de venta", i),
