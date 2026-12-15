@@ -5,6 +5,7 @@ import LandingComercial from "./pages/public/LandingComercial";
 import TallerLitoral from "./pages/clientes/TallerLitoral";
 import TallerFischer from "./pages/clientes/TallerFischer";
 import MecanicaFischer from "./pages/clientes/MecanicaFischer";
+import SPTallerMecanico from "./pages/clientes/SPTallerMecanico";
 import Login from "./pages/admin/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import OrdenesTrabajo from "./pages/admin/OrdenesTrabajo";
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/promo" element={<LandingComercial />} />
           <Route path="/clientes/taller-litoral" element={<TallerLitoral />} />
           <Route path="/clientes/mecanica-fischer" element={<MecanicaFischer />} />
+          <Route path="/clientes/sp-taller-mecanico" element={<SPTallerMecanico />} />
           <Route path="/clientes/portal-fischer" element={<TallerFischer demo />} />
 
           {/* Portal público del cliente */}
