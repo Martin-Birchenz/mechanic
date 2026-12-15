@@ -621,7 +621,20 @@ class GestionController {
         condicion = "CONTADO",
         sumar_stock = true,
         fecha,
+        fecha_vencimiento,
       } = req.body;
+
+      // Vencimiento (opcional, solo para compras a cuenta corriente): AAAA-MM-DD.
+      let vencimiento = null;
+      if (fecha_vencimiento) {
+        const texto = String(fecha_vencimiento).slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(texto) || Number.isNaN(Date.parse(`${texto}T00:00:00Z`))) {
+          const err = new Error("La fecha de vencimiento no es válida");
+          err.statusCode = 400;
+          throw err;
+        }
+        if (condicion === "CTA_CTE") vencimiento = texto;
+      }
 
       const cant = Math.max(1, Number(cantidad) || 1);
       const unit = Number(costo_unitario) || 0;
@@ -637,23 +650,34 @@ class GestionController {
 
       let result;
       try {
-        [result] = await connection.query(
-          `INSERT INTO compras_proveedor (taller_id, proveedor_id, proveedor_nombre, stock_item_id, codigo, descripcion, cantidad, costo_unitario, total, condicion, fecha)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
-          [
-            req.tallerId,
-            proveedor_id || null,
-            proveedor_nombre || "Proveedor general",
-            stock_item_id || null,
-            codigo ? String(codigo).trim() : null,
-            String(descripcion).trim(),
-            cant,
-            unit,
-            total,
-            condicion,
-            fecha || null,
-          ],
-        );
+        const valores = [
+          req.tallerId,
+          proveedor_id || null,
+          proveedor_nombre || "Proveedor general",
+          stock_item_id || null,
+          codigo ? String(codigo).trim() : null,
+          String(descripcion).trim(),
+          cant,
+          unit,
+          total,
+          condicion,
+          fecha || null,
+        ];
+        try {
+          [result] = await connection.query(
+            `INSERT INTO compras_proveedor (taller_id, proveedor_id, proveedor_nombre, stock_item_id, codigo, descripcion, cantidad, costo_unitario, total, condicion, fecha, fecha_vencimiento)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()), ?)`,
+            [...valores, vencimiento],
+          );
+        } catch (errCol) {
+          // Si la base todavía no tiene la columna (script agregar-vencimiento-compras.sql), la compra se guarda igual.
+          if (errCol?.code !== "ER_BAD_FIELD_ERROR") throw errCol;
+          [result] = await connection.query(
+            `INSERT INTO compras_proveedor (taller_id, proveedor_id, proveedor_nombre, stock_item_id, codigo, descripcion, cantidad, costo_unitario, total, condicion, fecha)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
+            valores,
+          );
+        }
       } catch (err) {
         if (err?.code === "ER_NO_SUCH_TABLE") {
           await connection.rollback();
