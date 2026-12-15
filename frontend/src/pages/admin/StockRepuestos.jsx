@@ -454,7 +454,7 @@ export default function StockRepuestos() {
   };
 
   // ¿Lo escrito parece un código (sin espacios, con algún número)? Entonces ofrecemos cargarlo o asociarlo.
-  const pareceCodigo = (t) => /^[^\s]{4,}$/.test(t) && /\d/.test(t);
+  const pareceCodigo = (t) => /^[^\s]{3,}$/.test(t) && /\d/.test(t);
 
   const crearConCodigo = (codigo) => {
     setForm({ ...FORM_INICIAL, codigo: codigo.slice(0, 80) });
