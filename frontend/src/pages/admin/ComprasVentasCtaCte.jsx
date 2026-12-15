@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import AvisoCodigo from "../../components/AvisoCodigo";
+import FacturarVentaModal from "../../components/FacturarVentaModal";
 import { fechaCorta } from "../../lib/imprimir";
 import {
   Truck,
@@ -55,6 +56,8 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
   // Con tabInicial="VENTAS" la pantalla es solo "Venta mostrador"; si no, es "Compras y cuentas".
   const soloVenta = tabInicial === "VENTAS"; // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
   const [busqueda, setBusqueda] = useState("");
+  const [tallerInfo, setTallerInfo] = useState(null);
+  const [ventaAFacturar, setVentaAFacturar] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notif, setNotif] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
@@ -200,6 +203,18 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
   useEffect(() => {
     cargarDatos();
   }, [cargarDatos]);
+
+  // Para saber si el taller puede emitir facturas (certificado de ARCA o modo de prueba).
+  useEffect(() => {
+    if (!soloVenta) return undefined;
+    let vivo = true;
+    apiFetch("/gestion/mi-taller")
+      .then((r) => vivo && setTallerInfo(r.data || null))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [soloVenta]);
 
   const buscarItemPorCodigo = (codigoStr) => {
     const target = String(codigoStr || "")
@@ -1482,13 +1497,14 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
                       <th className="py-2 px-3 text-center">Cant.</th>
                       <th className="py-2 px-3">Pago</th>
                       <th className="py-2 px-3 text-right">Total</th>
+                      <th className="py-2 px-3">Factura</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-200">
                     {ventasFiltradas.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={7}
                           className="py-6 text-center text-stone-500 font-semibold"
                         >
                           Sin ventas registradas.
@@ -1516,6 +1532,15 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
                           <td className="py-2 px-3 text-right font-mono font-black text-emerald-800">
                             ${Number(v.total || 0).toLocaleString("es-AR")}
                           </td>
+                          <td className="py-2 px-3 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setVentaAFacturar(v)}
+                              className={`px-2 py-1 rounded-lg font-extrabold cursor-pointer border ${v.comprobante_arca ? "bg-emerald-50 border-emerald-300 text-emerald-900" : "bg-stone-900 border-stone-900 text-amber-400"}`}
+                            >
+                              {v.comprobante_arca ? `Ver factura ${v.comprobante_arca.numero}` : "Facturar"}
+                            </button>
+                          </td>
                         </tr>
                       ))
                     )}
@@ -1524,6 +1549,14 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
               </div>
             </div>
           </div>
+        )}
+        {ventaAFacturar && (
+          <FacturarVentaModal
+            venta={ventaAFacturar}
+            tallerInfo={tallerInfo}
+            onCerrar={() => setVentaAFacturar(null)}
+            onEmitido={(comp) => setVentas((prev) => prev.map((x) => (x.id === ventaAFacturar.id ? { ...x, comprobante_arca: comp } : x)))}
+          />
         )}
       </main>
     </div>

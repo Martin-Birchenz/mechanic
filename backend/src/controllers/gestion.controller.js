@@ -715,11 +715,70 @@ class GestionController {
         "SELECT * FROM ventas_mostrador WHERE taller_id = ? ORDER BY fecha DESC, id DESC",
         [req.tallerId],
       );
-      return res.status(200).json({ status: "success", data: rows });
+      // Cada venta trae su comprobante de ARCA si ya fue facturada.
+      let comprobantes = [];
+      if (rows.length > 0) {
+        try {
+          [comprobantes] = await pool.query(
+            `SELECT id, venta_mostrador_id, cbte_tipo, pto_vta, cbte_nro, importe_total, cae, cae_vto, estado
+               FROM comprobantes_arca
+              WHERE taller_id = ? AND estado = 'APROBADO' AND venta_mostrador_id IN (?)`,
+            [req.tallerId, rows.map((r) => r.id)],
+          );
+        } catch (e) {
+          if (e?.code !== "ER_NO_SUCH_TABLE" && e?.code !== "ER_BAD_FIELD_ERROR") throw e;
+        }
+      }
+      const porVenta = new Map(comprobantes.map((c) => [Number(c.venta_mostrador_id), arcaService.formatearComprobante(c)]));
+      return res.status(200).json({
+        status: "success",
+        data: rows.map((r) => ({ ...r, comprobante_arca: porVenta.get(Number(r.id)) || null })),
+      });
     } catch (error) {
       if (error?.code === "ER_NO_SUCH_TABLE") {
         return res.status(200).json({ status: "success", data: [] });
       }
+      next(error);
+    }
+  }
+
+  // Emite la factura electrónica (ARCA) de una venta de mostrador, con el mismo motor que las órdenes.
+  async facturarVentaMostrador(req, res, next) {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        const err = new Error("ID inválido");
+        err.statusCode = 400;
+        throw err;
+      }
+      const [[venta]] = await pool.query(
+        "SELECT id, codigo, cliente_nombre, descripcion, cantidad, total FROM ventas_mostrador WHERE id = ? AND taller_id = ?",
+        [id, req.tallerId],
+      );
+      if (!venta) {
+        const err = new Error("Venta no encontrada");
+        err.statusCode = 404;
+        throw err;
+      }
+      const total = Number(venta.total || 0);
+      const comprobante = await arcaService.emitirComprobante(req.tallerId, {
+        venta_mostrador_id: id,
+        cbte_tipo: req.body?.cbte_tipo,
+        doc_tipo: req.body?.doc_tipo || 99,
+        doc_nro: req.body?.doc_nro || "0",
+        importe_total: total,
+        receptor_nombre: req.body?.receptor_nombre || venta.cliente_nombre,
+        descripcion_general: `Venta de mostrador N° ${id}: ${venta.descripcion}`,
+        detalle: [{ codigo: venta.codigo, descripcion: venta.descripcion, cantidad: venta.cantidad, subtotal: total }],
+      });
+      return res.status(201).json({
+        status: "success",
+        message: comprobante.simulado
+          ? `Comprobante DE PRUEBA #${comprobante.cbte_nro} emitido (sin validez fiscal)`
+          : `Comprobante #${comprobante.cbte_nro} emitido (CAE: ${comprobante.cae})`,
+        data: comprobante,
+      });
+    } catch (error) {
       next(error);
     }
   }
