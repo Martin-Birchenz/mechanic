@@ -33,6 +33,15 @@ const crearOTSchema = z.object({
     .nullable(),
 });
 
+// Edición de una orden ya creada: todo es opcional, solo se cambia lo que llega.
+const editarOTSchema = z.object({
+  falla_declarada: z.string().trim().min(4, "Detallá la falla reportada").optional(),
+  diagnostico_tecnico: z.string().trim().optional().nullable(),
+  kilometraje_ingreso: z.number().int().nonnegative("Kilometraje inválido").optional(),
+  total_mano_obra: z.number().nonnegative().optional(),
+  repuestos: z.array(repuestoItemSchema).optional(),
+});
+
 const cambiarEstadoSchema = z.object({
   estado: z.enum(
     [
@@ -59,6 +68,7 @@ const registrarPagoSchema = z.object({
 
 module.exports = {
   crearOTSchema,
+  editarOTSchema,
   cambiarEstadoSchema,
   registrarPagoSchema,
 };

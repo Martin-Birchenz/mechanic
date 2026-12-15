@@ -29,11 +29,18 @@ app.use(helmet());
 const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:3000",
-  "https://mechanic-bojwoomcq-birchenz.vercel.app",
   process.env.FRONTEND_URL,
 ]
   .filter(Boolean)
   .map((url) => url.trim().replace(/\/$/, ""));
+
+// Además de las direcciones de arriba se aceptan:
+// - el dominio propio (mbsoftware.com.ar) y sus subdominios;
+// - las versiones de prueba (previews) de ESTE proyecto en Vercel, que tienen la forma
+//   mechanic-xxxx-birchenz.vercel.app. Ya no se acepta cualquier *.vercel.app.
+const origenPermitidoPorPatron = (origen) =>
+  /^https:\/\/([a-z0-9-]+\.)*mbsoftware\.com\.ar$/.test(origen) ||
+  /^https:\/\/mechanic[a-z0-9-]*-birchenz\.vercel\.app$/.test(origen);
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -41,8 +48,7 @@ const corsOptions = {
 
     const cleanOrigin = origin.trim().replace(/\/$/, "");
     const isAllowed =
-      allowedOrigins.includes(cleanOrigin) ||
-      cleanOrigin.endsWith(".vercel.app");
+      allowedOrigins.includes(cleanOrigin) || origenPermitidoPorPatron(cleanOrigin);
 
     if (isAllowed) {
       return callback(null, true);

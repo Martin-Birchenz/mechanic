@@ -60,6 +60,15 @@ class OTController {
     }
   }
 
+  async editar(req, res, next) {
+    try {
+      const result = await otService.editarOrden(req.tallerId, Number(req.params.id), req.body);
+      return res.status(200).json({ status: "success", message: `Orden #${result.ordenId} actualizada`, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async obtenerPorId(req, res, next) {
     try {
       const { id } = req.params;
@@ -190,10 +199,21 @@ class OTController {
 
       const comprobante = await arcaService.emitirComprobante(req.tallerId, {
         orden_id: Number(id),
-        cbte_tipo: req.body?.cbte_tipo || 11, // 11 = Factura C; 1 = Factura A; 6 = Factura B
+        cbte_tipo: req.body?.cbte_tipo, // si no viene: 11 (Factura C) o 6 (B) según la condición del taller; 1 = Factura A
         doc_tipo: req.body?.doc_tipo || 99, // 99 = Consumidor Final; 80 = CUIT; 96 = DNI
         doc_nro: req.body?.doc_nro || "0",
         importe_total: importeBase,
+        receptor_nombre: orden.cliente_nombre,
+        descripcion_general: `Reparación y servicios - Orden de trabajo N° ${id} (${[orden.marca, orden.modelo, orden.patente].filter(Boolean).join(" ")})`,
+        detalle: [
+          ...(Array.isArray(orden.repuestos) ? orden.repuestos : []).map((r) => ({
+            codigo: r.codigo,
+            descripcion: r.descripcion,
+            cantidad: r.cantidad,
+            subtotal: r.subtotal,
+          })),
+          { descripcion: "Mano de obra", cantidad: 1, subtotal: Number(orden.total_mano_obra || 0) },
+        ],
         importe_neto: req.body?.importe_neto,
         importe_iva: req.body?.importe_iva,
       });

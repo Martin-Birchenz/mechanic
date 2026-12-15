@@ -14,8 +14,14 @@ import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
 import StockRepuestos from "./pages/admin/StockRepuestos";
 import ManoDeObra from "./pages/admin/ManoDeObra";
 import PaquetesServicio from "./pages/admin/PaquetesServicio";
+import ListaProveedores from "./pages/admin/ListaProveedores";
+import Proveedores from "./pages/admin/Proveedores";
+import ImportarDatos from "./pages/admin/ImportarDatos";
 import MostradorRapido from "./pages/admin/MostradorRapido";
 import RecordatoriosService from "./pages/admin/RecordatoriosService";
+import SolicitudesWhatsApp from "./pages/admin/SolicitudesWhatsApp";
+import Estadisticas from "./pages/admin/Estadisticas";
+import GastosFijos from "./pages/admin/GastosFijos";
 import MiTallerConfig from "./pages/admin/MiTallerConfig";
 import PublicHistorial from "./pages/public/PublicHistorial";
 import PublicPresupuesto from "./pages/public/PublicPresupuesto";
@@ -86,19 +92,29 @@ export default function App() {
             <Route path="/admin/stock" element={<StockRepuestos />} />
             <Route path="/admin/mano-de-obra" element={<ManoDeObra />} />
             <Route path="/admin/paquetes" element={<PaquetesServicio />} />
+            <Route path="/admin/proveedores" element={<Proveedores />} />
+            <Route path="/admin/lista-proveedores" element={<ListaProveedores />} />
+            <Route path="/admin/importar" element={<ImportarDatos />} />
             <Route path="/admin/mostrador" element={<MostradorRapido />} />
             <Route
               path="/admin/recordatorios"
               element={<RecordatoriosService />}
             />
             <Route path="/admin/calendario" element={<CalendarioOperativo />} />
+            <Route path="/admin/solicitudes-whatsapp" element={<SolicitudesWhatsApp />} />
+            <Route path="/admin/estadisticas" element={<Estadisticas />} />
+            <Route path="/admin/gastos-fijos" element={<GastosFijos />} />
 
             {/* Solo ADMIN / SUPERADMIN (el backend también lo exige) */}
             <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>
               <Route path="/admin/caja" element={<CajaDiaria />} />
               <Route
                 path="/admin/compras-ventas"
-                element={<ComprasVentasCtaCte />}
+                element={<ComprasVentasCtaCte key="compras" />}
+              />
+              <Route
+                path="/admin/venta-mostrador"
+                element={<ComprasVentasCtaCte key="venta" tabInicial="VENTAS" />}
               />
               <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
               <Route path="/admin/auditoria" element={<Auditoria />} />

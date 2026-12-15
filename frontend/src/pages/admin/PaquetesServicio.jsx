@@ -19,6 +19,7 @@ export default function PaquetesServicio() {
   const [cargando, setCargando] = useState(true);
   const [form, setForm] = useState(null); // { id, nombre, items: [{stock_item_id, cantidad}] }
   const [busqueda, setBusqueda] = useState("");
+  const [pestana, setPestana] = useState("MANO_DE_OBRA"); // MANO_DE_OBRA | REPUESTOS | TODO
   const [error, setError] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [guardando, setGuardando] = useState(false);
@@ -52,19 +53,22 @@ export default function PaquetesServicio() {
   const porId = useMemo(() => new Map(catalogo.map((i) => [i.id, i])), [catalogo]);
 
   const sugerencias = useMemo(() => {
+    if (!form) return [];
     const q = busqueda.trim().toLowerCase();
-    if (!q || !form) return [];
     const usados = new Set(form.items.map((i) => i.stock_item_id));
-    return catalogo
-      .filter(
-        (i) =>
-          !usados.has(i.id) &&
-          (String(i.nombre || "").toLowerCase().includes(q) ||
-            String(i.marca || "").toLowerCase().includes(q) ||
-            codigosDe(i).join(" ").toLowerCase().includes(q)),
-      )
-      .slice(0, 6);
-  }, [busqueda, catalogo, form]);
+    return catalogo.filter((i) => {
+      if (usados.has(i.id)) return false;
+      const esMO = String(i.tipo || "").toUpperCase() === "MANO_DE_OBRA";
+      if (pestana === "MANO_DE_OBRA" && !esMO) return false;
+      if (pestana === "REPUESTOS" && esMO) return false;
+      return (
+        !q ||
+        String(i.nombre || "").toLowerCase().includes(q) ||
+        String(i.marca || "").toLowerCase().includes(q) ||
+        codigosDe(i).join(" ").toLowerCase().includes(q)
+      );
+    });
+  }, [busqueda, catalogo, form, pestana]);
 
   const agregarItem = (item) => {
     setForm((f) => ({ ...f, items: [...f.items, { stock_item_id: item.id, cantidad: 1 }] }));
@@ -79,6 +83,7 @@ export default function PaquetesServicio() {
     if (!q) return;
     const exacto = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q));
     const elegido = exacto || (sugerencias.length === 1 ? sugerencias[0] : null);
+    if (exacto && !form.items.some((i) => i.stock_item_id === exacto.id)) setPestana(String(exacto.tipo || "").toUpperCase() === "MANO_DE_OBRA" ? "MANO_DE_OBRA" : "REPUESTOS");
     if (elegido && !form.items.some((i) => i.stock_item_id === elegido.id)) agregarItem(elegido);
   };
 
@@ -215,24 +220,36 @@ export default function PaquetesServicio() {
               <label htmlFor="pq-nombre" className="text-[11px] font-extrabold text-stone-600">Nombre del paquete</label>
               <input id="pq-nombre" autoFocus value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej: Service completo" className="w-full border border-stone-300 rounded-lg px-2 py-2 text-sm font-semibold" />
             </div>
-            <div>
-              <label htmlFor="pq-buscar" className="text-[11px] font-extrabold text-stone-600">Agregar ítem (nombre, código o escanear)</label>
+            <div className="space-y-2">
+              <label htmlFor="pq-buscar" className="text-[11px] font-extrabold text-stone-600">Agregar ítems (elegí de la lista, buscá o escaneá el código)</label>
+              <div className="flex gap-1" role="tablist" aria-label="Tipo de ítem">
+                {[["MANO_DE_OBRA", "Mano de obra"], ["REPUESTOS", "Repuestos"], ["TODO", "Todo"]].map(([k, t]) => (
+                  <button key={k} type="button" role="tab" aria-selected={pestana === k} onClick={() => setPestana(k)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${pestana === k ? "bg-stone-900 text-amber-400" : "bg-stone-100 text-stone-700"}`}>{t}</button>
+                ))}
+              </div>
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-3" />
-                <input id="pq-buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} onKeyDown={teclaBusqueda} className="w-full border border-stone-300 rounded-lg pl-8 pr-2 py-2 text-sm font-semibold" />
+                <input id="pq-buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} onKeyDown={teclaBusqueda} placeholder="Buscar por nombre, marca o código..." className="w-full border border-stone-300 rounded-lg pl-8 pr-2 py-2 text-sm font-semibold" />
               </div>
-              {sugerencias.length > 0 && (
-                <ul className="mt-1 border border-stone-200 rounded-lg divide-y divide-stone-100">
-                  {sugerencias.map((i) => (
+              <ul aria-label="Ítems disponibles" className="border border-stone-200 rounded-lg divide-y divide-stone-100 max-h-56 overflow-y-auto">
+                {sugerencias.map((i) => {
+                  const mo = String(i.tipo || "").toUpperCase() === "MANO_DE_OBRA";
+                  return (
                     <li key={i.id}>
-                      <button type="button" onClick={() => agregarItem(i)} className="w-full text-left px-2 py-1.5 text-xs hover:bg-amber-50 flex justify-between gap-2 cursor-pointer">
-                        <span className="font-bold">{i.nombre}{i.marca ? ` (${i.marca})` : ""}</span>
-                        <span className="font-mono">{pesos(i.precio_venta)}</span>
+                      <button type="button" onClick={() => agregarItem(i)} className="w-full text-left px-2 py-1.5 text-xs hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer">
+                        <span className="min-w-0">
+                          <span className="font-bold">{i.nombre}{i.marca ? ` (${i.marca})` : ""}</span>
+                          <span className="block text-[10px] text-stone-500 font-mono">
+                            {i.codigo || "sin código"}{mo ? "" : ` · stock ${i.stock_actual ?? 0}`}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-mono font-bold">{pesos(i.precio_venta)}</span>
                       </button>
                     </li>
-                  ))}
-                </ul>
-              )}
+                  );
+                })}
+                {sugerencias.length === 0 && <li className="px-2 py-3 text-xs font-semibold text-stone-500">No hay ítems con ese filtro.</li>}
+              </ul>
             </div>
             <div className="space-y-1">
               {form.items.length === 0 && <p className="text-xs text-stone-500 font-semibold">Todavía no agregaste ítems.</p>}

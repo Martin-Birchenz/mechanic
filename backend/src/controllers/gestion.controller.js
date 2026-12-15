@@ -449,6 +449,86 @@ class GestionController {
     }
   }
 
+  // Corrige los datos de un proveedor. El nombre también está guardado en su lista de precios,
+  // en sus compras y en sus pagos, así que al cambiarlo se actualiza todo junto.
+  async editarProveedor(req, res, next) {
+    const connection = await pool.getConnection();
+    try {
+      const campos = {};
+      if (req.body?.nombre !== undefined) campos.nombre = String(req.body.nombre).trim();
+      if (req.body?.telefono !== undefined) campos.telefono = String(req.body.telefono).trim().slice(0, 60) || null;
+      if (req.body?.rubro !== undefined) campos.rubro = String(req.body.rubro).trim().slice(0, 100) || null;
+      if (Object.keys(campos).length === 0) {
+        const err = new Error("No hay nada para cambiar");
+        err.statusCode = 400;
+        throw err;
+      }
+      if (campos.nombre !== undefined && (campos.nombre.length < 2 || campos.nombre.length > 120)) {
+        const err = new Error("El nombre debe tener entre 2 y 120 letras");
+        err.statusCode = 400;
+        throw err;
+      }
+      await connection.beginTransaction();
+      const [[prov]] = await connection.query(
+        "SELECT id, nombre FROM proveedores WHERE id = ? AND taller_id = ? FOR UPDATE",
+        [req.params.id, req.tallerId],
+      );
+      if (!prov) {
+        const err = new Error("Proveedor no encontrado");
+        err.statusCode = 404;
+        throw err;
+      }
+      const cambiaNombre = campos.nombre !== undefined && campos.nombre !== String(prov.nombre).trim();
+      if (cambiaNombre) {
+        const [otros] = await connection.query("SELECT id, nombre FROM proveedores WHERE taller_id = ? AND id <> ?", [req.tallerId, prov.id]);
+        if (otros.some((o) => String(o.nombre).trim().toLowerCase() === campos.nombre.toLowerCase())) {
+          const err = new Error("Ya tenés otro proveedor con ese nombre");
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+      const columnas = Object.keys(campos);
+      await connection.query(
+        `UPDATE proveedores SET ${columnas.map((c) => `${c} = ?`).join(", ")} WHERE id = ? AND taller_id = ?`,
+        [...columnas.map((c) => campos[c]), prov.id, req.tallerId],
+      );
+      if (cambiaNombre) {
+        const viejo = String(prov.nombre).trim();
+        const intentar = async (sql, params) => {
+          try {
+            await connection.query(sql, params);
+          } catch (e) {
+            if (e?.code !== "ER_NO_SUCH_TABLE" && e?.code !== "ER_BAD_FIELD_ERROR") throw e;
+          }
+        };
+        await intentar(
+          "UPDATE lista_precios_proveedor SET proveedor = ? WHERE taller_id = ? AND (proveedor_id = ? OR (proveedor_id IS NULL AND proveedor = ?))",
+          [campos.nombre, req.tallerId, prov.id, viejo],
+        );
+        await intentar(
+          "UPDATE compras_proveedor SET proveedor_nombre = ? WHERE taller_id = ? AND (proveedor_id = ? OR (proveedor_id IS NULL AND proveedor_nombre = ?))",
+          [campos.nombre, req.tallerId, prov.id, viejo],
+        );
+        await intentar(
+          "UPDATE cuenta_corriente_mov SET entidad = ? WHERE taller_id = ? AND tipo = 'PAGO_PROVEEDOR' AND entidad = ?",
+          [campos.nombre, req.tallerId, viejo],
+        );
+      }
+      await connection.commit();
+      return res.status(200).json({ status: "success", data: { id: prov.id, ...campos } });
+    } catch (error) {
+      try { await connection.rollback(); } catch { /* sin transacción activa */ }
+      if (error?.code === "ER_DUP_ENTRY") {
+        const err = new Error("Ese cambio choca con una lista de precios ya cargada. Revisala antes de renombrar.");
+        err.statusCode = 409;
+        return next(err);
+      }
+      next(error);
+    } finally {
+      connection.release();
+    }
+  }
+
   async pagarProveedor(req, res, next) {
     const connection = await pool.getConnection();
     try {
@@ -635,11 +715,70 @@ class GestionController {
         "SELECT * FROM ventas_mostrador WHERE taller_id = ? ORDER BY fecha DESC, id DESC",
         [req.tallerId],
       );
-      return res.status(200).json({ status: "success", data: rows });
+      // Cada venta trae su comprobante de ARCA si ya fue facturada.
+      let comprobantes = [];
+      if (rows.length > 0) {
+        try {
+          [comprobantes] = await pool.query(
+            `SELECT id, venta_mostrador_id, cbte_tipo, pto_vta, cbte_nro, importe_total, cae, cae_vto, estado
+               FROM comprobantes_arca
+              WHERE taller_id = ? AND estado = 'APROBADO' AND venta_mostrador_id IN (?)`,
+            [req.tallerId, rows.map((r) => r.id)],
+          );
+        } catch (e) {
+          if (e?.code !== "ER_NO_SUCH_TABLE" && e?.code !== "ER_BAD_FIELD_ERROR") throw e;
+        }
+      }
+      const porVenta = new Map(comprobantes.map((c) => [Number(c.venta_mostrador_id), arcaService.formatearComprobante(c)]));
+      return res.status(200).json({
+        status: "success",
+        data: rows.map((r) => ({ ...r, comprobante_arca: porVenta.get(Number(r.id)) || null })),
+      });
     } catch (error) {
       if (error?.code === "ER_NO_SUCH_TABLE") {
         return res.status(200).json({ status: "success", data: [] });
       }
+      next(error);
+    }
+  }
+
+  // Emite la factura electrónica (ARCA) de una venta de mostrador, con el mismo motor que las órdenes.
+  async facturarVentaMostrador(req, res, next) {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        const err = new Error("ID inválido");
+        err.statusCode = 400;
+        throw err;
+      }
+      const [[venta]] = await pool.query(
+        "SELECT id, codigo, cliente_nombre, descripcion, cantidad, total FROM ventas_mostrador WHERE id = ? AND taller_id = ?",
+        [id, req.tallerId],
+      );
+      if (!venta) {
+        const err = new Error("Venta no encontrada");
+        err.statusCode = 404;
+        throw err;
+      }
+      const total = Number(venta.total || 0);
+      const comprobante = await arcaService.emitirComprobante(req.tallerId, {
+        venta_mostrador_id: id,
+        cbte_tipo: req.body?.cbte_tipo,
+        doc_tipo: req.body?.doc_tipo || 99,
+        doc_nro: req.body?.doc_nro || "0",
+        importe_total: total,
+        receptor_nombre: req.body?.receptor_nombre || venta.cliente_nombre,
+        descripcion_general: `Venta de mostrador N° ${id}: ${venta.descripcion}`,
+        detalle: [{ codigo: venta.codigo, descripcion: venta.descripcion, cantidad: venta.cantidad, subtotal: total }],
+      });
+      return res.status(201).json({
+        status: "success",
+        message: comprobante.simulado
+          ? `Comprobante DE PRUEBA #${comprobante.cbte_nro} emitido (sin validez fiscal)`
+          : `Comprobante #${comprobante.cbte_nro} emitido (CAE: ${comprobante.cae})`,
+        data: comprobante,
+      });
+    } catch (error) {
       next(error);
     }
   }
@@ -755,10 +894,13 @@ class GestionController {
         try {
           comprobanteArca = await arcaService.emitirComprobante(req.tallerId, {
             venta_mostrador_id: result.insertId,
-            cbte_tipo: cbte_tipo || 11,
+            cbte_tipo,
             doc_tipo: doc_tipo || 99,
             doc_nro: doc_nro || "0",
             importe_total: total,
+            receptor_nombre: cliente_nombre,
+            descripcion_general: String(descripcion).trim(),
+            detalle: [{ codigo, descripcion: String(descripcion).trim(), cantidad: cant, subtotal: total }],
           });
         } catch (errArca) {
           advertenciaArca = `La venta se registró, pero no se emitió el comprobante: ${errArca.message}`;
@@ -874,7 +1016,7 @@ class GestionController {
       // este endpoint lo consulta cualquier usuario logueado, mecánicos incluidos.
       if (taller) {
         const { arca_cert_pem, arca_key_pem, ...tallerSeguro } = taller;
-        tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem);
+        tallerSeguro.arca_configurado = Boolean(arca_cert_pem && arca_key_pem) || Boolean(require("../services/arca.ws").credenciales(tallerSeguro.arca_ambiente));
         // El panel lo usa para saber si se puede emitir (certificado cargado o modo de prueba).
         tallerSeguro.arca_simulacion = ARCA_SIMULAR;
         return res.status(200).json({ status: "success", data: tallerSeguro });
@@ -917,8 +1059,10 @@ class GestionController {
           ? Number(pto_vta)
           : null;
 
+      // Pasar un taller a producción (o volverlo a pruebas) lo decide solo la consola central:
+      // un administrador de taller no puede activar facturas reales por su cuenta.
       const ambienteValido =
-        arca_ambiente === "PROD" || arca_ambiente === "HOMO"
+        req.user?.rol === "SUPERADMIN" && (arca_ambiente === "PROD" || arca_ambiente === "HOMO")
           ? arca_ambiente
           : null;
 

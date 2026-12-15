@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import AvisoCodigo from "../../components/AvisoCodigo";
+import FacturarVentaModal from "../../components/FacturarVentaModal";
 import { fechaCorta } from "../../lib/imprimir";
 import {
   Truck,
-  Users,
   Wallet,
-  ShoppingBag,
   Plus,
   Search,
   CheckCircle2,
@@ -48,26 +49,27 @@ function extraerCodigosItem(item) {
   );
 }
 
-export default function ComprasVentasCtaCte() {
-  const [tab, setTab] = useState("COMPRAS"); // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
+export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
+  const [tab, setTab] = useState(tabInicial);
+  const [params] = useSearchParams();
+  const proveedorDeLaFicha = params.get("proveedor"); // viene de la ficha de un proveedor
+  // Con tabInicial="VENTAS" la pantalla es solo "Venta mostrador"; si no, es "Compras y cuentas".
+  const soloVenta = tabInicial === "VENTAS"; // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
   const [busqueda, setBusqueda] = useState("");
+  const [tallerInfo, setTallerInfo] = useState(null);
+  const [ventaAFacturar, setVentaAFacturar] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notif, setNotif] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
 
   const [proveedores, setProveedores] = useState([]);
+  // Sugerencias de la lista de precios del proveedor elegido (se buscan mientras se escribe).
+  const [sugLista, setSugLista] = useState([]);
+  const [sugAbierta, setSugAbierta] = useState(false);
   const [compras, setCompras] = useState([]);
   const [ventas, setVentas] = useState([]);
   const [stockItems, setStockItems] = useState([]);
   const [vehiculos, setVehiculos] = useState([]);
-
-  // Estado alta Proveedor
-  const [provForm, setProvForm] = useState({
-    nombre: "",
-    telefono: "",
-    rubro: "",
-    saldo_inicial: "",
-  });
 
   // Estado alta Compra
   const [compraForm, setCompraForm] = useState({
@@ -165,6 +167,10 @@ export default function ComprasVentasCtaCte() {
         Array.isArray(resProv.value?.data)
       ) {
         setProveedores(resProv.value.data);
+        // Si se llegó desde la ficha de un proveedor, la compra ya queda a su nombre.
+        if (proveedorDeLaFicha && resProv.value.data.some((p) => String(p.id) === proveedorDeLaFicha)) {
+          setCompraForm((prev) => (prev.proveedor_id ? prev : { ...prev, proveedor_id: proveedorDeLaFicha }));
+        }
       }
       if (
         resCompras.status === "fulfilled" &&
@@ -192,11 +198,23 @@ export default function ComprasVentasCtaCte() {
     } finally {
       setLoading(false);
     }
-  }, [cargarMovimientosCtaCte]);
+  }, [cargarMovimientosCtaCte, proveedorDeLaFicha]);
 
   useEffect(() => {
     cargarDatos();
   }, [cargarDatos]);
+
+  // Para saber si el taller puede emitir facturas (certificado de ARCA o modo de prueba).
+  useEffect(() => {
+    if (!soloVenta) return undefined;
+    let vivo = true;
+    apiFetch("/gestion/mi-taller")
+      .then((r) => vivo && setTallerInfo(r.data || null))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [soloVenta]);
 
   const buscarItemPorCodigo = (codigoStr) => {
     const target = String(codigoStr || "")
@@ -208,6 +226,44 @@ export default function ComprasVentasCtaCte() {
         extraerCodigosItem(it).some((c) => c.toLowerCase() === target),
       ) || null
     );
+  };
+
+  useEffect(() => {
+    const texto = String(compraForm.descripcion || "").trim();
+    if (!sugAbierta || texto.length < 3 || compraForm.stock_item_id) return undefined;
+    const prov = proveedores.find((p) => String(p.id) === String(compraForm.proveedor_id));
+    const params = new URLSearchParams({ q: texto, limit: "8" });
+    if (prov?.nombre) params.set("proveedor", prov.nombre);
+    let vigente = true;
+    const t = setTimeout(async () => {
+      try {
+        const res = await apiFetch(`/gestion/lista-precios?${params.toString()}`);
+        if (vigente) setSugLista(Array.isArray(res?.data) ? res.data : []);
+      } catch {
+        if (vigente) setSugLista([]);
+      }
+    }, 250);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [compraForm.descripcion, compraForm.proveedor_id, compraForm.stock_item_id, proveedores, sugAbierta]);
+
+  // El costo siempre se guarda con IVA: si la lista viene sin IVA, se le suma el 21%.
+  const elegirDeLista = (l) => {
+    const costo = l.iva_incluido === false ? l.precio * 1.21 : l.precio;
+    const existente = stockItems.find((it) =>
+      extraerCodigosItem(it).some((c) => l.codigo && c.toLowerCase() === String(l.codigo).toLowerCase()),
+    );
+    setCompraForm((prev) => ({
+      ...prev,
+      stock_item_id: existente ? existente.id : null,
+      codigo: l.codigo || prev.codigo,
+      descripcion: l.marca ? `${l.descripcion} (${l.marca})` : l.descripcion,
+      costo_unitario: String(Math.round(costo * 100) / 100),
+    }));
+    setSugLista([]);
+    setSugAbierta(false);
   };
 
   const handleSeleccionarStockCompra = (nombreOCodigo) => {
@@ -325,38 +381,6 @@ export default function ComprasVentasCtaCte() {
     if (match) {
       e.preventDefault();
       handleCodigoVentaChange(ventaForm.codigo);
-    }
-  };
-
-  const handleCrearProveedor = async (e) => {
-    e.preventDefault();
-    if (!provForm.nombre.trim()) return;
-    try {
-      setErrorMsg(null);
-      const saldoInicial = limpiarNumero(provForm.saldo_inicial);
-      const payload = {
-        nombre: provForm.nombre.trim(),
-        telefono: provForm.telefono.trim(),
-        rubro: provForm.rubro.trim(),
-        saldo: saldoInicial,
-      };
-      try {
-        const res = await apiFetch("/gestion/proveedores", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        const creado = res.data || {
-          id: Date.now(),
-          ...payload,
-        };
-        setProveedores((prev) => [creado, ...prev]);
-      } catch {
-        setProveedores((prev) => [{ id: Date.now(), ...payload }, ...prev]);
-      }
-      setProvForm({ nombre: "", telefono: "", rubro: "", saldo_inicial: "" });
-      mostrarNotif("Proveedor agregado.");
-    } catch (err) {
-      setErrorMsg(err.message || "No se pudo guardar el proveedor.");
     }
   };
 
@@ -486,7 +510,7 @@ export default function ComprasVentasCtaCte() {
         cantidad: 1,
         precio_unitario: "",
       }));
-      mostrarNotif("Venta de mostrador registrada.");
+      mostrarNotif("Venta registrada.");
       cargarDatos();
     } catch (err) {
       setErrorMsg(err.message || "No se pudo registrar la venta.");
@@ -497,7 +521,7 @@ export default function ComprasVentasCtaCte() {
     e.preventDefault();
     const monto = limpiarNumero(ctaCteForm.monto);
     if (!ctaCteForm.referencia.trim() || monto <= 0) {
-      setErrorMsg("Indicá cliente/proveedor y un monto mayor a 0.");
+      setErrorMsg("Indicá el cliente y un monto mayor a 0.");
       return;
     }
 
@@ -513,29 +537,6 @@ export default function ComprasVentasCtaCte() {
 
     try {
       setErrorMsg(null);
-      if (ctaCteForm.direccion_mov === "PAGO_PROVEEDOR") {
-        const prov = proveedores.find(
-          (p) => p.nombre.toLowerCase() === mov.entidad.toLowerCase(),
-        );
-        if (!prov) {
-          setErrorMsg("Elegí un proveedor que ya esté cargado en la pestaña Proveedores.");
-          return;
-        }
-        const res = await apiFetch(`/gestion/proveedores/${prov.id}/pagos`, {
-          method: "POST",
-          body: JSON.stringify({
-            monto,
-            metodo_pago: ctaCteForm.metodo_pago,
-            notas: mov.notas,
-          }),
-        });
-        setProveedores((prev) =>
-          prev.map((p) =>
-            p.id === prov.id ? { ...p, saldo: res.data.saldo } : p,
-          ),
-        );
-      }
-
       if (ctaCteForm.direccion_mov === "COBRO_CLIENTE") {
         await apiFetch("/gestion/cuenta-corriente", {
           method: "POST",
@@ -640,16 +641,6 @@ export default function ComprasVentasCtaCte() {
         .toLowerCase()
         .includes(q),
   );
-  const proveedoresFiltrados = proveedores.filter(
-    (p) =>
-      !q ||
-      String(p.nombre || "")
-        .toLowerCase()
-        .includes(q) ||
-      String(p.rubro || "")
-        .toLowerCase()
-        .includes(q),
-  );
   const ventasFiltradas = ventas.filter(
     (v) =>
       !q ||
@@ -668,7 +659,8 @@ export default function ComprasVentasCtaCte() {
   );
   const movimientosCtaCteFiltrados = movimientosCtaCte.filter(
     (m) =>
-      !q ||
+      m.tipo !== "PAGO_PROVEEDOR" &&
+      (!q ||
       String(m.entidad || "")
         .toLowerCase()
         .includes(q) ||
@@ -677,17 +669,18 @@ export default function ComprasVentasCtaCte() {
         .includes(q) ||
       String(m.notas || "")
         .toLowerCase()
-        .includes(q),
+        .includes(q)),
   );
   const resumenEntidadesFiltrado = resumenPorEntidad.filter(
     (r) =>
-      !q ||
+      r.rol !== "PROVEEDOR" &&
+      (!q ||
       String(r.entidad || "")
         .toLowerCase()
         .includes(q) ||
       String(r.rol || "")
         .toLowerCase()
-        .includes(q),
+        .includes(q)),
   );
 
   return (
@@ -714,11 +707,14 @@ export default function ComprasVentasCtaCte() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                Compras, Proveedores, Cuenta Corriente y Mostrador
+                {soloVenta
+                  ? "Venta mostrador"
+                  : "Compras y cuenta de clientes"}
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Registro operativo de compras a proveedores, saldos en cuenta
-                corriente y ventas directas.
+                {soloVenta
+                  ? "Ventas sueltas de la tienda, sin orden de trabajo. Se descuenta del stock y se puede dejar a cuenta corriente."
+                  : "Registrá compras a tus proveedores y llevá lo que te deben los clientes. Todo lo demás de un proveedor (lista de precios, pagos, deuda) está en Proveedores."}
               </p>
             </div>
 
@@ -732,7 +728,19 @@ export default function ComprasVentasCtaCte() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          {soloVenta ? (
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
+              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
+                Ventas sueltas
+              </span>
+              <span className="font-mono font-black text-sm text-emerald-800">
+                ${totalVentas.toLocaleString("es-AR")}
+              </span>
+            </div>
+            </div>
+          ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
             <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
               <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
                 Compras registradas
@@ -757,26 +765,20 @@ export default function ComprasVentasCtaCte() {
                 ${saldoProveedores.toLocaleString("es-AR")}
               </span>
             </div>
-            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
-              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Ventas mostrador
-              </span>
-              <span className="font-mono font-black text-sm text-emerald-800">
-                ${totalVentas.toLocaleString("es-AR")}
-              </span>
-            </div>
           </div>
+          )}
         </div>
 
         {/* Pestañas + buscador */}
         <div className="bg-white border border-stone-300 rounded-xl p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: "COMPRAS", label: "Compras", icon: Truck },
-              { id: "PROVEEDORES", label: "Proveedores", icon: Users },
-              { id: "CTA_CTE", label: "Cuenta Corriente", icon: Wallet },
-              { id: "VENTAS", label: "Ventas Mostrador", icon: ShoppingBag },
-            ].map((item) => {
+            {(soloVenta
+              ? []
+              : [
+                  { id: "COMPRAS", label: "Compras", icon: Truck },
+                  { id: "CTA_CTE", label: "Cuenta corriente de clientes", icon: Wallet },
+                ]
+            ).map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -852,6 +854,11 @@ export default function ComprasVentasCtaCte() {
                     </option>
                   ))}
                 </select>
+                {proveedores.length === 0 && (
+                  <p className="text-[11px] font-semibold text-amber-800 mt-1">
+                    Todavía no cargaste proveedores. <Link to="/admin/proveedores" className="underline font-black">Cargalos en Proveedores</Link>.
+                  </p>
+                )}
               </div>
               <div className="grid grid-cols-12 gap-2">
                 <div className="col-span-5">
@@ -880,12 +887,54 @@ export default function ComprasVentasCtaCte() {
                     list="sugerencias-stock"
                     placeholder="Ej: Filtro aceite 5W30"
                     value={compraForm.descripcion}
-                    onChange={(e) =>
-                      handleSeleccionarStockCompra(e.target.value)
-                    }
+                    onChange={(e) => {
+                      setSugAbierta(true);
+                      handleSeleccionarStockCompra(e.target.value);
+                    }}
+                    onBlur={() => setTimeout(() => setSugAbierta(false), 150)}
                     className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
                   />
+                  {sugAbierta && !compraForm.stock_item_id && String(compraForm.descripcion || "").trim().length >= 3 && sugLista.length > 0 && (
+                    <ul
+                      data-testid="sugerencias-lista"
+                      className="mt-1 max-h-48 overflow-auto rounded-lg border border-stone-300 bg-white shadow-sm"
+                    >
+                      {sugLista.map((l) => (
+                        <li key={l.id}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => elegirDeLista(l)}
+                            className="w-full text-left px-2.5 py-1.5 hover:bg-amber-50 flex justify-between gap-2"
+                          >
+                            <span className="font-semibold truncate">
+                              {l.descripcion}
+                              {l.marca ? ` · ${l.marca}` : ""}
+                            </span>
+                            <span className="font-mono text-stone-600 shrink-0">
+                              ${Math.round((l.iva_incluido === false ? l.precio * 1.21 : l.precio) * 100) / 100}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
+              <AvisoCodigo
+                codigo={compraForm.codigo}
+                items={stockItems}
+                onRecargar={cargarDatos}
+                onAsociado={(item) => {
+                  setStockItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+                  setCompraForm((prev) => ({
+                    ...prev,
+                    stock_item_id: item.id,
+                    codigo: item.codigo || prev.codigo,
+                    descripcion: item.marca ? `${item.nombre} (${item.marca})` : item.nombre,
+                    costo_unitario: String(Number(item.precio_costo || 0)),
+                  }));
+                }}
+              />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -904,7 +953,7 @@ export default function ComprasVentasCtaCte() {
                 </div>
                 <div>
                   <label className="block font-extrabold text-stone-700 mb-1">
-                    Costo Unit. ($) *
+                    Costo Unit. ($) * <span className="font-semibold text-stone-500">(con IVA)</span>
                   </label>
                   <input
                     type="text"
@@ -919,6 +968,7 @@ export default function ComprasVentasCtaCte() {
                     }
                     className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
                   />
+                  <p className="mt-1 text-[10px] font-semibold text-stone-500">Poné el precio con el IVA sumado, igual que el precio de venta. Si la factura lo trae aparte, sumale 21%.</p>
                 </div>
               </div>
               <div>
@@ -1019,126 +1069,6 @@ export default function ComprasVentasCtaCte() {
               </div>
             </div>
           </div>
-        ) : tab === "PROVEEDORES" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-            <form
-              onSubmit={handleCrearProveedor}
-              className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
-            >
-              <h3 className="text-sm font-black text-stone-900">
-                Nuevo Proveedor
-              </h3>
-              <div>
-                <label className="block font-extrabold text-stone-700 mb-1">
-                  Nombre / Casa de Repuestos *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={provForm.nombre}
-                  onChange={(e) =>
-                    setProvForm({ ...provForm, nombre: e.target.value })
-                  }
-                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block font-extrabold text-stone-700 mb-1">
-                  Teléfono / WhatsApp
-                </label>
-                <input
-                  type="text"
-                  value={provForm.telefono}
-                  onChange={(e) =>
-                    setProvForm({ ...provForm, telefono: e.target.value })
-                  }
-                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-extrabold text-stone-700 mb-1">
-                  Rubro
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ej: Lubricantes, Encendido, Frenos"
-                  value={provForm.rubro}
-                  onChange={(e) =>
-                    setProvForm({ ...provForm, rubro: e.target.value })
-                  }
-                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block font-extrabold text-stone-700 mb-1">
-                  Saldo Inicial ($)
-                </label>
-                <input
-                  type="text"
-                  placeholder="0"
-                  value={provForm.saldo_inicial}
-                  onChange={(e) =>
-                    setProvForm({ ...provForm, saldo_inicial: e.target.value })
-                  }
-                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-mono"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full bg-stone-900 hover:bg-stone-800 text-white font-extrabold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                GUARDAR PROVEEDOR
-              </button>
-            </form>
-
-            <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
-              <h3 className="text-sm font-black text-stone-900 mb-3">
-                Proveedores ({proveedoresFiltrados.length})
-              </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
-                      <th className="py-2 px-3">Proveedor</th>
-                      <th className="py-2 px-3">Rubro</th>
-                      <th className="py-2 px-3">Teléfono</th>
-                      <th className="py-2 px-3 text-right">Saldo Cta. Cte.</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-200">
-                    {proveedoresFiltrados.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={4}
-                          className="py-6 text-center text-stone-500 font-semibold"
-                        >
-                          Sin proveedores cargados.
-                        </td>
-                      </tr>
-                    ) : (
-                      proveedoresFiltrados.map((p) => (
-                        <tr key={p.id} className="hover:bg-stone-50">
-                          <td className="py-2 px-3 font-extrabold">
-                            {p.nombre}
-                          </td>
-                          <td className="py-2 px-3 text-stone-600">
-                            {p.rubro || "-"}
-                          </td>
-                          <td className="py-2 px-3 font-mono">
-                            {p.telefono || "-"}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono font-black">
-                            ${Number(p.saldo || 0).toLocaleString("es-AR")}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
         ) : tab === "CTA_CTE" ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
             <form
@@ -1146,33 +1076,14 @@ export default function ComprasVentasCtaCte() {
               className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
             >
               <h3 className="text-sm font-black text-stone-900">
-                Movimiento de Cuenta Corriente
+                Cobro a un cliente
               </h3>
+              <p className="text-[11px] font-semibold text-stone-500">
+                Anotá lo que un cliente te paga de su cuenta corriente. Los pagos a proveedores se hacen desde la ficha de cada proveedor.
+              </p>
               <div>
                 <label className="block font-extrabold text-stone-700 mb-1">
-                  Tipo de Movimiento
-                </label>
-                <select
-                  value={ctaCteForm.direccion_mov}
-                  onChange={(e) =>
-                    setCtaCteForm({
-                      ...ctaCteForm,
-                      direccion_mov: e.target.value,
-                    })
-                  }
-                  className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-bold"
-                >
-                  <option value="COBRO_CLIENTE">
-                    Cobro de Cliente (baja su deuda; no suma a Caja)
-                  </option>
-                  <option value="PAGO_PROVEEDOR">
-                    Pago a Proveedor (egresa de caja)
-                  </option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-extrabold text-stone-700 mb-1">
-                  Cliente o Proveedor *
+                  Cliente *
                 </label>
                 <input
                   type="text"
@@ -1186,9 +1097,6 @@ export default function ComprasVentasCtaCte() {
                   className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
                 />
                 <datalist id="lista-entidades-ctacte">
-                  {proveedores.map((p) => (
-                    <option key={`p-${p.id}`} value={p.nombre} />
-                  ))}
                   {vehiculos.map((v) => (
                     <option key={`v-${v.id}`} value={v.cliente_nombre} />
                   ))}
@@ -1287,10 +1195,6 @@ export default function ComprasVentasCtaCte() {
                               setCtaCteForm((prev) => ({
                                 ...prev,
                                 referencia: r.entidad,
-                                direccion_mov:
-                                  r.rol === "PROVEEDOR"
-                                    ? "PAGO_PROVEEDOR"
-                                    : "COBRO_CLIENTE",
                               }))
                             }
                             className="hover:bg-amber-50/60 cursor-pointer"
@@ -1399,7 +1303,7 @@ export default function ComprasVentasCtaCte() {
               className="lg:col-span-4 bg-white border border-stone-300 rounded-xl p-4 shadow-xs space-y-3 self-start"
             >
               <h3 className="text-sm font-black text-stone-900">
-                Nueva Venta de Mostrador
+                Nueva venta
               </h3>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1470,6 +1374,21 @@ export default function ComprasVentasCtaCte() {
                     className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 font-semibold"
                   />
                 </div>
+              <AvisoCodigo
+                codigo={ventaForm.codigo}
+                items={stockItems}
+                onRecargar={cargarDatos}
+                onAsociado={(item) => {
+                  setStockItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+                  setVentaForm((prev) => ({
+                    ...prev,
+                    stock_item_id: item.id,
+                    codigo: item.codigo || prev.codigo,
+                    descripcion: item.marca ? `${item.nombre} (${item.marca})` : item.nombre,
+                    precio_unitario: String(Number(item.precio_venta || 0)),
+                  }));
+                }}
+              />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1566,7 +1485,7 @@ export default function ComprasVentasCtaCte() {
 
             <div className="lg:col-span-8 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
               <h3 className="text-sm font-black text-stone-900 mb-3">
-                Ventas de Mostrador ({ventasFiltradas.length})
+                Ventas registradas ({ventasFiltradas.length})
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
@@ -1578,13 +1497,14 @@ export default function ComprasVentasCtaCte() {
                       <th className="py-2 px-3 text-center">Cant.</th>
                       <th className="py-2 px-3">Pago</th>
                       <th className="py-2 px-3 text-right">Total</th>
+                      <th className="py-2 px-3">Factura</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-200">
                     {ventasFiltradas.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={7}
                           className="py-6 text-center text-stone-500 font-semibold"
                         >
                           Sin ventas registradas.
@@ -1612,6 +1532,15 @@ export default function ComprasVentasCtaCte() {
                           <td className="py-2 px-3 text-right font-mono font-black text-emerald-800">
                             ${Number(v.total || 0).toLocaleString("es-AR")}
                           </td>
+                          <td className="py-2 px-3 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setVentaAFacturar(v)}
+                              className={`px-2 py-1 rounded-lg font-extrabold cursor-pointer border ${v.comprobante_arca ? "bg-emerald-50 border-emerald-300 text-emerald-900" : "bg-stone-900 border-stone-900 text-amber-400"}`}
+                            >
+                              {v.comprobante_arca ? `Ver factura ${v.comprobante_arca.numero}` : "Facturar"}
+                            </button>
+                          </td>
                         </tr>
                       ))
                     )}
@@ -1620,6 +1549,14 @@ export default function ComprasVentasCtaCte() {
               </div>
             </div>
           </div>
+        )}
+        {ventaAFacturar && (
+          <FacturarVentaModal
+            venta={ventaAFacturar}
+            tallerInfo={tallerInfo}
+            onCerrar={() => setVentaAFacturar(null)}
+            onEmitido={(comp) => setVentas((prev) => prev.map((x) => (x.id === ventaAFacturar.id ? { ...x, comprobante_arca: comp } : x)))}
+          />
         )}
       </main>
     </div>

@@ -2,12 +2,22 @@ const { Router } = require("express");
 const gestionController = require("../controllers/gestion.controller");
 const paqueteController = require("../controllers/paquete.controller");
 const ctaCteController = require("../controllers/cuenta-corriente.controller");
+const listaPreciosController = require("../controllers/lista-precios.controller");
+const stockImportController = require("../controllers/stock-import.controller");
+const contactosImport = require("../controllers/contactos-import.controller");
 const {
   authenticate,
   requireAdmin,
 } = require("../middlewares/auth.middleware");
 const { uploadImagen } = require("../middlewares/upload.middleware");
 const { auditar } = require("../middlewares/audit.middleware");
+const novedadesController = require("../controllers/novedades.controller");
+const tramitesController = require("../controllers/tramites.controller");
+const comprobantesController = require("../controllers/comprobantes.controller");
+const solicitudesWa = require("../controllers/solicitudes-whatsapp.controller");
+const gastosFijos = require("../controllers/gastos-fijos.controller");
+const estadisticas = require("../controllers/estadisticas.controller");
+const revisionDatos = require("../controllers/revision-datos.controller");
 
 const router = Router();
 router.use(authenticate);
@@ -43,6 +53,15 @@ router.put("/paquetes/:id", requireAdmin, auditar("AJUSTAR", "paquete_servicio",
 router.delete("/paquetes/:id", requireAdmin, auditar("ELIMINAR", "paquete_servicio"), (req, res, next) =>
   paqueteController.eliminar(req, res, next),
 );
+router.post("/clientes/importar", requireAdmin, (req, res, next) => contactosImport.importarClientes(req, res, next));
+router.post("/proveedores/importar", requireAdmin, (req, res, next) => contactosImport.importarProveedores(req, res, next));
+router.post("/importar/fin", requireAdmin, auditar("CREAR", "datos_importados", {
+  detalle: (req) => ({ que: req.body?.que, resumen: req.body?.resumen }),
+}), (req, res, next) => contactosImport.fin(req, res, next));
+router.post("/stock/importar", requireAdmin, (req, res, next) => stockImportController.importar(req, res, next));
+router.post("/stock/importar/fin", requireAdmin, auditar("CREAR", "stock_importado", {
+  detalle: (req) => ({ creados: req.body?.creados, actualizados: req.body?.actualizados, campos: req.body?.campos }),
+}), (req, res, next) => stockImportController.importarFin(req, res, next));
 router.post("/stock/ajuste-porcentaje", requireAdmin, auditar("AJUSTAR", "precios", {
   detalle: (req) => ({ tipo: req.body?.tipo, porcentaje: req.body?.porcentaje }),
 }), (req, res, next) =>
@@ -71,6 +90,11 @@ router.post("/proveedores", requireAdmin, auditar("CREAR", "proveedor", {
 }), (req, res, next) =>
   gestionController.crearProveedor(req, res, next),
 );
+router.patch("/proveedores/:id", requireAdmin, auditar("ACTUALIZAR", "proveedor", {
+  detalle: (req) => ({ proveedor_id: req.params.id, nombre: req.body?.nombre }),
+}), (req, res, next) =>
+  gestionController.editarProveedor(req, res, next),
+);
 router.post("/proveedores/:id/pagos", requireAdmin, auditar("CREAR", "pago_proveedor", {
   detalle: (req) => ({ proveedor_id: req.params.id, monto: req.body?.monto }),
 }), (req, res, next) =>
@@ -86,6 +110,9 @@ router.post("/compras", requireAdmin, auditar("CREAR", "compra", {
 );
 router.get("/ventas-mostrador", requireAdmin, (req, res, next) =>
   gestionController.listarVentasMostrador(req, res, next),
+);
+router.post("/ventas-mostrador/:id/facturar-arca", requireAdmin, auditar("EMITIR_COMPROBANTE", "venta_mostrador"), (req, res, next) =>
+  gestionController.facturarVentaMostrador(req, res, next),
 );
 router.post("/ventas-mostrador", requireAdmin, auditar("CREAR", "venta_mostrador", {
   detalle: (req, body) => ({ total: body?.data?.total }),
@@ -116,6 +143,36 @@ router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), auditar("ACT
   gestionController.actualizarMiTaller(req, res, next),
 );
 
+// Novedades (imágenes de promos y avisos) que se muestran en la página pública del taller
+router.get("/revision-datos", requireAdmin, (req, res, next) => revisionDatos.resumen(req, res, next));
+router.get("/estadisticas", requireAdmin, (req, res, next) => estadisticas.resumen(req, res, next));
+router.get("/gastos-fijos", requireAdmin, (req, res, next) => gastosFijos.listar(req, res, next));
+router.post("/gastos-fijos", requireAdmin, auditar("CREAR", "gasto_fijo", {
+  detalle: (req) => ({ concepto: req.body?.concepto, monto: req.body?.monto_mensual }),
+}), (req, res, next) => gastosFijos.crear(req, res, next));
+router.patch("/gastos-fijos/:id", requireAdmin, auditar("ACTUALIZAR", "gasto_fijo", {
+  detalle: (req) => ({ campos: Object.keys(req.body || {}).join(", ") }),
+}), (req, res, next) => gastosFijos.actualizar(req, res, next));
+router.delete("/gastos-fijos/:id", requireAdmin, auditar("ELIMINAR", "gasto_fijo"), (req, res, next) => gastosFijos.eliminar(req, res, next));
+router.get("/comprobantes/:id/pdf", requireAdmin, (req, res, next) => comprobantesController.descargarPdf(req, res, next));
+router.get("/solicitudes-whatsapp/pendientes", (req, res, next) => solicitudesWa.pendientes(req, res, next));
+router.get("/solicitudes-whatsapp", (req, res, next) => solicitudesWa.listar(req, res, next));
+router.patch("/solicitudes-whatsapp/:id", auditar("CAMBIAR_ESTADO", "solicitud_whatsapp", {
+  detalle: (req) => ({ estado: req.body?.estado }),
+}), (req, res, next) => solicitudesWa.cambiarEstado(req, res, next));
+router.get("/tramites", requireAdmin, (req, res, next) => tramitesController.listar(req, res, next));
+router.put("/tramites/:tipo", requireAdmin, auditar("ACTUALIZAR", "tramite", {
+  detalle: (req) => ({ tipo: req.params.tipo }),
+  entidadId: (req) => req.params.tipo,
+}), (req, res, next) => tramitesController.guardar(req, res, next));
+router.get("/novedades", requireAdmin, (req, res, next) => novedadesController.listar(req, res, next));
+router.post("/novedades", requireAdmin, uploadImagen.single("imagen"), auditar("CREAR", "novedad", {
+  detalle: (req) => ({ titulo: req.body?.titulo }),
+}), (req, res, next) => novedadesController.crear(req, res, next));
+router.delete("/novedades/:id", requireAdmin, auditar("ELIMINAR", "novedad", {
+  entidadId: (req) => req.params.id,
+}), (req, res, next) => novedadesController.eliminar(req, res, next));
+
 router.get("/vehiculos-lista", async (req, res, next) => {
   try {
     const [rows] = await require("../config/db").query(
@@ -132,6 +189,27 @@ router.get("/vehiculos-lista", async (req, res, next) => {
     next(error);
   }
 });
+
+// Lista de precios de proveedores y vínculo con el stock (solo administradores)
+router.get("/lista-precios", requireAdmin, (req, res, next) => listaPreciosController.listar(req, res, next));
+router.get("/lista-precios/resumen", requireAdmin, (req, res, next) => listaPreciosController.resumen(req, res, next));
+router.post("/lista-precios/importar", requireAdmin, (req, res, next) => listaPreciosController.importar(req, res, next));
+router.post("/lista-precios/importar/fin", requireAdmin, auditar("CREAR", "lista_precios_importada", {
+  detalle: (req) => ({ proveedor: req.body?.proveedor, lineas: req.body?.total }),
+}), (req, res, next) => listaPreciosController.importarFin(req, res, next));
+router.get("/lista-precios/sugerencias", requireAdmin, (req, res, next) => listaPreciosController.sugerencias(req, res, next));
+router.post("/lista-precios/vincular", requireAdmin, auditar("ACTUALIZAR", "lista_precios_vinculo"), (req, res, next) =>
+  listaPreciosController.vincular(req, res, next),
+);
+router.post("/lista-precios/asignar-proveedor", requireAdmin, auditar("ACTUALIZAR", "lista_precios_proveedor", {
+  detalle: (req) => ({ proveedor_id: req.body?.proveedor_id, marca: req.body?.marca, iva_incluido: req.body?.iva_incluido }),
+}), (req, res, next) => listaPreciosController.asignarProveedor(req, res, next));
+router.delete("/lista-precios/vinculo/:stockId", requireAdmin, auditar("ELIMINAR", "lista_precios_vinculo"), (req, res, next) =>
+  listaPreciosController.desvincular(req, res, next),
+);
+router.post("/lista-precios/aplicar-costos", requireAdmin, auditar("ACTUALIZAR", "costos_desde_lista", {
+  detalle: (req) => ({ iva: req.body?.iva, cantidad: req.body?.stock_item_ids?.length ?? "todos" }),
+}), (req, res, next) => listaPreciosController.aplicarCostos(req, res, next));
 
 // Cuenta corriente y transferencias entre billeteras (solo administradores)
 router.get("/cuenta-corriente", requireAdmin, (req, res, next) => ctaCteController.listar(req, res, next));

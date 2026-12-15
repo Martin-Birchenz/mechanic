@@ -194,6 +194,114 @@ class OTRepository {
     }
   }
 
+  // Edita una orden: cambia los datos que lleguen y, si llegan repuestos, los reemplaza ajustando el stock
+  // (devuelve lo que tenía la orden y descuenta lo nuevo). Todo o nada.
+  async actualizarOTTransaccional(tallerId, ordenId, data) {
+    const connection = await pool.getConnection();
+    const errorHttp = (msg, status) => Object.assign(new Error(msg), { statusCode: status });
+    try {
+      await connection.beginTransaction();
+      const [[orden]] = await connection.query(
+        "SELECT id, total_mano_obra, total_repuestos, vehiculo_id FROM ordenes_trabajo WHERE id = ? AND taller_id = ? AND deleted_at IS NULL FOR UPDATE",
+        [ordenId, tallerId],
+      );
+      if (!orden) throw errorHttp(`Orden de trabajo #${ordenId} no encontrada`, 404);
+
+      let facturada = [];
+      try {
+        [facturada] = await connection.query(
+          "SELECT id FROM comprobantes_arca WHERE taller_id = ? AND orden_id = ? AND estado = 'APROBADO' LIMIT 1",
+          [tallerId, ordenId],
+        );
+      } catch (e) {
+        if (e?.code !== "ER_NO_SUCH_TABLE") throw e;
+      }
+      if (facturada.length > 0) {
+        throw errorHttp("Esta orden ya tiene una factura emitida y no se puede editar. Para corregirla, hacé una nota de crédito.", 409);
+      }
+
+      let totalRepuestos = Number(orden.total_repuestos || 0);
+      if (Array.isArray(data.repuestos)) {
+        const [anteriores] = await connection.query(
+          "SELECT stock_item_id, codigo, cantidad FROM ot_repuestos WHERE orden_id = ?",
+          [ordenId],
+        );
+        for (const a of anteriores) {
+          const cant = Number(a.cantidad || 0);
+          if (cant <= 0) continue;
+          if (a.stock_item_id) {
+            await connection.query(
+              "UPDATE repuestos_stock SET stock_actual = stock_actual + ? WHERE id = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'",
+              [cant, a.stock_item_id, tallerId],
+            );
+          } else if (a.codigo) {
+            await connection.query(
+              "UPDATE repuestos_stock SET stock_actual = stock_actual + ? WHERE codigo = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'",
+              [cant, a.codigo, tallerId],
+            );
+          }
+        }
+        await connection.query("DELETE FROM ot_repuestos WHERE orden_id = ?", [ordenId]);
+
+        totalRepuestos = 0;
+        for (const r of data.repuestos) {
+          const cantidad = Number(r.cantidad || 0);
+          const precio = Number(r.precio_unitario || 0);
+          const costo = Number(r.costo_unitario || 0);
+          const subtotal = Number((cantidad * precio).toFixed(2));
+          const codigo = r?.codigo ? String(r.codigo).trim() : null;
+          const stockId = r?.stock_item_id ? Number(r.stock_item_id) : null;
+          totalRepuestos += subtotal;
+          await connection.query(
+            "INSERT INTO ot_repuestos (orden_id, stock_item_id, codigo, descripcion, cantidad, costo_unitario, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [ordenId, stockId, codigo, r.descripcion, cantidad, costo, precio, subtotal],
+          );
+          if (cantidad > 0 && stockId) {
+            await connection.query(
+              "UPDATE repuestos_stock SET stock_actual = GREATEST(0, stock_actual - ?) WHERE id = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'",
+              [cantidad, stockId, tallerId],
+            );
+          } else if (cantidad > 0 && codigo) {
+            await connection.query(
+              "UPDATE repuestos_stock SET stock_actual = GREATEST(0, stock_actual - ?) WHERE codigo = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'",
+              [cantidad, codigo, tallerId],
+            );
+          }
+        }
+        totalRepuestos = Number(totalRepuestos.toFixed(2));
+      }
+
+      const totalManoObra = data.total_mano_obra !== undefined ? Number(data.total_mano_obra) : Number(orden.total_mano_obra || 0);
+      const totalFinal = Number((totalRepuestos + totalManoObra).toFixed(2));
+
+      const [[pagado]] = await connection.query(
+        "SELECT COALESCE(SUM(monto), 0) AS total FROM pagos WHERE orden_id = ? AND deleted_at IS NULL",
+        [ordenId],
+      );
+      if (totalFinal + 0.009 < Number(pagado.total || 0)) {
+        throw errorHttp(`El nuevo total ($${totalFinal.toLocaleString("es-AR")}) queda por debajo de lo ya cobrado ($${Number(pagado.total).toLocaleString("es-AR")}).`, 400);
+      }
+
+      const sets = ["total_mano_obra = ?", "total_repuestos = ?", "total_final = ?"];
+      const vals = [totalManoObra, totalRepuestos, totalFinal];
+      if (data.falla_declarada !== undefined) { sets.push("falla_declarada = ?"); vals.push(data.falla_declarada); }
+      if (data.diagnostico_tecnico !== undefined) { sets.push("diagnostico_tecnico = ?"); vals.push(data.diagnostico_tecnico || null); }
+      if (data.kilometraje_ingreso !== undefined) { sets.push("kilometraje_ingreso = ?"); vals.push(data.kilometraje_ingreso); }
+      await connection.query(`UPDATE ordenes_trabajo SET ${sets.join(", ")} WHERE id = ? AND taller_id = ?`, [...vals, ordenId, tallerId]);
+      if (data.kilometraje_ingreso !== undefined) {
+        await connection.query("UPDATE vehiculos SET kilometraje = ? WHERE id = ? AND taller_id = ?", [data.kilometraje_ingreso, orden.vehiculo_id, tallerId]);
+      }
+
+      await connection.commit();
+      return { ordenId, totalRepuestos, totalManoObra, totalFinal, saldoPendiente: Number((totalFinal - Number(pagado.total || 0)).toFixed(2)) };
+    } catch (error) {
+      try { await connection.rollback(); } catch { /* sin transacción */ }
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
   async findById(tallerId, ordenId) {
     const queryConCodigo = `
       SELECT 

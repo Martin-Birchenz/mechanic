@@ -8,6 +8,7 @@ import {
 import VerificarDetalle from "../../components/public/VerificarDetalle";
 import TallerLitoral from "../clientes/TallerLitoral";
 import TallerFischer from "../clientes/TallerFischer";
+import TallerOzono from "../clientes/TallerOzono";
 import {
   Wrench,
   Search,
@@ -41,15 +42,18 @@ function paginaMedida(slug) {
   const s = slug.toLowerCase();
   if (s.includes("fischer")) return "fischer";
   if (s.includes("litoral") || s.includes("diego")) return "litoral";
+  if (s.includes("ozono")) return "ozono";
   return null;
 }
 
 // Algunos talleres tienen una página a medida; el resto usa el portal genérico.
 // Están separados en dos componentes para que los hooks se llamen siempre en el mismo orden.
 export default function PublicTracker() {
-  const { slug } = useParams();
+  const { slug, token } = useParams();
 
   const medida = paginaMedida(slug);
+  // Ozono tiene portada a medida; los links de seguimiento con token usan el portal genérico.
+  if (medida === "ozono") return token ? <PortalGenerico /> : <TallerOzono />;
   if (medida === "fischer") return <TallerFischer />;
   if (medida === "litoral") return <TallerLitoral />;
   return <PortalGenerico />;
@@ -646,6 +650,20 @@ function PortalGenerico() {
             )}
           </div>
         </div>
+
+        {Array.isArray(taller.novedades) && taller.novedades.length > 0 && (
+          <section aria-label="Novedades" className="space-y-3">
+            <h2 className="text-base sm:text-lg font-black text-stone-900">Novedades</h2>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {taller.novedades.map((n) => (
+                <li key={n.id} className="bg-white border-2 border-stone-300 rounded-2xl overflow-hidden shadow-xs">
+                  <img src={n.imagen_url} alt={n.titulo || "Novedad del taller"} loading="lazy" className="w-full h-auto object-cover" />
+                  {n.titulo && <p className="px-3 py-2 text-sm font-bold text-stone-800">{n.titulo}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 shadow-xs">

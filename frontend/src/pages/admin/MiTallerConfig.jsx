@@ -1,6 +1,9 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
+import NovedadesTaller from "../../components/NovedadesTaller";
+import TramitesTaller from "../../components/TramitesTaller";
 import {
   Store,
   CheckCircle2,
@@ -13,6 +16,8 @@ import {
 } from "lucide-react";
 
 export default function MiTallerConfig() {
+  const { user } = useAuth();
+  const puedeCambiarAmbiente = user?.rol === "SUPERADMIN";
   const [form, setForm] = useState({
     nombre: "",
     cuit: "",
@@ -283,11 +288,17 @@ export default function MiTallerConfig() {
                         onChange={(e) =>
                           setForm({ ...form, arca_ambiente: e.target.value })
                         }
-                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-2 font-bold text-stone-800 focus:outline-none focus:border-amber-600"
+                        disabled={!puedeCambiarAmbiente}
+                        className="w-full bg-white border border-stone-300 rounded-lg px-2.5 py-2 font-bold text-stone-800 focus:outline-none focus:border-amber-600 disabled:bg-stone-100 disabled:text-stone-600"
                       >
                         <option value="HOMO">Homologación (Pruebas)</option>
                         <option value="PROD">Producción</option>
                       </select>
+                      {!puedeCambiarAmbiente && (
+                        <p className="text-xs font-semibold text-stone-500 mt-1">
+                          Lo activa el equipo de GestoCar cuando todo está probado.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -493,6 +504,12 @@ export default function MiTallerConfig() {
               </div>
             </form>
           )}
+        </div>
+        <div className="mt-6">
+          <NovedadesTaller />
+        </div>
+        <div className="mt-6">
+          <TramitesTaller />
         </div>
       </main>
     </div>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import SelectorPaquete from "./SelectorPaquete";
+import AvisoCodigo from "./AvisoCodigo";
 import { filaDesdeItemPaquete } from "../lib/paquetes";
 import { apiFetch } from "../api/client";
 import {
@@ -129,6 +130,15 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
       .slice(0, 10);
   }, [vehiculos, busquedaAuto]);
 
+  // Sugerencias de mano de obra mientras se escribe "qué hay que hacer": se busca por la última palabra.
+  const sugerenciasTrabajo = useMemo(() => {
+    const palabra = String(formData.falla_declarada || "").split(/[\s,;+]+/).pop().trim().toLowerCase();
+    if (palabra.length < 3) return [];
+    return catalogoStock
+      .filter((it) => String(it.tipo || "").toUpperCase() === "MANO_DE_OBRA" && String(it.nombre || "").toLowerCase().includes(palabra))
+      .slice(0, 6);
+  }, [formData.falla_declarada, catalogoStock]);
+
   if (!isOpen) return null;
 
   const seleccionarVehiculo = (v) => {
@@ -251,6 +261,18 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
         );
       })
       .slice(0, 6);
+  };
+
+  const elegirTrabajo = (it) => {
+    const actual = String(formData.falla_declarada || "");
+    const sinPalabra = actual.replace(/[^\s,;+]*$/, "").trimEnd();
+    const nuevoTexto = `${sinPalabra}${sinPalabra && !/[,;+]$/.test(sinPalabra) ? "," : ""}${sinPalabra ? " " : ""}${it.nombre}`;
+    const precio = Number(it.precio_venta) || 0;
+    setFormData({
+      ...formData,
+      falla_declarada: nuevoTexto,
+      total_mano_obra: String((Number(formData.total_mano_obra) || 0) + precio || ""),
+    });
   };
 
   const totalRepuestos = repuestos.reduce(
@@ -472,6 +494,20 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
               placeholder="Ej: Service completo 10.000 km + revisión de frenos delanteros"
               className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:bg-white outline-none"
             />
+            {sugerenciasTrabajo.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-1.5" aria-label="Trabajos de tu lista de mano de obra">
+                {sugerenciasTrabajo.map((it) => (
+                  <button
+                    key={it.id}
+                    type="button"
+                    onClick={() => elegirTrabajo(it)}
+                    className="text-[11px] font-bold bg-amber-50 border border-amber-300 text-amber-900 rounded-full px-2.5 py-1 hover:bg-amber-100 cursor-pointer"
+                  >
+                    + {it.nombre}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Repuestos e Insumos conectados al Catálogo */}
@@ -623,6 +659,16 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
                         )}
                       </div>
                     </div>
+
+                    <AvisoCodigo
+                      codigo={rep.codigo}
+                      items={catalogoStock}
+                      onAsociado={(item) => {
+                        setCatalogoStock((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+                        aplicarItemCatalogo(idx, item);
+                      }}
+                      onRecargar={cargarCatalogoStock}
+                    />
 
                     {rep.stock_disponible !== null && (
                       <div className="flex items-center justify-between px-1 text-[10px] font-bold">

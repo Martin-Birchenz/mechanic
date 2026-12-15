@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { apiFetch } from "../../api/client";
+import ImportarStock from "../../components/ImportarStock";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
   Package,
@@ -29,6 +30,21 @@ const PREFIJO_POR_TIPO = {
   LUBRICANTE: "LUB",
   MANO_DE_OBRA: "MO",
 };
+
+// Para comparar códigos se ignoran mayúsculas, espacios, guiones, puntos y apóstrofes:
+// "APB-12", "apb 12" y "APB12" son el mismo código.
+const claveCodigo = (c) => String(c || "").toLowerCase().replace(/[\s\-_.'`´]/g, "");
+
+// Los lectores de código de barras mandan "Enter" al terminar de leer. Dentro de un formulario eso lo
+// guardaba y cerraba antes de tiempo: ahora el Enter solo pasa al campo siguiente.
+function enterPasaAlSiguiente(e) {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const f = e.currentTarget.form;
+  if (!f) return;
+  const campos = Array.from(f.querySelectorAll("input:not([type=hidden]):not([type=file]):not([disabled]), select, textarea"));
+  campos[campos.indexOf(e.currentTarget) + 1]?.focus();
+}
 
 const FORM_INICIAL = {
   tipo: "REPUESTO",
@@ -96,12 +112,19 @@ function generarCodigoSiguiente(items, tipo) {
   return `${prefijo}-${siguiente}`;
 }
 
+// Se vende por debajo de lo que cuesta (solo si ya se cargó el costo).
+const estaBajoCosto = (it) =>
+  (it.tipo || "REPUESTO").toUpperCase() !== "MANO_DE_OBRA" &&
+  Number(it.precio_costo) > 0 &&
+  Number(it.precio_venta) < Number(it.precio_costo);
+
 export default function StockRepuestos() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
   const [notif, setNotif] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const codigoNuevo = new URLSearchParams(window.location.search).get("nuevo_codigo") || "";
+  const [modalOpen, setModalOpen] = useState(Boolean(codigoNuevo));
   const [guardandoNuevo, setGuardandoNuevo] = useState(false);
   const [archivoFoto, setArchivoFoto] = useState(null);
 
@@ -113,17 +136,22 @@ export default function StockRepuestos() {
 
   // Filtros, lector de códigos y densidad ERP
   const [busqueda, setBusqueda] = useState("");
+  const [asociando, setAsociando] = useState(false);
+  const [busquedaAsociar, setBusquedaAsociar] = useState("");
   const [modoEscaneo, setModoEscaneo] = useState(true);
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
   const [soloBajos, setSoloBajos] = useState(false);
+  const [soloBajoCosto, setSoloBajoCosto] = useState(false);
+  const [filtroMarca, setFiltroMarca] = useState("TODAS");
   const [seleccionados, setSeleccionados] = useState([]);
   const inputBusquedaRef = useRef(null);
 
   // Actualización masiva de precios
   const [porcentajeMasivo, setPorcentajeMasivo] = useState("");
   const [aplicandoMasivo, setAplicandoMasivo] = useState(false);
+  const [importando, setImportando] = useState(false);
 
-  const [form, setForm] = useState(FORM_INICIAL);
+  const [form, setForm] = useState(() => ({ ...FORM_INICIAL, codigos_alternativos: codigoNuevo.slice(0, 80) }));
 
   const cargarStock = async () => {
     try {
@@ -425,6 +453,25 @@ export default function StockRepuestos() {
     }
   };
 
+  // ¿Lo escrito parece un código (sin espacios, con algún número)? Entonces ofrecemos cargarlo o asociarlo.
+  const pareceCodigo = (t) => /^[^\s]{4,}$/.test(t) && /\d/.test(t);
+
+  const crearConCodigo = (codigo) => {
+    setForm({ ...FORM_INICIAL, codigo: codigo.slice(0, 80) });
+    setModalOpen(true);
+  };
+
+  // Guarda el código leído como código alternativo de un artículo que ya está cargado (se revisa y se guarda en la edición).
+  const asociarCodigoA = (item, codigo) => {
+    const actuales = obtenerTodosLosCodigos(item).filter((c) => c !== item.codigo);
+    const nuevos = Array.from(new Set([...actuales, codigo])).join(", ");
+    abrirEditarItem(item);
+    setEditForm((prev) => ({ ...prev, codigos_alternativos: nuevos }));
+    setAsociando(false);
+    setBusquedaAsociar("");
+    setBusqueda("");
+  };
+
   const handleKeyDownBusqueda = (e) => {
     if (e.key !== "Enter") return;
     const raw = busqueda.trim();
@@ -432,7 +479,7 @@ export default function StockRepuestos() {
 
     const target = raw.toLowerCase();
     const coincidenciaExacta = items.find((it) =>
-      obtenerTodosLosCodigos(it).some((c) => c.toLowerCase() === target),
+      obtenerTodosLosCodigos(it).some((c) => c.toLowerCase() === target || claveCodigo(c) === claveCodigo(target)),
     );
 
     if (coincidenciaExacta && modoEscaneo) {
@@ -443,17 +490,34 @@ export default function StockRepuestos() {
     }
   };
 
+  // Marcas que existen en el catálogo, para el filtro (sin repetir mayúsculas/minúsculas).
+  const marcas = useMemo(() => {
+    const porClave = new Map();
+    for (const it of items) {
+      const m = String(it.marca || "").trim();
+      if (m && !porClave.has(m.toLowerCase())) porClave.set(m.toLowerCase(), m);
+    }
+    return [...porClave.values()].sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
   const itemsFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return items.filter((it) => {
       const tipoItem = (it.tipo || "REPUESTO").toUpperCase();
       if (filtroTipo !== "TODOS" && tipoItem !== filtroTipo) return false;
+      if (filtroMarca !== "TODAS") {
+        const m = String(it.marca || "").trim().toLowerCase();
+        if (filtroMarca === "__SIN_MARCA__" ? m !== "" : m !== filtroMarca.toLowerCase()) return false;
+      }
       const esBajo =
         tipoItem !== "MANO_DE_OBRA" &&
         Number(it.stock_actual) <= Number(it.stock_minimo);
       if (soloBajos && !esBajo) return false;
+      if (soloBajoCosto && !estaBajoCosto(it)) return false;
       if (!q) return true;
       const todosCodigos = obtenerTodosLosCodigos(it).join(" ").toLowerCase();
+      const qClave = claveCodigo(q);
+      if (qClave.length >= 3 && obtenerTodosLosCodigos(it).some((c) => claveCodigo(c).includes(qClave))) return true;
       return (
         String(it.nombre || "")
           .toLowerCase()
@@ -464,7 +528,7 @@ export default function StockRepuestos() {
         todosCodigos.includes(q)
       );
     });
-  }, [items, busqueda, filtroTipo, soloBajos]);
+  }, [items, busqueda, filtroTipo, filtroMarca, soloBajos, soloBajoCosto]);
 
   const toggleSeleccion = (id) => {
     setSeleccionados((prev) =>
@@ -554,6 +618,56 @@ export default function StockRepuestos() {
     }
   };
 
+  // Si lo escrito parece un código y ningún artículo lo tiene EXACTO, se ofrece cargarlo o asociarlo
+  // (aunque la búsqueda muestre otros resultados que coinciden en parte).
+  const codigoBuscado = busqueda.trim();
+  const hayCodigoExacto = items.some((it) => obtenerTodosLosCodigos(it).some((c) => claveCodigo(c) === claveCodigo(codigoBuscado)));
+  const panelCodigo =
+    pareceCodigo(codigoBuscado) && !hayCodigoExacto ? (
+                              <div className="mt-4 mx-auto max-w-md text-left border-2 border-amber-300 bg-amber-50 rounded-xl p-3 space-y-2">
+                  <p className="text-xs font-black text-stone-900">
+                    Ningún artículo tiene el código «{busqueda.trim()}».
+                  </p>
+                  <p className="text-[11px] font-semibold text-stone-700">
+                    Puede ser un artículo nuevo, o uno que ya cargaste con otro código (por ejemplo el interno o el del proveedor).
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => crearConCodigo(busqueda.trim())} className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-xs font-black cursor-pointer">
+                      Es un artículo nuevo
+                    </button>
+                    <button type="button" onClick={() => { setAsociando((v) => !v); setBusquedaAsociar(""); }} className="px-3 py-1.5 rounded-lg border-2 border-stone-900 text-xs font-black cursor-pointer">
+                      Es un artículo que ya tengo
+                    </button>
+                  </div>
+                  {asociando && (
+                    <div className="space-y-1.5">
+                      <input
+                        aria-label="Buscar artículo para asociar"
+                        value={busquedaAsociar}
+                        onChange={(e) => setBusquedaAsociar(e.target.value)}
+                        placeholder="Buscá por nombre, marca o código interno (ej: APB-12)"
+                        className="w-full border-2 border-stone-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-white"
+                      />
+                      {(() => {
+                        const t = busquedaAsociar.trim().toLowerCase();
+                        if (t.length < 2) return null;
+                        const tc = claveCodigo(t);
+                        return items
+                          .filter((i) => String(i.nombre || "").toLowerCase().includes(t) || String(i.marca || "").toLowerCase().includes(t) || (tc.length >= 2 && obtenerTodosLosCodigos(i).some((c) => claveCodigo(c).includes(tc))))
+                          .slice(0, 5)
+                          .map((i) => (
+                            <button key={i.id} type="button" onClick={() => asociarCodigoA(i, busqueda.trim())} className="w-full text-left px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg hover:bg-amber-100 cursor-pointer flex justify-between gap-2">
+                              <span className="font-bold">{i.nombre}</span>
+                              <span className="font-mono font-semibold text-stone-500">{i.codigo}</span>
+                            </button>
+                          ));
+                      })()}
+                    </div>
+                  )}
+                </div>
+    ) : null;
+
+  const bajoCosto = items.filter(estaBajoCosto);
   const bajosDeStock = items.filter(
     (i) =>
       (i.tipo || "REPUESTO").toUpperCase() !== "MANO_DE_OBRA" &&
@@ -572,6 +686,7 @@ export default function StockRepuestos() {
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
       <AdminNavbar />
+      {importando && <ImportarStock items={items} onListo={cargarStock} onCerrar={() => setImportando(false)} />}
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
         {notif && (
@@ -588,13 +703,31 @@ export default function StockRepuestos() {
           </div>
         )}
 
+        {bajoCosto.length > 0 && (
+          <div role="alert" className="bg-red-100 border-l-4 border-red-600 text-red-950 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+            <span>
+              {bajoCosto.length} {bajoCosto.length === 1 ? "artículo se vende" : "artículos se venden"} por debajo de lo que cuesta
+            </span>
+            <button type="button" onClick={() => setSoloBajoCosto((v) => !v)} className="underline font-black cursor-pointer">
+              {soloBajoCosto ? "Ver todos" : "Ver cuáles son"}
+            </button>
+          </div>
+        )}
+
         {bajosDeStock.length > 0 && (
-          <div className="bg-amber-100 border-l-4 border-amber-600 text-amber-950 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex items-center gap-2">
+          <div className="bg-amber-100 border-l-4 border-amber-600 text-amber-950 px-4 py-2.5 rounded-r-lg text-xs font-extrabold flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
-              Stock bajo ({bajosDeStock.length}):{" "}
-              {bajosDeStock.map((b) => b.nombre).join(", ")}
+              {bajosDeStock.length} {bajosDeStock.length === 1 ? "artículo sin stock o por debajo del mínimo" : "artículos sin stock o por debajo del mínimo"}
             </span>
+            <button
+              type="button"
+              onClick={() => setSoloBajos((v) => !v)}
+              className="underline font-black cursor-pointer"
+            >
+              {soloBajos ? "Ver todos" : "Ver cuáles son"}
+            </button>
           </div>
         )}
 
@@ -609,6 +742,14 @@ export default function StockRepuestos() {
                 individual y ajuste masivo de precios por lote.
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setImportando(true)}
+              className="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer hover:bg-stone-50"
+            >
+              Importar desde Excel
+            </button>
 
             <button
               type="button"
@@ -706,6 +847,21 @@ export default function StockRepuestos() {
               ))}
             </select>
 
+            <select
+              aria-label="Filtrar por marca"
+              value={filtroMarca}
+              onChange={(e) => setFiltroMarca(e.target.value)}
+              className="bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-1.5 font-bold text-stone-800 max-w-[11rem]"
+            >
+              <option value="TODAS">Todas las marcas</option>
+              {marcas.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+              <option value="__SIN_MARCA__">Sin marca</option>
+            </select>
+
             <button
               type="button"
               onClick={() => setSoloBajos((v) => !v)}
@@ -763,9 +919,11 @@ export default function StockRepuestos() {
                 Agregá repuestos, lubricantes o mano de obra, o ajustá los
                 filtros.
               </p>
+              {panelCodigo}
             </div>
           ) : (
             <div className="overflow-x-auto">
+              {panelCodigo && <div className="p-3">{panelCodigo}</div>}
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-stone-200 text-stone-800 text-[11px] uppercase font-black border-b border-stone-300">
@@ -856,6 +1014,9 @@ export default function StockRepuestos() {
                               </span>
                             )}
                             <span>{it.nombre}</span>
+                            {estaBajoCosto(it) && (
+                              <span title={`Cuesta ${Number(it.precio_costo).toLocaleString("es-AR")} y se vende a ${Number(it.precio_venta).toLocaleString("es-AR")}`} className="ml-1.5 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-black align-middle">Bajo costo</span>
+                            )}
                           </div>
                         </td>
                         <td className="py-2 px-3 text-stone-600 font-medium whitespace-nowrap">
@@ -998,6 +1159,7 @@ export default function StockRepuestos() {
                     type="text"
                     placeholder="REP-001"
                     value={form.codigo}
+                    onKeyDown={enterPasaAlSiguiente}
                     onChange={(e) =>
                       setForm({ ...form, codigo: e.target.value.toUpperCase() })
                     }
@@ -1014,6 +1176,7 @@ export default function StockRepuestos() {
                   type="text"
                   placeholder="Ej: 7791234567890, EST-12 (separados por coma)"
                   value={form.codigos_alternativos}
+                  onKeyDown={enterPasaAlSiguiente}
                   onChange={(e) =>
                     setForm({ ...form, codigos_alternativos: e.target.value })
                   }
@@ -1226,6 +1389,7 @@ export default function StockRepuestos() {
                     type="text"
                     placeholder="REP-001"
                     value={editForm.codigo}
+                    onKeyDown={enterPasaAlSiguiente}
                     onChange={(e) =>
                       setEditForm({
                         ...editForm,
@@ -1245,6 +1409,7 @@ export default function StockRepuestos() {
                   type="text"
                   placeholder="Ej: 7791234567890, EST-12 (separados por coma)"
                   value={editForm.codigos_alternativos}
+                  onKeyDown={enterPasaAlSiguiente}
                   onChange={(e) =>
                     setEditForm({
                       ...editForm,

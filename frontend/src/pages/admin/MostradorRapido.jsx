@@ -12,6 +12,9 @@ const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 const normPatente = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const PATENTE_OK = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|\d{3}[A-Z]{3}|[A-Z]\d{3}[A-Z]{3})$/;
 
+// Para comparar códigos se ignoran mayúsculas, espacios, guiones y puntos: "APB-12", "apb 12" y "APB12" son el mismo.
+const claveCodigo = (c) => String(c || "").toLowerCase().replace(/[\s\-_.]/g, "");
+
 function codigosDe(it) {
   const alt = String(it?.codigos_alternativos || "").split(/[,\n;|]+/);
   return [it?.codigo, ...alt].map((c) => String(c || "").trim()).filter(Boolean);
@@ -29,9 +32,13 @@ export default function MostradorRapido() {
   const [falla, setFalla] = useState("");
   const [filas, setFilas] = useState([]);
   const [escaneo, setEscaneo] = useState("");
+  const [pestana, setPestana] = useState("TODO"); // TODO | MANO_DE_OBRA | REPUESTOS
   const [cobro, setCobro] = useState({ monto: "", metodo: "EFECTIVO" });
   const [error, setError] = useState(null);
   const [aviso, setAviso] = useState(null);
+  const [codigoDesconocido, setCodigoDesconocido] = useState("");
+  const [asociando, setAsociando] = useState(false);
+  const [busquedaAsociar, setBusquedaAsociar] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [creada, setCreada] = useState(null);
   const [condicionIva, setCondicionIva] = useState("");
@@ -131,19 +138,66 @@ export default function MostradorRapido() {
   // Para el Enter del lector: solo cuenta cuando hay algo escrito.
   const sugerencias = escaneo.trim() ? listaCatalogo : [];
 
+  const esMO = (i) => String(i.tipo || "").toUpperCase() === "MANO_DE_OBRA";
+  // Catálogo siempre a la vista: por pestaña (mano de obra / repuestos) y filtrado por lo que se escriba o escanee.
+  const catalogoVisible = useMemo(() => {
+    const q = escaneo.trim().toLowerCase();
+    return catalogo
+      .filter((i) => (pestana === "MANO_DE_OBRA" ? esMO(i) : pestana === "REPUESTOS" ? !esMO(i) : true))
+      .filter(
+        (i) =>
+          !q ||
+          String(i.nombre || "").toLowerCase().includes(q) ||
+          String(i.marca || "").toLowerCase().includes(q) ||
+          codigosDe(i).join(" ").toLowerCase().includes(q),
+      )
+      .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+  }, [catalogo, pestana, escaneo]);
+  const cantMO = catalogo.filter(esMO).length;
+
+  const candidatosAsociar = useMemo(() => {
+    const q = busquedaAsociar.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return catalogo
+      .filter((i) => String(i.nombre || "").toLowerCase().includes(q) || String(i.marca || "").toLowerCase().includes(q) || codigosDe(i).join(" ").toLowerCase().includes(q))
+      .slice(0, 5);
+  }, [busquedaAsociar, catalogo]);
+
+  // Guarda el código de barras leído como código alternativo de un artículo que ya está cargado.
+  const asociarCodigo = async (item) => {
+    try {
+      const actuales = String(item.codigos_alternativos || "").split(/[,\n;|]+/).map((c) => c.trim()).filter(Boolean);
+      const nuevos = [...new Set([...actuales, codigoDesconocido])].join(", ");
+      await apiFetch(`/gestion/stock/${item.id}`, { method: "PATCH", body: JSON.stringify({ codigos_alternativos: nuevos }) });
+      setCatalogo((prev) => prev.map((i) => (i.id === item.id ? { ...i, codigos_alternativos: nuevos } : i)));
+      sumarItem({ ...item, codigos_alternativos: nuevos });
+      setEscaneo("");
+      setAviso(null);
+      setCodigoDesconocido("");
+      setAsociando(false);
+      setBusquedaAsociar("");
+      escanerRef.current?.focus();
+    } catch (e) {
+      setAviso(e.message || "No se pudo guardar el código. Pedile a un administrador que lo asocie.");
+    }
+  };
+
   const teclaEscaner = (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
     const q = escaneo.trim().toLowerCase();
     if (!q) return;
-    const exactoItem = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q));
+    const exactoItem = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q || claveCodigo(c) === claveCodigo(q)));
     const elegido = exactoItem || (sugerencias.length === 1 ? sugerencias[0] : null);
     if (elegido) {
       sumarItem(elegido);
       setEscaneo("");
       setAviso(null);
+      setCodigoDesconocido("");
     } else {
       setAviso(`No encontré «${escaneo.trim()}» en el catálogo.`);
+      setCodigoDesconocido(escaneo.trim());
+      setAsociando(false);
     }
   };
 
@@ -257,7 +311,7 @@ export default function MostradorRapido() {
       <AdminNavbar />
       <div className="max-w-3xl mx-auto px-4 pt-6 space-y-4">
         <div>
-          <h1 className="text-xl font-black flex items-center gap-2"><Zap className="w-5 h-5" /> Mostrador rápido</h1>
+          <h1 className="text-xl font-black flex items-center gap-2"><Zap className="w-5 h-5" /> Orden rápida (auto en el taller)</h1>
           <p className="text-xs text-stone-500 font-semibold">Patente, escanear o elegir un paquete, y listo. La orden se crea y el stock se descuenta solo.</p>
         </div>
 
@@ -327,49 +381,72 @@ export default function MostradorRapido() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[220px]">
               <Barcode className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
-              <input ref={escanerRef} aria-label="Escanear código o buscar" value={escaneo} onChange={(e) => { setEscaneo(e.target.value); setAviso(null); }} onKeyDown={teclaEscaner} placeholder="Escaneá un código o buscá un repuesto o servicio" className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg pl-9 pr-3 py-2.5 text-sm font-semibold outline-none" />
+              <input ref={escanerRef} aria-label="Escanear código o buscar" value={escaneo} onChange={(e) => { setEscaneo(e.target.value); setAviso(null); setCodigoDesconocido(""); }} onKeyDown={teclaEscaner} placeholder="Escaneá un código o buscá un repuesto o servicio" className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg pl-9 pr-3 py-2.5 text-sm font-semibold outline-none" />
             </div>
             <SelectorPaquete onElegir={agregarPaquete} />
           </div>
-          {aviso && <p className="text-xs font-bold text-amber-800">{aviso}</p>}
-          {listaCatalogo.length > 0 ? (
-            <div>
-              <p className="text-[11px] font-bold text-stone-500 mb-1">
-                {escaneo.trim() ? `${listaCatalogo.length} coincidencia(s)` : `Todo el catálogo (${listaCatalogo.length})`} · tocá para agregar
-              </p>
-              <ul aria-label="Catálogo" className="border border-stone-200 rounded-lg divide-y divide-stone-100 max-h-64 overflow-y-auto">
-                {listaCatalogo.map((i) => {
-                  const esMO = (i.tipo || "").toUpperCase() === "MANO_DE_OBRA";
-                  const agregado = filas.some((f) => f.stock_item_id === i.id);
-                  return (
-                    <li key={i.id}>
-                      <button type="button" onClick={() => { sumarItem(i); setEscaneo(""); escanerRef.current?.focus(); }} className="w-full text-left px-3 py-2 text-xs hover:bg-amber-50 flex justify-between gap-2 cursor-pointer">
-                        <span className="font-bold">
-                          {i.nombre}{i.marca ? ` (${i.marca})` : ""}
-                          {esMO && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}
-                          {agregado && <span className="ml-1 text-[10px] font-extrabold text-emerald-700">agregado</span>}
-                          {i.codigo && <span className="ml-2 font-mono font-semibold text-stone-500">{i.codigo}</span>}
-                        </span>
-                        <span className="font-mono whitespace-nowrap">
-                          {!esMO && <span className={`mr-2 ${Number(i.stock_actual) <= 0 ? "text-red-700 font-bold" : "text-stone-500"}`}>stock {Number(i.stock_actual) || 0}</span>}
-                          {pesos(i.precio_venta)}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : (
-            catalogo.length > 0 && escaneo.trim() && <p className="text-xs font-semibold text-stone-500">Nada coincide con «{escaneo.trim()}».</p>
+          {aviso && (
+            <p className="text-xs font-bold text-amber-800">
+              {aviso}
+              {codigoDesconocido && (
+                <>
+                  {" "}
+                  <Link to={`/admin/stock?nuevo_codigo=${encodeURIComponent(codigoDesconocido)}`} className="underline font-black text-stone-900">
+                    Cargarlo como artículo nuevo
+                  </Link>
+                  {" · "}
+                  <button type="button" onClick={() => { setAsociando(true); setBusquedaAsociar(""); }} className="underline font-black text-stone-900 cursor-pointer">
+                    Es un artículo que ya tengo
+                  </button>
+                </>
+              )}
+            </p>
           )}
+          {asociando && codigoDesconocido && (
+            <div className="border-2 border-amber-300 bg-amber-50 rounded-lg p-2 space-y-1.5">
+              <p className="text-xs font-bold text-stone-800">Buscá el artículo y tocalo: queda guardado el código «{codigoDesconocido}» y la próxima vez el lector lo encuentra solo.</p>
+              <input aria-label="Buscar artículo para asociar" value={busquedaAsociar} onChange={(e) => setBusquedaAsociar(e.target.value)} placeholder="Nombre, marca o código interno (ej: APB-12)" className="w-full border-2 border-stone-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-white" />
+              {candidatosAsociar.map((i) => (
+                <button key={i.id} type="button" onClick={() => asociarCodigo(i)} className="w-full text-left px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg hover:bg-amber-100 cursor-pointer flex justify-between gap-2">
+                  <span className="font-bold">{i.nombre}{i.marca ? ` · ${i.marca}` : ""}</span>
+                  <span className="font-mono font-semibold text-stone-500">{i.codigo}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex gap-1.5 text-xs font-extrabold" role="tablist" aria-label="Qué mostrar">
+            {[["TODO", `Todo (${catalogo.length})`], ["MANO_DE_OBRA", `Mano de obra (${cantMO})`], ["REPUESTOS", `Repuestos (${catalogo.length - cantMO})`]].map(([id, etiqueta]) => (
+              <button key={id} type="button" role="tab" aria-selected={pestana === id} onClick={() => setPestana(id)} className={`px-3 py-1.5 rounded-lg border cursor-pointer ${pestana === id ? "bg-stone-900 text-amber-400 border-stone-900" : "bg-white border-stone-300"}`}>
+                {etiqueta}
+              </button>
+            ))}
+          </div>
+          <ul aria-label="Catálogo" className="border border-stone-200 rounded-lg divide-y divide-stone-100 max-h-64 overflow-y-auto">
+            {catalogoVisible.length === 0 && <li className="px-3 py-3 text-xs font-semibold text-stone-500">No hay nada con eso en {pestana === "MANO_DE_OBRA" ? "mano de obra" : pestana === "REPUESTOS" ? "repuestos" : "el catálogo"}.</li>}
+            {catalogoVisible.map((i) => (
+              <li key={i.id}>
+                <button type="button" onClick={() => { sumarItem(i); setEscaneo(""); setAviso(null); escanerRef.current?.focus(); }} className="w-full text-left px-3 py-2 text-xs hover:bg-amber-50 flex justify-between gap-2 cursor-pointer">
+                  <span className="font-bold">
+                    {i.nombre}{i.marca ? ` (${i.marca})` : ""}
+                    {esMO(i) && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}
+                    {i.codigo && <span className="ml-2 font-mono font-semibold text-stone-500">{i.codigo}</span>}
+                  </span>
+                  <span className="flex items-center gap-3 shrink-0">
+                    {!esMO(i) && <span className={`text-[11px] font-bold ${Number(i.stock_actual) <= 0 ? "text-red-700" : "text-stone-500"}`}>Stock {Number(i.stock_actual) || 0}</span>}
+                    <span className="font-mono">{pesos(i.precio_venta)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
 
-          <div className="space-y-1.5">
+          <div className="mt-6 space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50/60 p-3" aria-label="Lo que elegiste">
+            <h3 className="text-xs font-black text-stone-900">Lo que elegiste{filas.length > 0 ? ` (${filas.length})` : ""}</h3>
             {filas.length === 0 && <p className="text-xs font-semibold text-stone-500">Todavía no hay nada. Escaneá un repuesto, buscá un servicio o elegí un paquete.</p>}
             {filas.map((f, idx) => {
               const sinStock = f.stock_disponible !== null && Number(f.cantidad) > Number(f.stock_disponible);
               return (
-                <div key={f.stock_item_id} className="flex items-center gap-2 text-xs">
+                <div key={f.stock_item_id} className="flex items-center gap-2 text-xs bg-white border border-stone-200 rounded-lg px-2 py-1.5">
                   <div className="flex-1">
                     <div className="font-bold">{f.descripcion}{f.tipo === "MANO_DE_OBRA" && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}</div>
                     {sinStock && <div className="text-[11px] font-bold text-red-700">Hay {f.stock_disponible} en stock (se descuenta igual)</div>}

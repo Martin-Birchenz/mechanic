@@ -741,7 +741,7 @@ export default function CajaDiaria() {
                             ? `Patente ${pago.patente}`
                             : `Orden #${pago.orden_id}`
                           : pago.patente
-                            ? `Mostrador · ${pago.patente}`
+                            ? `Orden rápida · ${pago.patente}`
                             : "Venta de mostrador"}
                         {pago.cliente_nombre ? ` — ${pago.cliente_nombre}` : ""}
                       </p>
