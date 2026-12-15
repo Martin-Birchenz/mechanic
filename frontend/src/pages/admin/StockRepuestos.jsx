@@ -31,6 +31,10 @@ const PREFIJO_POR_TIPO = {
   MANO_DE_OBRA: "MO",
 };
 
+// Para comparar códigos se ignoran mayúsculas, espacios, guiones, puntos y apóstrofes:
+// "APB-12", "apb 12" y "APB12" son el mismo código.
+const claveCodigo = (c) => String(c || "").toLowerCase().replace(/[\s\-_.'`´]/g, "");
+
 // Los lectores de código de barras mandan "Enter" al terminar de leer. Dentro de un formulario eso lo
 // guardaba y cerraba antes de tiempo: ahora el Enter solo pasa al campo siguiente.
 function enterPasaAlSiguiente(e) {
@@ -132,6 +136,8 @@ export default function StockRepuestos() {
 
   // Filtros, lector de códigos y densidad ERP
   const [busqueda, setBusqueda] = useState("");
+  const [asociando, setAsociando] = useState(false);
+  const [busquedaAsociar, setBusquedaAsociar] = useState("");
   const [modoEscaneo, setModoEscaneo] = useState(true);
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
   const [soloBajos, setSoloBajos] = useState(false);
@@ -447,6 +453,25 @@ export default function StockRepuestos() {
     }
   };
 
+  // ¿Lo escrito parece un código (sin espacios, con algún número)? Entonces ofrecemos cargarlo o asociarlo.
+  const pareceCodigo = (t) => /^[^\s]{4,}$/.test(t) && /\d/.test(t);
+
+  const crearConCodigo = (codigo) => {
+    setForm({ ...FORM_INICIAL, codigo: codigo.slice(0, 80) });
+    setModalOpen(true);
+  };
+
+  // Guarda el código leído como código alternativo de un artículo que ya está cargado (se revisa y se guarda en la edición).
+  const asociarCodigoA = (item, codigo) => {
+    const actuales = obtenerTodosLosCodigos(item).filter((c) => c !== item.codigo);
+    const nuevos = Array.from(new Set([...actuales, codigo])).join(", ");
+    abrirEditarItem(item);
+    setEditForm((prev) => ({ ...prev, codigos_alternativos: nuevos }));
+    setAsociando(false);
+    setBusquedaAsociar("");
+    setBusqueda("");
+  };
+
   const handleKeyDownBusqueda = (e) => {
     if (e.key !== "Enter") return;
     const raw = busqueda.trim();
@@ -454,7 +479,7 @@ export default function StockRepuestos() {
 
     const target = raw.toLowerCase();
     const coincidenciaExacta = items.find((it) =>
-      obtenerTodosLosCodigos(it).some((c) => c.toLowerCase() === target),
+      obtenerTodosLosCodigos(it).some((c) => c.toLowerCase() === target || claveCodigo(c) === claveCodigo(target)),
     );
 
     if (coincidenciaExacta && modoEscaneo) {
@@ -491,6 +516,8 @@ export default function StockRepuestos() {
       if (soloBajoCosto && !estaBajoCosto(it)) return false;
       if (!q) return true;
       const todosCodigos = obtenerTodosLosCodigos(it).join(" ").toLowerCase();
+      const qClave = claveCodigo(q);
+      if (qClave.length >= 3 && obtenerTodosLosCodigos(it).some((c) => claveCodigo(c).includes(qClave))) return true;
       return (
         String(it.nombre || "")
           .toLowerCase()
@@ -843,6 +870,49 @@ export default function StockRepuestos() {
                 Agregá repuestos, lubricantes o mano de obra, o ajustá los
                 filtros.
               </p>
+              {pareceCodigo(busqueda.trim()) && (
+                <div className="mt-4 mx-auto max-w-md text-left border-2 border-amber-300 bg-amber-50 rounded-xl p-3 space-y-2">
+                  <p className="text-xs font-black text-stone-900">
+                    Ningún artículo tiene el código «{busqueda.trim()}».
+                  </p>
+                  <p className="text-[11px] font-semibold text-stone-700">
+                    Puede ser un artículo nuevo, o uno que ya cargaste con otro código (por ejemplo el interno o el del proveedor).
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => crearConCodigo(busqueda.trim())} className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-xs font-black cursor-pointer">
+                      Es un artículo nuevo
+                    </button>
+                    <button type="button" onClick={() => { setAsociando((v) => !v); setBusquedaAsociar(""); }} className="px-3 py-1.5 rounded-lg border-2 border-stone-900 text-xs font-black cursor-pointer">
+                      Es un artículo que ya tengo
+                    </button>
+                  </div>
+                  {asociando && (
+                    <div className="space-y-1.5">
+                      <input
+                        aria-label="Buscar artículo para asociar"
+                        value={busquedaAsociar}
+                        onChange={(e) => setBusquedaAsociar(e.target.value)}
+                        placeholder="Buscá por nombre, marca o código interno (ej: APB-12)"
+                        className="w-full border-2 border-stone-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-white"
+                      />
+                      {(() => {
+                        const t = busquedaAsociar.trim().toLowerCase();
+                        if (t.length < 2) return null;
+                        const tc = claveCodigo(t);
+                        return items
+                          .filter((i) => String(i.nombre || "").toLowerCase().includes(t) || String(i.marca || "").toLowerCase().includes(t) || (tc.length >= 2 && obtenerTodosLosCodigos(i).some((c) => claveCodigo(c).includes(tc))))
+                          .slice(0, 5)
+                          .map((i) => (
+                            <button key={i.id} type="button" onClick={() => asociarCodigoA(i, busqueda.trim())} className="w-full text-left px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg hover:bg-amber-100 cursor-pointer flex justify-between gap-2">
+                              <span className="font-bold">{i.nombre}</span>
+                              <span className="font-mono font-semibold text-stone-500">{i.codigo}</span>
+                            </button>
+                          ));
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
