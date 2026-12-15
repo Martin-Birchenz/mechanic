@@ -12,6 +12,9 @@ const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 const normPatente = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const PATENTE_OK = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|\d{3}[A-Z]{3}|[A-Z]\d{3}[A-Z]{3})$/;
 
+// Para comparar códigos se ignoran mayúsculas, espacios, guiones y puntos: "APB-12", "apb 12" y "APB12" son el mismo.
+const claveCodigo = (c) => String(c || "").toLowerCase().replace(/[\s\-_.]/g, "");
+
 function codigosDe(it) {
   const alt = String(it?.codigos_alternativos || "").split(/[,\n;|]+/);
   return [it?.codigo, ...alt].map((c) => String(c || "").trim()).filter(Boolean);
@@ -181,7 +184,7 @@ export default function MostradorRapido() {
     e.preventDefault();
     const q = escaneo.trim().toLowerCase();
     if (!q) return;
-    const exactoItem = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q));
+    const exactoItem = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q || claveCodigo(c) === claveCodigo(q)));
     const elegido = exactoItem || (sugerencias.length === 1 ? sugerencias[0] : null);
     if (elegido) {
       sumarItem(elegido);
