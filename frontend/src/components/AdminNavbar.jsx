@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api/client";
@@ -78,11 +78,18 @@ const GRUPOS = [
   },
 ];
 
+// Cada pantalla dibuja su propio menú, así que al cambiar de pantalla el menú se arma de cero.
+// Se recuerda hasta dónde estaba bajado para que no vuelva siempre al principio.
+let scrollMenuGuardado = 0;
+
 export default function AdminNavbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [nombreOperado, setNombreOperado] = useState(null);
+  const restaurarScroll = useCallback((el) => {
+    if (el) el.scrollTop = scrollMenuGuardado;
+  }, []);
 
   // El SuperAdmin puede "gestionar" el taller de un cliente: ahí los datos son de ese
   // taller, así que el menú tiene que mostrar SU nombre y no el del propio SuperAdmin.
@@ -228,6 +235,8 @@ export default function AdminNavbar() {
     <>
       {/* Menú lateral (pantallas grandes) */}
       <aside
+        ref={restaurarScroll}
+        onScroll={(e) => { scrollMenuGuardado = e.currentTarget.scrollTop; }}
         aria-label="Menú principal"
         className="hidden xl:flex fixed left-0 top-0 bottom-0 w-60 z-40 flex-col bg-white border-r border-stone-200 px-3.5 pt-5 pb-4 overflow-y-auto"
       >

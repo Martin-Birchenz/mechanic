@@ -427,11 +427,10 @@ function TabLista({ proveedor, lineas, resumen, sinCosto, onCambio }) {
             {marcas.map((m) => <span key={m} className="px-2 py-1 rounded-md bg-stone-100 border border-stone-200">{m}</span>)}
           </div>
           {ivaSinDefinir && <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">No está definido si estos precios traen IVA. Al subir la lista de nuevo, el sistema te lo pregunta.</p>}
-          {sinCosto > 0 && (
-            <p className="text-xs font-bold text-stone-700 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2">
-              {sinCosto.toLocaleString("es-AR")} artículos de tu stock no tienen costo. <Link to="/admin/lista-proveedores" className="underline font-black">Completar costos con las listas</Link>
-            </p>
-          )}
+          <p className="text-xs font-bold text-stone-700 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2">
+            {sinCosto > 0 ? `${sinCosto.toLocaleString("es-AR")} artículos de tu stock no tienen costo. ` : "Para que tus artículos tomen el costo de esta lista, vinculalos con su stock. "}
+            <Link to="/admin/lista-proveedores" className="underline font-black">Vincular con mi stock y traer costos</Link>
+          </p>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
             <input aria-label="Buscar en la lista" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por código o nombre en esta lista..." className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-2 text-xs font-semibold" />
