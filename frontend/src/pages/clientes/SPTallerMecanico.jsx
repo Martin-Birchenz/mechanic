@@ -29,9 +29,11 @@ const CONTACTO = {
 };
 
 const TALLER = "SP Taller Mecánico";
+// WhatsApp del taller (el que usarían para avisar a sus clientes).
+const WHATSAPP_TALLER = "+54 9 3434 808173";
 
 const PASOS_ORDEN = [
-  { clave: "recibido", corto: "Recibido", mensaje: "Recibimos su Volkswagen Fox (HNW 461). Ya lo estamos revisando." },
+  { clave: "recibido", corto: "Recibido", mensaje: "Recibimos su Volkswagen Fox (AA 417 BK). Ya lo estamos revisando." },
   { clave: "diagnostico", corto: "Scanner", mensaje: "Hicimos el diagnóstico con scanner de su Fox. En un rato le pasamos el presupuesto." },
   { clave: "repuesto", corto: "Repuestos", mensaje: "Su Fox espera el termostato nuevo. Puede ver cómo viene el trabajo desde este link." },
   { clave: "reparacion", corto: "En taller", mensaje: "Su Fox ya está en reparación. Le dejamos una foto del trabajo en su link." },
@@ -55,8 +57,8 @@ const TRABAJOS = [
 ];
 
 const RECORDATORIOS_INICIALES = [
-  { id: 1, vehiculo: "Peugeot RCZ", patente: "KLL 951", motivo: "cambio de aceite y filtros", km: "90.000 km", fecha: "esta semana" },
-  { id: 2, vehiculo: "Volkswagen Fox", patente: "HNW 461", motivo: "cambio de líquido refrigerante", km: "120.000 km", fecha: "en 10 días" },
+  { id: 1, vehiculo: "Peugeot RCZ", patente: "AC 902 TR", motivo: "cambio de aceite y filtros", km: "90.000 km", fecha: "esta semana" },
+  { id: 2, vehiculo: "Volkswagen Fox", patente: "AA 417 BK", motivo: "cambio de líquido refrigerante", km: "120.000 km", fecha: "en 10 días" },
   { id: 3, vehiculo: "Fiat Palio", patente: "AB 123 CD", motivo: "cambio de aceite y filtros", km: "60.000 km", fecha: "en 3 semanas" },
 ];
 
@@ -107,7 +109,7 @@ function OrdenDemo() {
           <h3 className="mt-1 sp-titulo text-[30px] font-extrabold leading-none">Volkswagen Fox</h3>
           <p className="mt-1 text-sm text-[#55627a]">Cambio de termostato y refrigerante</p>
         </div>
-        <Patente valor="HNW 461" />
+        <Patente valor="AA 417 BK" />
       </div>
 
       <div className="mt-6">
@@ -135,7 +137,7 @@ function OrdenDemo() {
       <div className="mt-5 rounded-2xl bg-[#E2EAF8] p-3.5">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-[#2f4a7d]">
           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-          Mensaje que sale por WhatsApp
+          Mensaje que sale desde {WHATSAPP_TALLER}
         </p>
         <p key={actual.clave} className="sp-pop mt-2 rounded-xl rounded-tl-sm bg-white px-3.5 py-2.5 text-[15px] leading-snug shadow-sm">{actual.mensaje}</p>
       </div>
@@ -177,7 +179,7 @@ function Presupuesto() {
       <img src={fotoRcz} alt="Peugeot RCZ gris en el taller" className="mx-auto w-full max-w-[300px] rounded-[18px] object-cover shadow-[0_20px_50px_-20px_rgba(11,18,32,0.6)]" />
       <div>
         <div className="flex flex-wrap items-center gap-3">
-          <Patente valor="KLL 951" chica />
+          <Patente valor="AC 902 TR" chica />
           <p className="font-semibold">Peugeot RCZ <span className="font-normal text-[#55627a]">· presupuesto</span></p>
         </div>
         <ul className="mt-5 divide-y divide-[#cfd8ea] border-y border-[#cfd8ea]">
@@ -373,7 +375,7 @@ export default function SPTallerMecanico() {
             </div>
             <div id="probar" className="scroll-mt-6">
               <OrdenDemo />
-              <p className="mt-3 text-center text-sm text-[#9fb0cf]">Ejemplo con el Fox de sus fotos. Toque el botón para avanzar la orden.</p>
+              <p className="mt-3 text-center text-sm text-[#9fb0cf]">Ejemplo con un Fox como el de sus fotos. Toque el botón para avanzar la orden.</p>
             </div>
           </div>
         </div>
@@ -466,7 +468,7 @@ export default function SPTallerMecanico() {
       </main>
 
       <footer className="border-t border-[#cfd8ea] px-4 py-8 text-center text-sm text-[#55627a]">
-        Propuesta de GestorCar preparada para {TALLER}, Alem 170, Paraná. Los vehículos son los de las fotos del taller; los importes y mensajes son ejemplos.
+        Propuesta de GestorCar preparada para {TALLER}, Alem 170, Paraná. Las fotos son de su taller (con las patentes tapadas); las patentes, importes y mensajes de los ejemplos son inventados.
       </footer>
     </div>
   );
