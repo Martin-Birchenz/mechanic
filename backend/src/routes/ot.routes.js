@@ -7,6 +7,7 @@ const {
 } = require("../middlewares/auth.middleware");
 const {
   crearOTSchema,
+  editarOTSchema,
   cambiarEstadoSchema,
   registrarPagoSchema,
 } = require("../schemas/ot.schema");
@@ -22,6 +23,12 @@ router.post("/", validate(crearOTSchema), auditar("CREAR", "orden", {
   detalle: (req) => ({ vehiculo_id: req.body?.vehiculo_id }),
 }), (req, res, next) =>
   controller.crear(req, res, next),
+);
+
+router.patch("/:id", validate(editarOTSchema), auditar("EDITAR", "orden", {
+  detalle: (req) => ({ campos: Object.keys(req.body || {}) }),
+}), (req, res, next) =>
+  controller.editar(req, res, next),
 );
 
 router.get("/:id", (req, res, next) => controller.obtenerPorId(req, res, next));

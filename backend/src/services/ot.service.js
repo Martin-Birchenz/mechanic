@@ -16,6 +16,17 @@ class OTService {
     });
   }
 
+  async editarOrden(tallerId, ordenId, data) {
+    const repuestos = Array.isArray(data?.repuestos)
+      ? data.repuestos.map((r) => ({
+          ...r,
+          codigo: r?.codigo ? String(r.codigo).trim() : null,
+          stock_item_id: r?.stock_item_id ? Number(r.stock_item_id) : null,
+        }))
+      : undefined;
+    return await otRepository.actualizarOTTransaccional(tallerId, ordenId, { ...data, repuestos });
+  }
+
   async obtenerDetalle(tallerId, ordenId) {
     const orden = await otRepository.findById(tallerId, ordenId);
     if (!orden) {

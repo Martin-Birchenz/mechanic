@@ -4,6 +4,7 @@ import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import NuevaOTModal from "../../components/NuevaOTModal";
+import EditarOTModal from "../../components/EditarOTModal";
 import { abrirImpresion, htmlRecibo, htmlLineasIva, dinero } from "../../lib/imprimir";
 import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
 import {
@@ -97,6 +98,7 @@ export default function OrdenesTrabajo() {
 
   // Modal de detalle / repuestos / ARCA de la orden
   const [detalleOT, setDetalleOT] = useState(null);
+  const [editandoOT, setEditandoOT] = useState(false);
   const [cbteTipo, setCbteTipo] = useState(11); // 11: Factura C | 6: Factura B | 1: Factura A
   const [docTipo, setDocTipo] = useState(99); // 99: Cons. Final | 80: CUIT | 96: DNI
   const [docNro, setDocNro] = useState("0");
@@ -1222,6 +1224,13 @@ export default function OrdenesTrabajo() {
               <p className="text-stone-600 mt-0.5">
                 {detalleOT.falla_declarada || "Sin falla declarada"}
               </p>
+              {comprobanteArca ? (
+                <p className="mt-1.5 text-[11px] font-bold text-stone-500">Orden facturada: no se puede editar (para corregirla, nota de crédito).</p>
+              ) : (
+                <button type="button" onClick={() => setEditandoOT(true)} className="mt-2 text-[11px] font-black border border-stone-300 hover:border-stone-900 rounded-lg px-3 py-1.5 cursor-pointer">
+                  Editar orden
+                </button>
+              )}
             </div>
 
             <div className="border border-stone-200 rounded-xl overflow-hidden">
@@ -1642,6 +1651,19 @@ export default function OrdenesTrabajo() {
             )}
           </div>
         </div>
+      )}
+
+      {editandoOT && detalleOT && (
+        <EditarOTModal
+          key={detalleOT.id}
+          orden={detalleOT}
+          onClose={() => setEditandoOT(false)}
+          onGuardada={async () => {
+            setEditandoOT(false);
+            await loadOrdenes();
+            await abrirDetalleOT(detalleOT);
+          }}
+        />
       )}
 
       <NuevaOTModal
