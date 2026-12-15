@@ -15,6 +15,7 @@ import StockRepuestos from "./pages/admin/StockRepuestos";
 import ManoDeObra from "./pages/admin/ManoDeObra";
 import PaquetesServicio from "./pages/admin/PaquetesServicio";
 import ListaProveedores from "./pages/admin/ListaProveedores";
+import Proveedores from "./pages/admin/Proveedores";
 import ImportarDatos from "./pages/admin/ImportarDatos";
 import MostradorRapido from "./pages/admin/MostradorRapido";
 import RecordatoriosService from "./pages/admin/RecordatoriosService";
@@ -91,6 +92,7 @@ export default function App() {
             <Route path="/admin/stock" element={<StockRepuestos />} />
             <Route path="/admin/mano-de-obra" element={<ManoDeObra />} />
             <Route path="/admin/paquetes" element={<PaquetesServicio />} />
+            <Route path="/admin/proveedores" element={<Proveedores />} />
             <Route path="/admin/lista-proveedores" element={<ListaProveedores />} />
             <Route path="/admin/importar" element={<ImportarDatos />} />
             <Route path="/admin/mostrador" element={<MostradorRapido />} />

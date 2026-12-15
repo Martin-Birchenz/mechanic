@@ -6,13 +6,13 @@ import { Upload, AlertCircle, CheckCircle2 } from "lucide-react";
 const LOTE = 300;
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
 
-export default function ImportarLista({ onListo }) {
+export default function ImportarLista({ onListo, proveedorFijo = null }) {
   const [archivo, setArchivo] = useState(null); // { nombre, filas, analisis }
   const [error, setError] = useState(null);
   const [leyendo, setLeyendo] = useState(false);
   const [proveedor, setProveedor] = useState("");
   const [agenda, setAgenda] = useState([]); // proveedores cargados en Compras
-  const [proveedorId, setProveedorId] = useState(""); // "" = escribir otro nombre
+  const [proveedorId, setProveedorId] = useState(proveedorFijo ? String(proveedorFijo.id) : ""); // "" = escribir otro nombre
   const [mapa, setMapa] = useState({});
   const [marcaFija, setMarcaFija] = useState("");
   const [iva, setIva] = useState(""); // "", SI, NO
@@ -25,7 +25,7 @@ export default function ImportarLista({ onListo }) {
     apiFetch("/gestion/proveedores").then((r) => vivo && setAgenda(r.data || [])).catch(() => {});
     return () => { vivo = false; };
   }, []);
-  const elegido = agenda.find((p) => String(p.id) === String(proveedorId));
+  const elegido = proveedorFijo ? { id: proveedorFijo.id, nombre: proveedorFijo.nombre } : agenda.find((p) => String(p.id) === String(proveedorId));
   const nombreProveedor = elegido ? elegido.nombre : proveedor.trim();
 
   const elegirArchivo = async (e) => {
@@ -101,7 +101,7 @@ export default function ImportarLista({ onListo }) {
   return (
     <section className="bg-white border border-stone-300 rounded-xl p-4 space-y-3" aria-label="Importar lista">
       <div>
-        <h2 className="text-sm font-black">Importar una lista de un proveedor</h2>
+        <h2 className="text-sm font-black">{proveedorFijo ? "Subir una lista nueva" : "Importar una lista de un proveedor"}</h2>
         <p className="text-xs text-stone-500 font-semibold">Subí el Excel que te manda el proveedor. Antes de guardar nada te muestro qué entendí.</p>
       </div>
 
@@ -121,19 +121,23 @@ export default function ImportarLista({ onListo }) {
         <div className="space-y-3">
           <p className="text-xs font-bold text-stone-700">Archivo: {archivo.nombre} · {archivo.filas.length.toLocaleString("es-AR")} filas leídas</p>
           <div className="grid gap-3 sm:grid-cols-2">
+            {proveedorFijo ? (
+              <p className="text-xs font-bold text-stone-700 self-end pb-2">Proveedor: <span className="font-black">{proveedorFijo.nombre}</span></p>
+            ) : (
             <div className="space-y-1.5">
-              <label className="text-[11px] font-extrabold text-stone-600 block">
-                Proveedor
-                <select aria-label="Proveedor" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} className="mt-0.5 w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold bg-white">
-                  <option value="">{agenda.length ? "Otro (escribir el nombre)..." : "Escribir el nombre..."}</option>
-                  {agenda.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                </select>
-              </label>
-              {!elegido && (
-                <input aria-label="Nombre del proveedor" value={proveedor} onChange={(e) => setProveedor(e.target.value)} placeholder="Ej: Auto Náutica" className="w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold" />
-              )}
-              <p className="text-[10px] font-semibold text-stone-500">Los proveedores se cargan en Compras. Si lo elegís de acá, la lista queda unida a él.</p>
-            </div>
+                <label className="text-[11px] font-extrabold text-stone-600 block">
+                  Proveedor
+                  <select aria-label="Proveedor" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} className="mt-0.5 w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold bg-white">
+                    <option value="">{agenda.length ? "Otro (escribir el nombre)..." : "Escribir el nombre..."}</option>
+                    {agenda.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                  </select>
+                </label>
+                {!elegido && (
+                  <input aria-label="Nombre del proveedor" value={proveedor} onChange={(e) => setProveedor(e.target.value)} placeholder="Ej: Auto Náutica" className="w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold" />
+                )}
+                <p className="text-[10px] font-semibold text-stone-500">Los proveedores se cargan en la pantalla Proveedores. Si lo elegís de acá, la lista queda unida a él.</p>
+              </div>
+            )}
             {colSelect("precio", "¿Qué precio usar?", { soloNumericas: true })}
             {colSelect("codigo", "Columna del código")}
             {colSelect("descripcion", "Columna de la descripción")}

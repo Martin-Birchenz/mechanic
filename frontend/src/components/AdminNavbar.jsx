@@ -21,7 +21,7 @@ import {
   X,
   FileText,
   History,
-  ClipboardList,
+  ShoppingCart,
   FileSpreadsheet,
   Contact,
   MessageCircle,
@@ -54,7 +54,6 @@ const GRUPOS = [
     titulo: "Inventario",
     items: [
       { to: "/admin/stock", label: "Stock", icon: Package },
-      { to: "/admin/lista-proveedores", label: "Listas de precios", icon: ClipboardList, adminOnly: true },
       { to: "/admin/paquetes", label: "Paquetes de servicio", icon: Boxes },
       { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
     ],
@@ -65,7 +64,8 @@ const GRUPOS = [
       { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
       { to: "/admin/gastos-fijos", label: "Gastos fijos", icon: Receipt, adminOnly: true },
       { to: "/admin/estadisticas", label: "Estadísticas", icon: BarChart3, adminOnly: true },
-      { to: "/admin/compras-ventas", label: "Compras y cuentas", icon: Truck, adminOnly: true },
+      { to: "/admin/proveedores", label: "Proveedores", icon: Truck, adminOnly: true },
+      { to: "/admin/compras-ventas", label: "Compras y cuentas", icon: ShoppingCart, adminOnly: true },
     ],
   },
   {

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import { fechaCorta } from "../../lib/imprimir";
@@ -49,6 +50,8 @@ function extraerCodigosItem(item) {
 
 export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
   const [tab, setTab] = useState(tabInicial);
+  const [params] = useSearchParams();
+  const proveedorDeLaFicha = params.get("proveedor"); // viene de la ficha de un proveedor
   // Con tabInicial="VENTAS" la pantalla es solo "Venta mostrador"; si no, es "Compras y cuentas".
   const soloVenta = tabInicial === "VENTAS"; // COMPRAS | PROVEEDORES | CTA_CTE | VENTAS
   const [busqueda, setBusqueda] = useState("");
@@ -169,6 +172,10 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
         Array.isArray(resProv.value?.data)
       ) {
         setProveedores(resProv.value.data);
+        // Si se llegó desde la ficha de un proveedor, la compra ya queda a su nombre.
+        if (proveedorDeLaFicha && resProv.value.data.some((p) => String(p.id) === proveedorDeLaFicha)) {
+          setCompraForm((prev) => (prev.proveedor_id ? prev : { ...prev, proveedor_id: proveedorDeLaFicha }));
+        }
       }
       if (
         resCompras.status === "fulfilled" &&
@@ -196,7 +203,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
     } finally {
       setLoading(false);
     }
-  }, [cargarMovimientosCtaCte]);
+  }, [cargarMovimientosCtaCte, proveedorDeLaFicha]);
 
   useEffect(() => {
     cargarDatos();
