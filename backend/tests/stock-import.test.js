@@ -95,6 +95,11 @@ test("importar stock: crea, actualiza solo lo pedido y aísla talleres", async (
     r = await call({ items: [{ codigo: "ABC1", nombre: "x", stock_actual: 50 }, { codigo: "NEW1", nombre: "x" }], actualizar: { stock_actual: true } });
     assert.equal(STOCK[0].stock_actual, 50); assert.equal(nuevo.stock_actual, 3, "sin dato en el archivo no se pisa");
 
+    // stock negativo (venía así del sistema anterior): no frena el lote, se carga en 0
+    r = await call({ items: [{ codigo: "NEG1", nombre: "Con stock negativo", stock_actual: -3 }, { codigo: "OK1", nombre: "Normal", stock_actual: 2 }] });
+    assert.equal(r.status, 200); assert.equal(r.body.data.creados, 2);
+    assert.equal(STOCK.find((x) => x.codigo === "NEG1").stock_actual, 0);
+
     // un código repetido en el lote queda una sola vez (el último)
     r = await call({ items: [{ codigo: "DUP", nombre: "primero" }, { codigo: "dup", nombre: "segundo", precio_venta: 1 }] });
     assert.deepEqual(r.body.data, { creados: 1, actualizados: 0, sin_cambios: 0 });
