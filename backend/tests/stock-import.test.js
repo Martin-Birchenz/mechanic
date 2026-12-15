@@ -80,14 +80,14 @@ test("importar stock: crea, actualiza solo lo pedido y aísla talleres", async (
 
     // existente SIN pedir actualizar: no se toca; nuevo: se crea con todo
     let r = await call({ items: [{ codigo: "abc1", nombre: "Filtro NUEVO nombre", precio_venta: 999, stock_actual: 50 }, NUEVO] });
-    assert.equal(r.status, 200); assert.deepEqual(r.body.data, { creados: 1, actualizados: 0 });
+    assert.equal(r.status, 200); assert.deepEqual(r.body.data, { creados: 1, actualizados: 0, sin_cambios: 1 });
     assert.equal(STOCK[0].precio_venta, 200); assert.equal(STOCK[0].stock_actual, 5);
     const nuevo = STOCK.find((s) => s.codigo === "NEW1");
     assert.equal(nuevo.taller_id, 4); assert.equal(nuevo.tipo, "LUBRICANTE"); assert.equal(nuevo.stock_actual, 3);
 
     // actualizar SOLO precio de venta: el stock no se pisa; el código no distingue mayúsculas; no toca otro taller
     r = await call({ items: [{ codigo: "abc1", nombre: "Filtro NUEVO nombre", precio_venta: 999, stock_actual: 50 }], actualizar: { precio_venta: true } });
-    assert.deepEqual(r.body.data, { creados: 0, actualizados: 1 });
+    assert.deepEqual(r.body.data, { creados: 0, actualizados: 1, sin_cambios: 0 });
     assert.equal(STOCK[0].precio_venta, 999); assert.equal(STOCK[0].stock_actual, 5, "el stock NO se pisa si no se pidió");
     assert.equal(STOCK[0].nombre, "Filtro viejo"); assert.equal(STOCK[1].precio_venta, 2, "no toca el stock de otro taller");
 
@@ -97,7 +97,7 @@ test("importar stock: crea, actualiza solo lo pedido y aísla talleres", async (
 
     // un código repetido en el lote queda una sola vez (el último)
     r = await call({ items: [{ codigo: "DUP", nombre: "primero" }, { codigo: "dup", nombre: "segundo", precio_venta: 1 }] });
-    assert.deepEqual(r.body.data, { creados: 1, actualizados: 0 });
+    assert.deepEqual(r.body.data, { creados: 1, actualizados: 0, sin_cambios: 0 });
     assert.equal(STOCK.find((s) => s.codigo === "dup").nombre, "segundo");
 
     // si algo falla a mitad de camino, el lote no queda a medias

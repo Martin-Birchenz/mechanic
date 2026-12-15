@@ -79,18 +79,18 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
     if (!window.confirm(`Vas a crear ${clasif.nuevos.length} artículos nuevos.${textoAct} ¿Confirmás?`)) return;
     setError(null); setResultado(null);
     setProgreso({ hechas: 0, total });
-    let creados = 0; let actualizados = 0;
+    let creados = 0; let actualizados = 0; let sinCambios = 0;
     try {
       for (let i = 0; i < total; i += LOTE) {
         const r = await apiFetch("/gestion/stock/importar", {
           method: "POST",
           body: JSON.stringify({ items: extraido.items.slice(i, i + LOTE), actualizar }),
         });
-        creados += r.data?.creados ?? 0; actualizados += r.data?.actualizados ?? 0;
+        creados += r.data?.creados ?? 0; actualizados += r.data?.actualizados ?? 0; sinCambios += r.data?.sin_cambios ?? 0;
         setProgreso({ hechas: Math.min(i + LOTE, total), total });
       }
       await apiFetch("/gestion/stock/importar/fin", { method: "POST", body: JSON.stringify({ creados, actualizados, campos: marcados.join(", ") }) });
-      setResultado({ creados, actualizados });
+      setResultado({ creados, actualizados, sinCambios });
       setArchivo(null);
       onListo?.();
     } catch (err) {
@@ -131,7 +131,7 @@ export default function ImportarStock({ items, onListo, onCerrar }) {
         </div>
 
         {error && <div role="alert" className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-3 py-2 text-xs font-bold flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> {error}</div>}
-        {resultado && <div role="status" className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs font-bold flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Listo: {resultado.creados} artículos nuevos y {resultado.actualizados} actualizados.</div>}
+        {resultado && <div role="status" className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs font-bold flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Listo: {resultado.creados} artículos nuevos y {resultado.actualizados} actualizados.{resultado.sinCambios > 0 && ` ${resultado.sinCambios} ya existían y no se tocaron (marcá qué campos actualizar si querés pisarlos).`}</div>}
 
         <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-stone-900 text-amber-400 font-extrabold text-xs cursor-pointer">
           <Upload className="w-3.5 h-3.5" /> {leyendo ? "Leyendo..." : "Elegir archivo (.xls, .xlsx o .csv)"}
