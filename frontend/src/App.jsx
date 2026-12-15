@@ -19,6 +19,8 @@ import ImportarDatos from "./pages/admin/ImportarDatos";
 import MostradorRapido from "./pages/admin/MostradorRapido";
 import RecordatoriosService from "./pages/admin/RecordatoriosService";
 import SolicitudesWhatsApp from "./pages/admin/SolicitudesWhatsApp";
+import Estadisticas from "./pages/admin/Estadisticas";
+import GastosFijos from "./pages/admin/GastosFijos";
 import MiTallerConfig from "./pages/admin/MiTallerConfig";
 import PublicHistorial from "./pages/public/PublicHistorial";
 import PublicPresupuesto from "./pages/public/PublicPresupuesto";
@@ -98,6 +100,8 @@ export default function App() {
             />
             <Route path="/admin/calendario" element={<CalendarioOperativo />} />
             <Route path="/admin/solicitudes-whatsapp" element={<SolicitudesWhatsApp />} />
+            <Route path="/admin/estadisticas" element={<Estadisticas />} />
+            <Route path="/admin/gastos-fijos" element={<GastosFijos />} />
 
             {/* Solo ADMIN / SUPERADMIN (el backend también lo exige) */}
             <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>

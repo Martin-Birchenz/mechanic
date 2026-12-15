@@ -15,6 +15,8 @@ const novedadesController = require("../controllers/novedades.controller");
 const tramitesController = require("../controllers/tramites.controller");
 const comprobantesController = require("../controllers/comprobantes.controller");
 const solicitudesWa = require("../controllers/solicitudes-whatsapp.controller");
+const gastosFijos = require("../controllers/gastos-fijos.controller");
+const estadisticas = require("../controllers/estadisticas.controller");
 
 const router = Router();
 router.use(authenticate);
@@ -133,6 +135,15 @@ router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), auditar("ACT
 );
 
 // Novedades (imágenes de promos y avisos) que se muestran en la página pública del taller
+router.get("/estadisticas", requireAdmin, (req, res, next) => estadisticas.resumen(req, res, next));
+router.get("/gastos-fijos", requireAdmin, (req, res, next) => gastosFijos.listar(req, res, next));
+router.post("/gastos-fijos", requireAdmin, auditar("CREAR", "gasto_fijo", {
+  detalle: (req) => ({ concepto: req.body?.concepto, monto: req.body?.monto_mensual }),
+}), (req, res, next) => gastosFijos.crear(req, res, next));
+router.patch("/gastos-fijos/:id", requireAdmin, auditar("ACTUALIZAR", "gasto_fijo", {
+  detalle: (req) => ({ campos: Object.keys(req.body || {}).join(", ") }),
+}), (req, res, next) => gastosFijos.actualizar(req, res, next));
+router.delete("/gastos-fijos/:id", requireAdmin, auditar("ELIMINAR", "gasto_fijo"), (req, res, next) => gastosFijos.eliminar(req, res, next));
 router.get("/comprobantes/:id/pdf", requireAdmin, (req, res, next) => comprobantesController.descargarPdf(req, res, next));
 router.get("/solicitudes-whatsapp/pendientes", (req, res, next) => solicitudesWa.pendientes(req, res, next));
 router.get("/solicitudes-whatsapp", (req, res, next) => solicitudesWa.listar(req, res, next));
