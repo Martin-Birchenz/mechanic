@@ -233,6 +233,39 @@ class ListaPreciosController {
     }
   }
 
+  // Une las líneas de lista que no tienen proveedor (de una marca) con un proveedor de la agenda,
+  // y opcionalmente dice si esos precios ya traen IVA. Solo toca líneas sin proveedor.
+  async asignarProveedor(req, res, next) {
+    try {
+      const proveedorId = Number(req.body?.proveedor_id);
+      const marca = String(req.body?.marca || "").trim();
+      const iva = req.body?.iva_incluido;
+      if (!Number.isInteger(proveedorId) || proveedorId <= 0) throw errorHttp("Elegí un proveedor");
+      if (!marca || marca.length > 100) throw errorHttp("Falta la marca");
+      if (iva !== undefined && iva !== null && typeof iva !== "boolean") throw errorHttp("IVA inválido");
+      const [[prov]] = await pool.query("SELECT id, nombre FROM proveedores WHERE id = ? AND taller_id = ?", [proveedorId, req.tallerId]);
+      if (!prov) throw errorHttp("Ese proveedor no existe", 404);
+      const sets = ["proveedor_id = ?", "proveedor = ?"];
+      const params = [prov.id, String(prov.nombre).trim()];
+      if (typeof iva === "boolean") { sets.push("iva_incluido = ?"); params.push(iva ? 1 : 0); }
+      let res2;
+      try {
+        [res2] = await pool.query(
+          `UPDATE lista_precios_proveedor SET ${sets.join(", ")} WHERE taller_id = ? AND proveedor IS NULL AND marca = ?`,
+          [...params, req.tallerId, marca],
+        );
+      } catch (e) {
+        if (e?.code === "ER_DUP_ENTRY") throw errorHttp("Ese proveedor ya tiene líneas de esa marca con los mismos códigos. Revisá su lista antes de unirlas.", 409);
+        throw e;
+      }
+      return res.status(200).json({ status: "success", data: { actualizadas: Number(res2?.affectedRows || 0), proveedor: prov.nombre } });
+    } catch (error) {
+      if (tablaFaltante(error)) return next(errorHttp(FALTAN_TABLAS, 503));
+      if (columnaFaltante(error)) return next(errorHttp(FALTAN_COLUMNAS, 503));
+      next(error);
+    }
+  }
+
   // Pone como costo del artículo el precio de su línea de la lista, con IVA (igual que el precio de venta).
   // Cada lista sabe si su precio ya trae IVA. Para las líneas viejas que no lo saben hay que decirlo en `iva`.
   async aplicarCostos(req, res, next) {

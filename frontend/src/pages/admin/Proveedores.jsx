@@ -1,0 +1,593 @@
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { Link } from "react-router-dom";
+import { apiFetch } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
+import AdminNavbar from "../../components/AdminNavbar";
+import ImportarLista from "../../components/ImportarLista";
+import { fechaCorta, nombreMetodo } from "../../lib/imprimir";
+import { Truck, Plus, Search, AlertCircle, CheckCircle2, ChevronLeft, ClipboardList, ShoppingCart, Wallet, IdCard, Phone } from "lucide-react";
+
+const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
+const mismo = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+const numero = (v) => {
+  const n = Number(String(v ?? "").replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+};
+
+const TABS = [
+  { id: "LISTA", label: "Lista de precios", icon: ClipboardList },
+  { id: "COMPRAS", label: "Compras", icon: ShoppingCart },
+  { id: "CUENTA", label: "Cuenta corriente", icon: Wallet },
+  { id: "DATOS", label: "Datos", icon: IdCard },
+];
+
+export default function Proveedores() {
+  const { user } = useAuth();
+  const esAdmin = user?.rol === "ADMIN" || user?.rol === "SUPERADMIN";
+  const [proveedores, setProveedores] = useState([]);
+  const [resumen, setResumen] = useState([]); // [{proveedor, iva_incluido, marca, lineas}]
+  const [compras, setCompras] = useState([]);
+  const [movimientos, setMovimientos] = useState([]);
+  const [sinCosto, setSinCosto] = useState(0);
+  const [cargando, setCargando] = useState(esAdmin);
+  const [error, setError] = useState(null);
+  const [aviso, setAviso] = useState(null);
+  const [recarga, setRecarga] = useState(0);
+  const [busqueda, setBusqueda] = useState("");
+  const [elegidoId, setElegidoId] = useState(null);
+  const [tab, setTab] = useState("LISTA");
+  const [nuevo, setNuevo] = useState(null); // null = formulario cerrado
+
+  const mostrar = (msg) => {
+    setAviso(msg);
+    setTimeout(() => setAviso(null), 4000);
+  };
+  const recargar = useCallback(() => setRecarga((n) => n + 1), []);
+
+  useEffect(() => {
+    if (!esAdmin) return undefined;
+    let vivo = true;
+    Promise.all([
+      apiFetch("/gestion/proveedores"),
+      apiFetch("/gestion/lista-precios/resumen"),
+      apiFetch("/gestion/compras"),
+      apiFetch("/gestion/cuenta-corriente"),
+      apiFetch("/gestion/stock"),
+    ])
+      .then(([p, r, c, m, s]) => {
+        if (!vivo) return;
+        setProveedores(Array.isArray(p.data) ? p.data : []);
+        setResumen(Array.isArray(r.data) ? r.data : []);
+        setCompras(Array.isArray(c.data) ? c.data : []);
+        setMovimientos(Array.isArray(m.data) ? m.data : []);
+        const stock = Array.isArray(s.data) ? s.data : [];
+        setSinCosto(stock.filter((x) => x.tipo !== "MANO_DE_OBRA" && !(Number(x.precio_costo) > 0)).length);
+        setError(null);
+      })
+      .catch((e) => vivo && setError(e.message || "No se pudieron cargar los proveedores."))
+      .finally(() => vivo && setCargando(false));
+    return () => {
+      vivo = false;
+    };
+  }, [esAdmin, recarga]);
+
+  const lineasDe = useCallback((nombre) => resumen.filter((r) => mismo(r.proveedor, nombre)).reduce((a, r) => a + r.lineas, 0), [resumen]);
+  const sinProveedor = useMemo(() => resumen.filter((r) => !r.proveedor), [resumen]);
+  const lineasSinProveedor = sinProveedor.reduce((a, r) => a + r.lineas, 0);
+  const elegido = proveedores.find((p) => p.id === elegidoId) || null;
+  const filtrados = proveedores.filter((p) => !busqueda.trim() || `${p.nombre} ${p.rubro || ""}`.toLowerCase().includes(busqueda.trim().toLowerCase()));
+  const totalDeuda = proveedores.reduce((a, p) => a + Math.max(0, Number(p.saldo || 0)), 0);
+
+  const elegir = (p, pestana) => {
+    setElegidoId(p.id);
+    setTab(pestana || "LISTA");
+  };
+
+  const guardarNuevo = async (e) => {
+    e.preventDefault();
+    if (!nuevo?.nombre?.trim()) return;
+    setError(null);
+    try {
+      const res = await apiFetch("/gestion/proveedores", {
+        method: "POST",
+        body: JSON.stringify({ nombre: nuevo.nombre.trim(), telefono: nuevo.telefono.trim(), rubro: nuevo.rubro.trim(), saldo: numero(nuevo.saldo) }),
+      });
+      setNuevo(null);
+      await recargar();
+      if (res.data?.id) elegir({ id: res.data.id }, "LISTA");
+      mostrar("Proveedor creado. Ahora subí su lista de precios.");
+    } catch (err) {
+      setError(err.message || "No se pudo guardar el proveedor.");
+    }
+  };
+
+  if (!esAdmin) {
+    return (
+      <div className="min-h-screen bg-stone-100">
+        <AdminNavbar />
+        <p className="max-w-3xl mx-auto px-4 pt-8 text-sm font-bold text-stone-600">Esta sección es solo para administradores.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
+      <AdminNavbar />
+      <div className="max-w-6xl mx-auto px-4 pt-6 space-y-4">
+        <div>
+          <h1 className="text-xl font-black flex items-center gap-2"><Truck className="w-5 h-5" /> Proveedores</h1>
+          <p className="text-xs text-stone-500 font-semibold">
+            Cada proveedor tiene su ficha: su lista de precios, lo que le comprás y lo que le debés.
+          </p>
+        </div>
+
+        {error && <div role="alert" className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-3 py-2 text-xs font-bold flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> {error}</div>}
+        {aviso && <div role="status" className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs font-bold flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {aviso}</div>}
+
+        {cargando ? (
+          <p className="text-xs font-bold text-stone-500">Cargando...</p>
+        ) : (
+          <>
+            {lineasSinProveedor > 0 && (
+              <SinProveedor grupos={sinProveedor} total={lineasSinProveedor} proveedores={proveedores} onListo={(m) => { mostrar(m); recargar(); }} onError={setError} onNuevo={() => setNuevo({ nombre: "", telefono: "", rubro: "", saldo: "" })} />
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <aside className={`lg:col-span-4 space-y-3 ${elegido ? "hidden lg:block" : ""}`} aria-label="Lista de proveedores">
+                <div className="bg-white border border-stone-300 rounded-xl p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-black">Mis proveedores ({proveedores.length})</h2>
+                    <button type="button" onClick={() => setNuevo({ nombre: "", telefono: "", rubro: "", saldo: "" })} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-900 text-amber-400 text-xs font-extrabold cursor-pointer">
+                      <Plus className="w-3.5 h-3.5" /> Nuevo proveedor
+                    </button>
+                  </div>
+                  {totalDeuda > 0 && <p className="text-xs font-bold text-stone-600">En total les debés <span className="font-mono font-black text-red-700">{pesos(totalDeuda)}</span></p>}
+                  {proveedores.length > 4 && (
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
+                      <input aria-label="Buscar proveedor" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar proveedor..." className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-2 text-xs font-semibold" />
+                    </div>
+                  )}
+                  {proveedores.length === 0 ? (
+                    <p className="text-xs font-semibold text-stone-600">Todavía no cargaste ninguno. Tocá «Nuevo proveedor» para empezar.</p>
+                  ) : (
+                    <ul className="divide-y divide-stone-200">
+                      {filtrados.map((p) => {
+                        const n = lineasDe(p.nombre);
+                        const deuda = Number(p.saldo || 0);
+                        return (
+                          <li key={p.id}>
+                            <button type="button" onClick={() => elegir(p)} className={`w-full text-left px-2 py-2.5 rounded-lg cursor-pointer hover:bg-stone-50 ${elegidoId === p.id ? "bg-amber-50" : ""}`}>
+                              <span className="flex items-center justify-between gap-2">
+                                <span className="font-extrabold text-sm">{p.nombre}</span>
+                                {deuda > 0 && <span className="font-mono font-black text-xs text-red-700">{pesos(deuda)}</span>}
+                              </span>
+                              <span className="block text-[11px] font-semibold text-stone-500">
+                                {p.rubro ? `${p.rubro} · ` : ""}{n > 0 ? `${n.toLocaleString("es-AR")} artículos en su lista` : "sin lista de precios"}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                      {filtrados.length === 0 && <li className="py-3 text-xs font-semibold text-stone-500">Ninguno coincide con la búsqueda.</li>}
+                    </ul>
+                  )}
+                </div>
+
+                {nuevo && (
+                  <form onSubmit={guardarNuevo} className="bg-white border border-amber-400 rounded-xl p-3 space-y-2.5" aria-label="Nuevo proveedor">
+                    <h3 className="text-sm font-black">Nuevo proveedor</h3>
+                    <Campo etiqueta="Nombre de la casa de repuestos *">
+                      <input aria-label="Nombre del proveedor" required autoFocus value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-semibold" />
+                    </Campo>
+                    <Campo etiqueta="Teléfono o WhatsApp">
+                      <input aria-label="Teléfono" value={nuevo.telefono} onChange={(e) => setNuevo({ ...nuevo, telefono: e.target.value })} className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-mono" />
+                    </Campo>
+                    <Campo etiqueta="Qué vende (rubro)">
+                      <input aria-label="Rubro" placeholder="Ej: lubricantes, frenos, encendido" value={nuevo.rubro} onChange={(e) => setNuevo({ ...nuevo, rubro: e.target.value })} className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-semibold" />
+                    </Campo>
+                    <Campo etiqueta="Lo que ya le debés hoy ($), si le debés algo">
+                      <input aria-label="Deuda inicial" placeholder="0" value={nuevo.saldo} onChange={(e) => setNuevo({ ...nuevo, saldo: e.target.value })} className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-mono" />
+                    </Campo>
+                    <div className="flex gap-2">
+                      <button type="submit" className="flex-1 bg-stone-900 text-white font-extrabold text-xs py-2.5 rounded-lg cursor-pointer">Guardar proveedor</button>
+                      <button type="button" onClick={() => setNuevo(null)} className="px-3 bg-stone-100 border border-stone-300 font-extrabold text-xs rounded-lg cursor-pointer">Cancelar</button>
+                    </div>
+                  </form>
+                )}
+              </aside>
+
+              <main className={`lg:col-span-8 ${elegido ? "" : "hidden lg:block"}`}>
+                {elegido ? (
+                  <Ficha
+                    key={elegido.id}
+                    proveedor={elegido}
+                    tab={tab}
+                    setTab={setTab}
+                    lineas={lineasDe(elegido.nombre)}
+                    resumen={resumen.filter((r) => mismo(r.proveedor, elegido.nombre))}
+                    compras={compras.filter((c) => (c.proveedor_id && Number(c.proveedor_id) === elegido.id) || (!c.proveedor_id && mismo(c.proveedor_nombre, elegido.nombre)))}
+                    pagos={movimientos.filter((m) => m.tipo === "PAGO_PROVEEDOR" && mismo(m.entidad, elegido.nombre))}
+                    sinCosto={sinCosto}
+                    onVolver={() => setElegidoId(null)}
+                    onCambio={recargar}
+                    onAviso={mostrar}
+                    onError={setError}
+                  />
+                ) : (
+                  <Guia vacio={proveedores.length === 0} onNuevo={() => setNuevo({ nombre: "", telefono: "", rubro: "", saldo: "" })} />
+                )}
+              </main>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Campo({ etiqueta, children }) {
+  return (
+    <label className="block text-[11px] font-extrabold text-stone-600">
+      {etiqueta}
+      <span className="block mt-0.5">{children}</span>
+    </label>
+  );
+}
+
+// Pantalla de bienvenida: explica el orden de trabajo.
+function Guia({ vacio, onNuevo }) {
+  const pasos = [
+    ["Cargá el proveedor", "Su nombre, teléfono y qué vende."],
+    ["Subí su lista de precios", "El Excel que te manda. El sistema lo lee y te muestra qué entendió antes de guardar."],
+    ["Comprá y anotá los pagos", "Al comprar, te sugiere los artículos de su lista con su precio. Lo que quede a cuenta corriente suma a lo que le debés."],
+  ];
+  return (
+    <section className="bg-white border border-stone-300 rounded-xl p-5 space-y-4" aria-label="Cómo funciona">
+      <h2 className="text-base font-black">Así se trabaja con los proveedores</h2>
+      <ol className="space-y-3">
+        {pasos.map(([t, d], i) => (
+          <li key={t} className="flex gap-3">
+            <span className="shrink-0 w-7 h-7 rounded-full bg-stone-900 text-amber-400 text-xs font-black flex items-center justify-center">{i + 1}</span>
+            <span>
+              <span className="block text-sm font-extrabold">{t}</span>
+              <span className="block text-xs font-semibold text-stone-600">{d}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs font-semibold text-stone-600">{vacio ? "Empezá cargando tu primer proveedor." : "Elegí un proveedor de la lista para ver su ficha."}</p>
+      {vacio && <button type="button" onClick={onNuevo} className="px-4 py-2 rounded-lg bg-stone-900 text-amber-400 text-xs font-extrabold cursor-pointer">Cargar primer proveedor</button>}
+    </section>
+  );
+}
+
+// Listas que se cargaron sin proveedor: se unen marca por marca con el proveedor que corresponda.
+function SinProveedor({ grupos, total, proveedores, onListo, onError, onNuevo }) {
+  const [abierto, setAbierto] = useState(false);
+  const marcas = useMemo(() => {
+    const m = new Map();
+    for (const g of grupos) m.set(g.marca, { marca: g.marca, lineas: (m.get(g.marca)?.lineas || 0) + g.lineas });
+    return [...m.values()].sort((a, b) => a.marca.localeCompare(b.marca));
+  }, [grupos]);
+  const [elegidos, setElegidos] = useState({}); // marca -> { proveedor_id, iva }
+  const [trabajando, setTrabajando] = useState(null);
+
+  const unir = async (marca) => {
+    const e = elegidos[marca] || {};
+    if (!e.proveedor_id) return;
+    setTrabajando(marca);
+    onError(null);
+    try {
+      const body = { proveedor_id: Number(e.proveedor_id), marca };
+      if (e.iva === "SI") body.iva_incluido = true;
+      if (e.iva === "NO") body.iva_incluido = false;
+      const res = await apiFetch("/gestion/lista-precios/asignar-proveedor", { method: "POST", body: JSON.stringify(body) });
+      onListo(`${res.data?.actualizadas ?? 0} líneas de ${marca} ahora son de ${res.data?.proveedor}.`);
+    } catch (err) {
+      onError(err.message || "No se pudo unir la lista con el proveedor.");
+    } finally {
+      setTrabajando(null);
+    }
+  };
+
+  return (
+    <section className="bg-amber-50 border border-amber-400 rounded-xl p-4 space-y-3" aria-label="Listas sin proveedor">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-black flex items-center gap-1.5"><AlertCircle className="w-4 h-4" /> Hay {total.toLocaleString("es-AR")} líneas de precios sin proveedor</h2>
+          <p className="text-xs font-semibold text-stone-700">Se cargaron antes y no saben de quién son. Decime de qué proveedor es cada marca y quedan en su ficha.</p>
+        </div>
+        <button type="button" onClick={() => setAbierto((v) => !v)} className="px-3 py-1.5 rounded-lg bg-stone-900 text-amber-400 text-xs font-extrabold cursor-pointer">{abierto ? "Ocultar" : "Asignar ahora"}</button>
+      </div>
+      {abierto && (
+        <div className="space-y-2">
+          {proveedores.length === 0 && (
+            <p className="text-xs font-bold text-stone-700">Primero cargá el proveedor. <button type="button" onClick={onNuevo} className="underline font-black cursor-pointer">Nuevo proveedor</button></p>
+          )}
+          <ul className="space-y-2">
+            {marcas.map((m) => {
+              const e = elegidos[m.marca] || {};
+              return (
+                <li key={m.marca} className="bg-white border border-stone-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-black min-w-28">{m.marca} <span className="font-semibold text-stone-500">({m.lineas.toLocaleString("es-AR")})</span></span>
+                  <select aria-label={`Proveedor de ${m.marca}`} value={e.proveedor_id || ""} onChange={(ev) => setElegidos({ ...elegidos, [m.marca]: { ...e, proveedor_id: ev.target.value } })} className="border border-stone-300 rounded-lg px-2 py-1.5 font-semibold bg-white">
+                    <option value="">Elegí el proveedor...</option>
+                    {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                  </select>
+                  <select aria-label={`IVA de ${m.marca}`} value={e.iva || ""} onChange={(ev) => setElegidos({ ...elegidos, [m.marca]: { ...e, iva: ev.target.value } })} className="border border-stone-300 rounded-lg px-2 py-1.5 font-semibold bg-white">
+                    <option value="">IVA: todavía no sé</option>
+                    <option value="SI">Precios con IVA</option>
+                    <option value="NO">Precios sin IVA (suma 21%)</option>
+                  </select>
+                  <button type="button" disabled={!e.proveedor_id || trabajando === m.marca} onClick={() => unir(m.marca)} className="px-3 py-1.5 rounded-lg bg-amber-500 text-stone-900 font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Unir</button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Ficha({ proveedor, tab, setTab, lineas, resumen, compras, pagos, sinCosto, onVolver, onCambio, onAviso, onError }) {
+  const deuda = Number(proveedor.saldo || 0);
+  const pasos = [
+    { ok: true, texto: "Proveedor cargado" },
+    { ok: lineas > 0, texto: lineas > 0 ? `Lista de precios: ${lineas.toLocaleString("es-AR")} artículos` : "Falta subir su lista de precios", ir: "LISTA" },
+    { ok: compras.length > 0, texto: compras.length > 0 ? `${compras.length} ${compras.length === 1 ? "compra registrada" : "compras registradas"}` : "Todavía no le compraste", ir: "COMPRAS" },
+  ];
+  return (
+    <section className="bg-white border border-stone-300 rounded-xl overflow-hidden" aria-label={`Ficha de ${proveedor.nombre}`}>
+      <div className="p-4 space-y-3 border-b border-stone-200">
+        <button type="button" onClick={onVolver} className="lg:hidden inline-flex items-center gap-1 text-xs font-extrabold text-stone-600 cursor-pointer"><ChevronLeft className="w-3.5 h-3.5" /> Todos los proveedores</button>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-black leading-tight">{proveedor.nombre}</h2>
+            <p className="text-xs font-semibold text-stone-500">{[proveedor.rubro, proveedor.telefono].filter(Boolean).join(" · ") || "Sin más datos"}</p>
+          </div>
+          <div className="text-right">
+            <span className="block text-[11px] font-extrabold text-stone-500">{deuda > 0 ? "Le debés" : "Deuda"}</span>
+            <span className={`font-mono font-black text-lg ${deuda > 0 ? "text-red-700" : "text-emerald-700"}`}>{deuda > 0 ? pesos(deuda) : "Al día"}</span>
+          </div>
+        </div>
+        <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold" aria-label="Avance">
+          {pasos.map((p) => (
+            <li key={p.texto} className={`inline-flex items-center gap-1 ${p.ok ? "text-emerald-800" : "text-amber-800"}`}>
+              {p.ok ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+              {!p.ok && p.ir ? <button type="button" onClick={() => setTab(p.ir)} className="underline cursor-pointer">{p.texto}</button> : p.texto}
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div role="tablist" aria-label="Secciones del proveedor" className="flex overflow-x-auto border-b border-stone-200 bg-stone-50">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} type="button" onClick={() => setTab(t.id)} className={`px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border-b-2 ${tab === t.id ? "border-amber-500 text-stone-900 bg-white" : "border-transparent text-stone-500 hover:text-stone-800"}`}>
+              <Icon className="w-3.5 h-3.5" /> {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="p-4" role="tabpanel">
+        {tab === "LISTA" && <TabLista proveedor={proveedor} lineas={lineas} resumen={resumen} sinCosto={sinCosto} onCambio={onCambio} />}
+        {tab === "COMPRAS" && <TabCompras proveedor={proveedor} compras={compras} lineas={lineas} />}
+        {tab === "CUENTA" && <TabCuenta proveedor={proveedor} compras={compras} pagos={pagos} onCambio={onCambio} onAviso={onAviso} onError={onError} />}
+        {tab === "DATOS" && <TabDatos proveedor={proveedor} />}
+      </div>
+    </section>
+  );
+}
+
+function TabLista({ proveedor, lineas, resumen, sinCosto, onCambio }) {
+  const [q, setQ] = useState("");
+  const [filas, setFilas] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [cargando, setCargando] = useState(lineas > 0);
+  const [fallo, setFallo] = useState(null);
+
+  useEffect(() => {
+    if (lineas === 0) return undefined;
+    let vivo = true;
+    const t = setTimeout(() => {
+      const p = new URLSearchParams({ proveedor: proveedor.nombre, limit: "50" });
+      if (q.trim()) p.set("q", q.trim());
+      apiFetch(`/gestion/lista-precios?${p.toString()}`)
+        .then((r) => {
+          if (!vivo) return;
+          setFilas(Array.isArray(r.data) ? r.data : []);
+          setTotal(r.total ?? (r.data || []).length);
+          setFallo(null);
+        })
+        .catch((e) => vivo && setFallo(e.message || "No se pudo leer la lista."))
+        .finally(() => vivo && setCargando(false));
+    }, 250);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [proveedor.nombre, q, lineas]);
+
+  const ivaSinDefinir = resumen.some((r) => r.iva_incluido === null);
+  const marcas = [...new Set(resumen.map((r) => r.marca))].sort();
+
+  return (
+    <div className="space-y-4">
+      {lineas === 0 ? (
+        <p className="text-xs font-semibold text-stone-600">
+          Subí el Excel que te manda <span className="font-black">{proveedor.nombre}</span>. Así, cuando le comprés, el sistema te sugiere sus artículos con el precio.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+            {marcas.map((m) => <span key={m} className="px-2 py-1 rounded-md bg-stone-100 border border-stone-200">{m}</span>)}
+          </div>
+          {ivaSinDefinir && <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">No está definido si estos precios traen IVA. Al subir la lista de nuevo, el sistema te lo pregunta.</p>}
+          {sinCosto > 0 && (
+            <p className="text-xs font-bold text-stone-700 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2">
+              {sinCosto.toLocaleString("es-AR")} artículos de tu stock no tienen costo. <Link to="/admin/lista-proveedores" className="underline font-black">Completar costos con las listas</Link>
+            </p>
+          )}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
+            <input aria-label="Buscar en la lista" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por código o nombre en esta lista..." className="w-full bg-stone-50 border border-stone-300 rounded-lg pl-8 pr-3 py-2 text-xs font-semibold" />
+          </div>
+          {fallo && <p role="alert" className="text-xs font-bold text-red-700">{fallo}</p>}
+          {cargando ? (
+            <p className="text-xs font-bold text-stone-500">Cargando la lista...</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="text-[11px] font-black text-stone-500 border-b border-stone-200">
+                  <tr><th className="py-1.5 pr-2">Código</th><th className="py-1.5 pr-2">Marca</th><th className="py-1.5 pr-2">Descripción</th><th className="py-1.5 text-right">Precio</th></tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {filas.map((l) => (
+                    <tr key={l.id}>
+                      <td className="py-1.5 pr-2 font-mono">{l.codigo}</td>
+                      <td className="py-1.5 pr-2">{l.marca}</td>
+                      <td className="py-1.5 pr-2 font-semibold">{l.descripcion}</td>
+                      <td className="py-1.5 text-right font-mono font-bold">{pesos(l.precio)}</td>
+                    </tr>
+                  ))}
+                  {filas.length === 0 && <tr><td colSpan={4} className="py-4 text-center font-semibold text-stone-500">No hay artículos con esa búsqueda.</td></tr>}
+                </tbody>
+              </table>
+              <p className="pt-2 text-[11px] font-semibold text-stone-500">Mostrando {filas.length} de {total.toLocaleString("es-AR")}. Escribí arriba para encontrar uno puntual.</p>
+            </div>
+          )}
+        </>
+      )}
+      <ImportarLista key={proveedor.id} proveedorFijo={{ id: proveedor.id, nombre: proveedor.nombre }} onListo={onCambio} />
+    </div>
+  );
+}
+
+function TabCompras({ proveedor, compras, lineas }) {
+  const total = compras.reduce((a, c) => a + Number(c.total || 0), 0);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-stone-600">
+          {compras.length > 0 ? <>Le compraste <span className="font-mono font-black">{pesos(total)}</span> en total.</> : "Todavía no le registraste compras."}
+          {lineas > 0 && " Al cargar una, te sugiere los artículos de su lista."}
+        </p>
+        <Link to={`/admin/compras-ventas?proveedor=${proveedor.id}`} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-stone-900 text-amber-400 text-xs font-extrabold">
+          <Plus className="w-3.5 h-3.5" /> Registrar compra a {proveedor.nombre}
+        </Link>
+      </div>
+      {compras.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="text-[11px] font-black text-stone-500 border-b border-stone-200">
+              <tr><th className="py-1.5 pr-2">Fecha</th><th className="py-1.5 pr-2">Qué</th><th className="py-1.5 pr-2 text-right">Cant.</th><th className="py-1.5 pr-2">Pago</th><th className="py-1.5 text-right">Total</th></tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {compras.slice(0, 100).map((c) => (
+                <tr key={c.id}>
+                  <td className="py-1.5 pr-2 whitespace-nowrap">{fechaCorta(c.fecha)}</td>
+                  <td className="py-1.5 pr-2 font-semibold">{c.descripcion}</td>
+                  <td className="py-1.5 pr-2 text-right font-mono">{c.cantidad}</td>
+                  <td className="py-1.5 pr-2">{c.condicion === "CTA_CTE" ? "A cuenta corriente" : "Contado"}</td>
+                  <td className="py-1.5 text-right font-mono font-bold">{pesos(c.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TabCuenta({ proveedor, compras, pagos, onCambio, onAviso, onError }) {
+  const deuda = Number(proveedor.saldo || 0);
+  const [form, setForm] = useState({ monto: "", metodo_pago: "EFECTIVO", notas: "" });
+  const [guardando, setGuardando] = useState(false);
+  const movimientos = useMemo(() => {
+    const cargos = compras.filter((c) => c.condicion === "CTA_CTE").map((c) => ({ clave: `c${c.id}`, fecha: String(c.fecha || ""), texto: `Compra: ${c.descripcion}`, monto: Number(c.total || 0), tipo: "CARGO" }));
+    const abonos = pagos.map((m) => ({ clave: `p${m.id}`, fecha: String(m.fecha || ""), texto: `Pago (${nombreMetodo(m.metodo_pago)})${m.notas ? ` · ${m.notas}` : ""}`, monto: Number(m.monto || 0), tipo: "PAGO" }));
+    return [...cargos, ...abonos].sort((a, b) => b.fecha.localeCompare(a.fecha));
+  }, [compras, pagos]);
+
+  const pagar = async (e) => {
+    e.preventDefault();
+    const monto = numero(form.monto);
+    if (monto <= 0) return;
+    setGuardando(true);
+    onError(null);
+    try {
+      await apiFetch(`/gestion/proveedores/${proveedor.id}/pagos`, { method: "POST", body: JSON.stringify({ monto, metodo_pago: form.metodo_pago, notas: form.notas.trim() }) });
+      setForm({ monto: "", metodo_pago: "EFECTIVO", notas: "" });
+      onAviso("Pago registrado: bajó la deuda y se anotó el gasto en Caja.");
+      onCambio();
+    } catch (err) {
+      onError(err.message || "No se pudo registrar el pago.");
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm font-bold">
+        {deuda > 0 ? <>Le debés <span className="font-mono font-black text-red-700">{pesos(deuda)}</span> a {proveedor.nombre}.</> : <>No le debés nada a {proveedor.nombre}.</>}
+      </p>
+      {deuda > 0 && (
+        <form onSubmit={pagar} className="bg-stone-50 border border-stone-200 rounded-lg p-3 grid gap-2 sm:grid-cols-4 items-end" aria-label="Registrar pago">
+          <label className="text-[11px] font-extrabold text-stone-600">Monto que le pagás ($)
+            <input aria-label="Monto del pago" value={form.monto} onChange={(e) => setForm({ ...form, monto: e.target.value })} placeholder="0" className="mt-0.5 w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-mono font-bold bg-white" />
+          </label>
+          <label className="text-[11px] font-extrabold text-stone-600">Cómo
+            <select aria-label="Medio de pago" value={form.metodo_pago} onChange={(e) => setForm({ ...form, metodo_pago: e.target.value })} className="mt-0.5 w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold bg-white">
+              <option value="EFECTIVO">Efectivo</option>
+              <option value="TRANSFERENCIA">Transferencia</option>
+              <option value="TARJETA">Tarjeta</option>
+            </select>
+          </label>
+          <label className="text-[11px] font-extrabold text-stone-600">Nota (opcional)
+            <input aria-label="Nota del pago" value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} placeholder="Ej: factura 0001-123" className="mt-0.5 w-full border border-stone-300 rounded-lg px-2 py-2 text-xs font-semibold bg-white" />
+          </label>
+          <button type="submit" disabled={guardando || numero(form.monto) <= 0} className="px-3 py-2 rounded-lg bg-amber-500 text-stone-900 font-extrabold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Registrar pago</button>
+        </form>
+      )}
+      <div>
+        <h3 className="text-xs font-black mb-1.5">Movimientos</h3>
+        {movimientos.length === 0 ? (
+          <p className="text-xs font-semibold text-stone-500">Todavía no hay compras a cuenta corriente ni pagos con este proveedor.</p>
+        ) : (
+          <ul className="divide-y divide-stone-100 text-xs">
+            {movimientos.slice(0, 100).map((m) => (
+              <li key={m.clave} className="py-1.5 flex items-center justify-between gap-3">
+                <span><span className="font-mono text-stone-500 mr-2">{fechaCorta(m.fecha)}</span><span className="font-semibold">{m.texto}</span></span>
+                <span className={`font-mono font-black whitespace-nowrap ${m.tipo === "PAGO" ? "text-emerald-700" : "text-red-700"}`}>{m.tipo === "PAGO" ? "−" : "+"}{pesos(m.monto)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TabDatos({ proveedor }) {
+  const filas = [
+    ["Nombre", proveedor.nombre],
+    ["Qué vende", proveedor.rubro],
+    ["Teléfono / WhatsApp", proveedor.telefono],
+  ];
+  return (
+    <dl className="grid gap-3 sm:grid-cols-2 text-xs">
+      {filas.map(([k, v]) => (
+        <div key={k}>
+          <dt className="font-extrabold text-stone-500">{k}</dt>
+          <dd className="font-bold text-sm flex items-center gap-1.5">{k.startsWith("Tel") && v && <Phone className="w-3.5 h-3.5 text-stone-400" />}{v || "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

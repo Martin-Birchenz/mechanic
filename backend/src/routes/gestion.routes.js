@@ -193,6 +193,9 @@ router.get("/lista-precios/sugerencias", requireAdmin, (req, res, next) => lista
 router.post("/lista-precios/vincular", requireAdmin, auditar("ACTUALIZAR", "lista_precios_vinculo"), (req, res, next) =>
   listaPreciosController.vincular(req, res, next),
 );
+router.post("/lista-precios/asignar-proveedor", requireAdmin, auditar("ACTUALIZAR", "lista_precios_proveedor", {
+  detalle: (req) => ({ proveedor_id: req.body?.proveedor_id, marca: req.body?.marca, iva_incluido: req.body?.iva_incluido }),
+}), (req, res, next) => listaPreciosController.asignarProveedor(req, res, next));
 router.delete("/lista-precios/vinculo/:stockId", requireAdmin, auditar("ELIMINAR", "lista_precios_vinculo"), (req, res, next) =>
   listaPreciosController.desvincular(req, res, next),
 );
