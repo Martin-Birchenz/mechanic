@@ -32,6 +32,7 @@ const INITIAL_FORM = {
 // Mapeo de páginas a medida por slug de taller
 const PAGINAS_A_MEDIDA_POR_SLUG = {
   "taller-integral-litoral": "/clientes/taller-litoral",
+  "taller-sp": "/clientes/sp-taller-mecanico",
 };
 
 function obtenerPaginaActiva(taller) {
