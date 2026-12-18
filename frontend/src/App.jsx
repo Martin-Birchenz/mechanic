@@ -11,6 +11,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import OrdenesTrabajo from "./pages/admin/OrdenesTrabajo";
 import CajaDiaria from "./pages/admin/CajaDiaria";
 import ClientesVehiculos from "./pages/admin/ClientesVehiculos";
+import MiAbono from "./pages/admin/MiAbono";
 import Usuarios from "./pages/admin/Usuarios";
 import Papelera from "./pages/admin/Papelera";
 import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
@@ -97,6 +98,7 @@ export default function App() {
             <Route path="/admin/stock" element={<StockRepuestos />} />
             <Route path="/admin/papelera" element={<Papelera />} />
             <Route path="/admin/usuarios" element={<Usuarios />} />
+            <Route path="/admin/mi-abono" element={<MiAbono />} />
             <Route path="/admin/mano-de-obra" element={<ManoDeObra />} />
             <Route path="/admin/paquetes" element={<PaquetesServicio />} />
             <Route path="/admin/proveedores" element={<Proveedores />} />

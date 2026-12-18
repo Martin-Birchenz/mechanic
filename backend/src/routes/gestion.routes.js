@@ -36,6 +36,7 @@ router.post("/papelera/:id/restaurar", requireAdmin, auditar("RESTAURAR", "papel
 router.delete("/papelera/:id", requireAdmin, auditar("ELIMINAR", "papelera", { entidadId: (req) => req.params.id }), (req, res, next) => require("../controllers/papelera.controller").vaciarUno(req, res, next));
 
 router.post("/mi-abono/pagar", requireAdmin, auditar("INICIAR_PAGO", "abono"), (req, res, next) => require("../controllers/abono-mp.controller").pagar(req, res, next));
+router.get("/mi-abono/pagos", requireAdmin, (req, res, next) => require("../controllers/abono.controller").misPagos(req, res, next));
 router.get("/mi-abono", requireAdmin, (req, res, next) => require("../controllers/abono.controller").miAbono(req, res, next));
 
 router.get("/egresos", requireAdmin, (req, res, next) =>
