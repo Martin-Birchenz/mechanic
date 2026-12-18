@@ -24,6 +24,8 @@ const router = Router();
 router.use(authenticate);
 
 // Egresos y Métricas
+router.get("/mi-abono", requireAdmin, (req, res, next) => require("../controllers/abono.controller").miAbono(req, res, next));
+
 router.get("/egresos", requireAdmin, (req, res, next) =>
   gestionController.listarEgresos(req, res, next),
 );

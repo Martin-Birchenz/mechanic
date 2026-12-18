@@ -5,6 +5,7 @@ const {
   authenticate,
   authorizeRoles,
 } = require("../middlewares/auth.middleware");
+const abonoController = require("../controllers/abono.controller");
 const { auditar } = require("../middlewares/audit.middleware");
 
 const router = Router();
@@ -28,6 +29,14 @@ router.put("/tramites/:tallerId/:tipo", auditar("CAMBIAR_ESTADO", "tramite", {
   detalle: (req) => ({ tallerId: req.params.tallerId, tipo: req.params.tipo, estado: req.body?.estado }),
   entidadId: (req) => req.params.tipo,
 }), (req, res, next) => tramitesController.cambiarEstado(req, res, next));
+
+router.get("/abonos", (req, res, next) => abonoController.listar(req, res, next));
+router.put("/abonos/:tallerId", auditar("EDITAR", "abono", { entidadId: (req) => req.params.tallerId }), (req, res, next) => abonoController.guardar(req, res, next));
+router.get("/abonos/:tallerId/pagos", (req, res, next) => abonoController.pagos(req, res, next));
+router.post("/abonos/:tallerId/pagos", auditar("CREAR", "pago_abono", {
+  detalle: (req) => ({ monto: req.body?.monto, meses: req.body?.meses }),
+  entidadId: (req) => req.params.tallerId,
+}), (req, res, next) => abonoController.registrarPago(req, res, next));
 
 router.post("/arca/probar", (req, res, next) => tramitesController.probarArca(req, res, next));
 

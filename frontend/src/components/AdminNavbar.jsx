@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api/client";
+import AvisoAbono from "./AvisoAbono";
 import {
   ShoppingBag,
   Wrench,
@@ -235,6 +236,7 @@ export default function AdminNavbar() {
 
   return (
     <>
+      <AvisoAbono user={user} />
       {/* Menú lateral (pantallas grandes) */}
       <aside
         ref={restaurarScroll}
