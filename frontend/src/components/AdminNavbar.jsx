@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api/client";
 import AvisoAbono from "./AvisoAbono";
+import Campanita from "./Campanita";
 import {
   ShoppingBag,
   Wrench,
@@ -29,6 +30,7 @@ import {
   Receipt,
   BarChart3,
   Users,
+  Trash2,
 } from "lucide-react";
 
 // Menú agrupado por lo que se hace en el taller. En pantallas grandes es
@@ -77,6 +79,7 @@ const GRUPOS = [
       { to: "/admin/empleados", label: "Empleados", icon: Users, adminOnly: true },
       { to: "/admin/mi-taller", label: "Mi Taller", icon: Settings, adminOnly: true },
       { to: "/admin/auditoria", label: "Auditoría", icon: History, adminOnly: true },
+      { to: "/admin/papelera", label: "Papelera", icon: Trash2, adminOnly: true },
     ],
   },
 ];
@@ -237,6 +240,7 @@ export default function AdminNavbar() {
   return (
     <>
       <AvisoAbono user={user} />
+      <Campanita />
       {/* Menú lateral (pantallas grandes) */}
       <aside
         ref={restaurarScroll}

@@ -24,6 +24,7 @@ const router = Router();
 router.use(authenticate);
 
 // Egresos y Métricas
+router.get("/avisos", (req, res, next) => require("../controllers/avisos.controller").listar(req, res, next));
 router.get("/papelera", requireAdmin, (req, res, next) => require("../controllers/papelera.controller").listar(req, res, next));
 router.post("/papelera/:id/restaurar", requireAdmin, auditar("RESTAURAR", "papelera", { entidadId: (req) => req.params.id }), (req, res, next) => require("../controllers/papelera.controller").restaurar(req, res, next));
 router.delete("/papelera/:id", requireAdmin, auditar("ELIMINAR", "papelera", { entidadId: (req) => req.params.id }), (req, res, next) => require("../controllers/papelera.controller").vaciarUno(req, res, next));
