@@ -99,10 +99,15 @@ test("paquetes de servicio", async () => {
       { nombre: "X", items: [] },
       { nombre: "X" },
       { nombre: "X", items: [{ stock_item_id: 10, cantidad: 0 }] },
-      { nombre: "X", items: [{ stock_item_id: 10, cantidad: 1.5 }] },
+      { nombre: "X", items: [{ stock_item_id: 10, cantidad: 1.2345 }] },
       { nombre: "X", items: [{ stock_item_id: "abc", cantidad: 1 }] },
       { nombre: "X".repeat(121), items: [{ stock_item_id: 10, cantidad: 1 }] },
     ]) assert.equal((await call("POST", "/paquetes", body)).status, 400, JSON.stringify(body).slice(0, 60));
+
+    // Líquidos: se aceptan decimales (4,5 L de aceite, 1,1 L) y se suman bien
+    log.length = 0;
+    r = await call("POST", "/paquetes", { nombre: "Aceite", items: [{ stock_item_id: 10, cantidad: 4.5 }, { stock_item_id: 11, cantidad: 1.1 }] });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
 
     // Edición: reemplaza ítems y nombre; paquete ajeno/inexistente 404
     log.length = 0;

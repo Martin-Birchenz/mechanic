@@ -1,3 +1,4 @@
+import { redondear3 } from "../../lib/granel";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
@@ -272,7 +273,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
 
   const handleRegistrarVenta = async (e) => {
     e.preventDefault();
-    const cant = Math.max(1, Math.round(limpiarNumero(ventaForm.cantidad)));
+    const cant = redondear3(limpiarNumero(ventaForm.cantidad)) > 0 ? redondear3(limpiarNumero(ventaForm.cantidad)) : 1;
     const unit = limpiarNumero(ventaForm.precio_unitario);
     const total = cant * unit;
     if (!ventaForm.descripcion.trim() || total <= 0) {

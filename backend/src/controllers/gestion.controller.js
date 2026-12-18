@@ -1,4 +1,20 @@
 const { codigosDe, separarCodigos, mapaDeCodigos, conflictosDe, textoConflicto, gruposRepetidos, claveCodigo } = require("../utils/codigos");
+// Cantidades: pueden ser decimales (líquidos a granel, ej. 4,5 L), con hasta 3 decimales. Si falta o es inválida, 1.
+const cantidadValida = (v) => {
+  const n = Math.round(Number(v) * 1000) / 1000;
+  return Number.isFinite(n) && n > 0 ? n : 1;
+};
+
+// Líquidos a granel: unidad "L" (litros) o "u" (unidades) y capacidad del envase (ej. tambor de 205 L).
+const normalizarGranel = (body) => {
+  const out = {};
+  if (body.unidad !== undefined) out.unidad = /^(l|lt|lts|litro|litros)$/i.test(String(body.unidad).trim()) ? "L" : "u";
+  if (body.capacidad_envase !== undefined) {
+    const c = Math.round(Number(String(body.capacidad_envase).replace(",", ".")) * 100) / 100;
+    out.capacidad_envase = Number.isFinite(c) && c > 0 ? c : null;
+  }
+  return out;
+};
 const pool = require("../config/db");
 const { subirBufferACloudinary } = require("../config/cloudinary");
 const arcaService = require("../services/arca.service");
@@ -159,6 +175,26 @@ class GestionController {
     }
   }
 
+  // Guarda unidad/capacidad del envase. Si todavía no se corrió el script SQL, avisa con claridad.
+  async guardarGranel(db, tallerId, id, body) {
+    const g = normalizarGranel(body);
+    const campos = Object.keys(g);
+    if (campos.length === 0) return;
+    try {
+      await db.query(
+        `UPDATE repuestos_stock SET ${campos.map((c) => `${c} = ?`).join(", ")} WHERE id = ? AND taller_id = ?`,
+        [...campos.map((c) => g[c]), id, tallerId],
+      );
+    } catch (err) {
+      if (err?.code !== "ER_BAD_FIELD_ERROR") throw err;
+      if (g.unidad === "L" || g.capacidad_envase) {
+        const e = new Error("Para cargar líquidos a granel falta actualizar la base de datos (script agregar-liquidos-granel.sql).");
+        e.statusCode = 409;
+        throw e;
+      }
+    }
+  }
+
   async codigosRepetidos(req, res, next) {
     try {
       const [filas] = await pool.query(
@@ -261,6 +297,8 @@ class GestionController {
           ],
         );
       }
+
+      await this.guardarGranel(pool, req.tallerId, result.insertId, req.body);
 
       return res.status(201).json({
         status: "success",
@@ -370,6 +408,10 @@ class GestionController {
               ? String(codigos_alternativos).trim()
               : null
           : undefined;
+
+      if (req.body.unidad !== undefined || req.body.capacidad_envase !== undefined) {
+        await this.guardarGranel(pool, req.tallerId, req.params.id, req.body);
+      }
 
       if (sets.length > 0 || codAltNormalizado !== undefined) {
         try {
@@ -689,7 +731,7 @@ class GestionController {
         if (condicion === "CTA_CTE") vencimiento = texto;
       }
 
-      const cant = Math.max(1, Number(cantidad) || 1);
+      const cant = cantidadValida(cantidad);
       const unit = Number(costo_unitario) || 0;
       const total = Number((cant * unit).toFixed(2));
 
@@ -881,7 +923,7 @@ class GestionController {
         doc_nro,
       } = req.body;
 
-      const cant = Math.max(1, Number(cantidad) || 1);
+      const cant = cantidadValida(cantidad);
       const unit = Number(precio_unitario) || 0;
       const total = Number((cant * unit).toFixed(2));
 
