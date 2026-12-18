@@ -85,6 +85,19 @@ class AbonoController {
     } catch (e) { next(e); }
   }
 
+  // Para el administrador del taller: sus propios pagos (nunca los de otro taller).
+  async misPagos(req, res, next) {
+    try {
+      await asegurarTablas();
+      const [rows] = await pool.query(
+        "SELECT id, fecha, monto, metodo, meses, vence_nuevo FROM taller_abono_pagos WHERE taller_id = ? ORDER BY fecha DESC, id DESC LIMIT 60",
+        [req.tallerId],
+      );
+      const data = rows.map((r) => ({ ...r, fecha: soloFecha(r.fecha), vence_nuevo: soloFecha(r.vence_nuevo), monto: Number(r.monto) }));
+      return res.json({ status: "success", data });
+    } catch (e) { next(e); }
+  }
+
   // Consola central: todos los talleres con su estado.
   async listar(req, res, next) {
     try {
