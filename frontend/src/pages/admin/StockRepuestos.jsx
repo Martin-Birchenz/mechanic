@@ -2,6 +2,10 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { apiFetch } from "../../api/client";
 import ImportarStock from "../../components/ImportarStock";
 import RevisarCodigos from "../../components/RevisarCodigos";
+import CampoGranel from "../../components/CampoGranel";
+import LiquidosGranel from "../../components/LiquidosGranel";
+import { esGranel, fmtCant, redondear3 } from "../../lib/granel";
+
 import AdminNavbar from "../../components/AdminNavbar";
 import {
   Package,
@@ -58,7 +62,14 @@ const FORM_INICIAL = {
   precio_costo: 0,
   precio_venta: 0,
   foto_url: "",
+  unidad: "u",
+  capacidad_envase: "",
 };
+
+// Los líquidos a granel admiten decimales (4,5 L); el resto se guarda en enteros.
+function redondearStock(n, f) {
+  return Math.max(0, esGranel(f) ? redondear3(n) : Math.round(n));
+}
 
 function parsearNumeroAR(val) {
   if (typeof val === "number") return Number.isFinite(val) ? val : 0;
@@ -244,10 +255,10 @@ export default function StockRepuestos() {
       const esServicio = form.tipo === "MANO_DE_OBRA";
       const stockActual = esServicio
         ? 0
-        : Math.max(0, Math.round(parsearNumeroAR(form.stock_actual)));
+        : redondearStock(parsearNumeroAR(form.stock_actual), form);
       const stockMinimo = esServicio
         ? 0
-        : Math.max(0, Math.round(parsearNumeroAR(form.stock_minimo)));
+        : redondearStock(parsearNumeroAR(form.stock_minimo), form);
       const precioCosto = Math.max(0, parsearNumeroAR(form.precio_costo));
       const precioVenta = Math.max(0, parsearNumeroAR(form.precio_venta));
 
@@ -266,6 +277,8 @@ export default function StockRepuestos() {
         fd.append("stock_minimo", String(stockMinimo));
         fd.append("precio_costo", String(precioCosto));
         fd.append("precio_venta", String(precioVenta));
+        fd.append("unidad", form.unidad);
+        fd.append("capacidad_envase", form.capacidad_envase || "");
         fd.append("foto", archivoFoto);
 
         await apiFetch("/gestion/stock", {
@@ -317,6 +330,8 @@ export default function StockRepuestos() {
       precio_costo: item.precio_costo ?? 0,
       precio_venta: item.precio_venta ?? 0,
       foto_url: item.foto_url || "",
+      unidad: esGranel(item) ? "L" : "u",
+      capacidad_envase: item.capacidad_envase ?? "",
     });
   };
 
@@ -330,10 +345,10 @@ export default function StockRepuestos() {
       const esServicio = editForm.tipo === "MANO_DE_OBRA";
       const stockActual = esServicio
         ? 0
-        : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_actual)));
+        : redondearStock(parsearNumeroAR(editForm.stock_actual), editForm);
       const stockMinimo = esServicio
         ? 0
-        : Math.max(0, Math.round(parsearNumeroAR(editForm.stock_minimo)));
+        : redondearStock(parsearNumeroAR(editForm.stock_minimo), editForm);
       const precioCosto = Math.max(0, parsearNumeroAR(editForm.precio_costo));
       const precioVenta = Math.max(0, parsearNumeroAR(editForm.precio_venta));
 
@@ -352,6 +367,8 @@ export default function StockRepuestos() {
         fd.append("stock_minimo", String(stockMinimo));
         fd.append("precio_costo", String(precioCosto));
         fd.append("precio_venta", String(precioVenta));
+        fd.append("unidad", editForm.unidad);
+        fd.append("capacidad_envase", editForm.capacidad_envase || "");
         fd.append("foto", archivoEdicionFoto);
 
         const res = await apiFetch(`/gestion/stock/${editandoItem.id}`, {
@@ -372,6 +389,8 @@ export default function StockRepuestos() {
                   marca: editForm.marca.trim() || null,
                   stock_actual: stockActual,
                   stock_minimo: stockMinimo,
+                  unidad: editForm.unidad,
+                  capacidad_envase: editForm.capacidad_envase || null,
                   precio_costo: precioCosto,
                   precio_venta: precioVenta,
                   foto_url: nuevaFoto,
@@ -391,6 +410,8 @@ export default function StockRepuestos() {
           precio_costo: precioCosto,
           precio_venta: precioVenta,
           foto_url: editForm.foto_url.trim() || null,
+          unidad: editForm.unidad,
+          capacidad_envase: editForm.capacidad_envase || "",
         };
 
         await apiFetch(`/gestion/stock/${editandoItem.id}`, {
@@ -923,6 +944,8 @@ export default function StockRepuestos() {
           </form>
         </div>
 
+        <LiquidosGranel items={items} />
+
         <div className="bg-white border border-stone-300 rounded-xl shadow-xs overflow-hidden">
           {loading ? (
             <div className="p-8 text-center text-xs font-bold text-stone-500">
@@ -1062,7 +1085,7 @@ export default function StockRepuestos() {
                                   : "bg-emerald-100 text-emerald-900 border border-emerald-300"
                               }`}
                             >
-                              {it.stock_actual} / mín {it.stock_minimo}
+                              {fmtCant(it.stock_actual, it)} / mín {fmtCant(it.stock_minimo, it)}
                             </span>
                           )}
                         </td>
@@ -1270,10 +1293,14 @@ export default function StockRepuestos() {
               </div>
 
               {form.tipo !== "MANO_DE_OBRA" && (
+                <CampoGranel unidad={form.unidad} capacidad={form.capacidad_envase} onChange={(g) => setForm({ ...form, ...g })} />
+              )}
+
+              {form.tipo !== "MANO_DE_OBRA" && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block font-extrabold text-stone-700 mb-1">
-                      Cantidad Inicial
+                      {esGranel(form) ? "Litros iniciales" : "Cantidad Inicial"}
                     </label>
                     <input
                       type="text"
@@ -1506,10 +1533,14 @@ export default function StockRepuestos() {
               </div>
 
               {editForm.tipo !== "MANO_DE_OBRA" && (
+                <CampoGranel unidad={editForm.unidad} capacidad={editForm.capacidad_envase} onChange={(g) => setEditForm({ ...editForm, ...g })} />
+              )}
+
+              {editForm.tipo !== "MANO_DE_OBRA" && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block font-extrabold text-stone-700 mb-1">
-                      Stock Actual
+                      {esGranel(editForm) ? "Litros actuales" : "Stock Actual"}
                     </label>
                     <input
                       type="text"

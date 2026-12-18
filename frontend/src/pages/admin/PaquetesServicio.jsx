@@ -191,7 +191,7 @@ export default function PaquetesServicio() {
                     {p.items.map((i) => (
                       <li key={i.stock_item_id} className="flex justify-between gap-2">
                         <span className="font-semibold">
-                          {i.cantidad > 1 ? `${i.cantidad} × ` : ""}{i.nombre}
+                          {Number(i.cantidad) !== 1 ? `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 3 }).format(Number(i.cantidad))}${porId.get(i.stock_item_id)?.unidad === "L" ? " L" : " ×"} ` : ""}{i.nombre}
                           {i.tipo === "MANO_DE_OBRA" && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}
                         </span>
                         <span className="font-mono font-bold">{pesos(i.precio_venta * i.cantidad)}</span>
@@ -259,10 +259,10 @@ export default function PaquetesServicio() {
                   <div key={it.stock_item_id} className="flex items-center gap-2 text-xs">
                     <span className="flex-1 font-bold">{c ? c.nombre : `Ítem ${it.stock_item_id} (ya no existe)`}</span>
                     <input
-                      type="number" min="1" max="999" aria-label={`Cantidad de ${c?.nombre || "ítem"}`}
+                      type="number" min="0.001" max="999" step="any" aria-label={`Cantidad de ${c?.nombre || "ítem"}`}
                       value={it.cantidad}
                       onChange={(e) => setForm({ ...form, items: form.items.map((x, k) => (k === idx ? { ...x, cantidad: e.target.value } : x)) })}
-                      className="w-16 border border-stone-300 rounded-lg px-2 py-1 font-mono font-bold"
+                      className="w-20 border border-stone-300 rounded-lg px-2 py-1 font-mono font-bold"
                     />
                     <span className="w-20 text-right font-mono">{pesos(Number(c?.precio_venta || 0) * Number(it.cantidad || 0))}</span>
                     <button type="button" aria-label="Quitar ítem" onClick={() => setForm({ ...form, items: form.items.filter((_, k) => k !== idx) })} className="p-1 text-red-700 cursor-pointer"><X className="w-3.5 h-3.5" /></button>

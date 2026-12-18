@@ -451,7 +451,7 @@ export default function MostradorRapido() {
                     <div className="font-bold">{f.descripcion}{f.tipo === "MANO_DE_OBRA" && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}</div>
                     {sinStock && <div className="text-[11px] font-bold text-red-700">Hay {f.stock_disponible} en stock (se descuenta igual)</div>}
                   </div>
-                  <input type="number" min="1" aria-label={`Cantidad de ${f.descripcion}`} value={f.cantidad} onChange={(e) => editarFila(idx, "cantidad", e.target.value)} className="w-14 border border-stone-300 rounded-lg px-1.5 py-1 font-mono font-bold" />
+                  <input type="number" min="0.001" step="any" aria-label={`Cantidad de ${f.descripcion}`} value={f.cantidad} onChange={(e) => editarFila(idx, "cantidad", e.target.value)} className="w-20 border border-stone-300 rounded-lg px-1.5 py-1 font-mono font-bold" />
                   <input type="number" min="0" aria-label={`Precio de ${f.descripcion}`} value={f.precio_unitario} onChange={(e) => editarFila(idx, "precio_unitario", e.target.value)} className="w-24 border border-stone-300 rounded-lg px-1.5 py-1 font-mono font-bold" />
                   <span className="w-24 text-right font-mono font-black">{pesos((Number(f.cantidad) || 0) * (Number(f.precio_unitario) || 0))}</span>
                   <button type="button" aria-label={`Quitar ${f.descripcion}`} onClick={() => setFilas((prev) => prev.filter((_, k) => k !== idx))} className="p-1 text-red-700 cursor-pointer"><X className="w-3.5 h-3.5" /></button>

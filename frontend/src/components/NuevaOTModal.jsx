@@ -622,7 +622,8 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
                       <div className="flex gap-2 items-center justify-end">
                         <input
                           type="number"
-                          min={1}
+                          min={0.001}
+                          step="any"
                           placeholder="Cant"
                           value={rep.cantidad}
                           onChange={(e) =>
@@ -632,7 +633,7 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
                               e.target.value,
                             )
                           }
-                          className="w-16 bg-white border border-slate-300 rounded-lg px-2 py-2 text-xs text-slate-900 text-center outline-none focus:border-amber-500 font-mono"
+                          className="w-20 bg-white border border-slate-300 rounded-lg px-2 py-2 text-xs text-slate-900 text-center outline-none focus:border-amber-500 font-mono"
                         />
                         <input
                           type="number"

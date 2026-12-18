@@ -25,10 +25,10 @@ function leerPaquete(body) {
     const id = Number(it?.stock_item_id);
     const cantidad = Number(it?.cantidad ?? 1);
     if (!Number.isInteger(id) || id <= 0) throw errorHttp("Hay un ítem inválido en el paquete");
-    if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 999) {
-      throw errorHttp("La cantidad de cada ítem debe ser un número entero entre 1 y 999");
+    if (!Number.isFinite(cantidad) || cantidad < 0.001 || cantidad > 999 || Math.abs(cantidad * 1000 - Math.round(cantidad * 1000)) > 1e-6) {
+      throw errorHttp("La cantidad de cada ítem debe estar entre 0,001 y 999 (hasta 3 decimales)");
     }
-    porId.set(id, (porId.get(id) || 0) + cantidad);
+    porId.set(id, Math.round(((porId.get(id) || 0) + cantidad) * 1000) / 1000);
   }
   return { nombre, items: [...porId.entries()].map(([stock_item_id, cantidad]) => ({ stock_item_id, cantidad })) };
 }

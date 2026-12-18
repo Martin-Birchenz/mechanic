@@ -1068,6 +1068,8 @@ export default function Presupuestos() {
                           <div className="flex gap-2 items-center justify-end">
                             <input
                               type="number"
+                              min={0.001}
+                              step="any"
                               placeholder="Cant"
                               value={it.cantidad}
                               onChange={(e) =>
@@ -1077,7 +1079,7 @@ export default function Presupuestos() {
                                   e.target.value,
                                 )
                               }
-                              className="w-16 bg-white border border-stone-300 rounded-lg px-2 py-1.5 text-xs text-center font-mono"
+                              className="w-20 bg-white border border-stone-300 rounded-lg px-2 py-1.5 text-xs text-center font-mono"
                             />
                             <input
                               type="number"

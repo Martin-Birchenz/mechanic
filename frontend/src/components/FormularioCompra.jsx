@@ -1,3 +1,4 @@
+import { redondear3 } from "../lib/granel";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api/client";
 import AvisoCodigo from "./AvisoCodigo";
@@ -154,7 +155,7 @@ export default function FormularioCompra({ proveedores, proveedorFijoId = null, 
 
   const handleRegistrarCompra = async (e) => {
     e.preventDefault();
-    const cant = Math.max(1, Math.round(limpiarNumero(compraForm.cantidad)));
+    const cant = redondear3(limpiarNumero(compraForm.cantidad)) > 0 ? redondear3(limpiarNumero(compraForm.cantidad)) : 1;
     const unit = limpiarNumero(compraForm.costo_unitario);
     const total = cant * unit;
     if (!compraForm.descripcion.trim() || total <= 0) {

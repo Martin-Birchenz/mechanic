@@ -1,3 +1,4 @@
+import { redondear3 } from "../../lib/granel";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
@@ -200,7 +201,7 @@ export default function RecordatoriosService() {
   };
 
   const handleAgregarRepuesto = () => {
-    const cant = Math.max(1, Math.round(parsearNumero(nuevoRepuesto.cantidad)));
+    const cant = redondear3(parsearNumero(nuevoRepuesto.cantidad)) > 0 ? redondear3(parsearNumero(nuevoRepuesto.cantidad)) : 1;
     const unit = Math.max(0, parsearNumero(nuevoRepuesto.precio_unitario));
     if (!nuevoRepuesto.descripcion.trim()) return;
 
