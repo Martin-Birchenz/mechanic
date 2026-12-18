@@ -13,3 +13,12 @@ export const pareceCodigo = (t) => /^[^\s]{3,}$/.test(String(t || "").trim()) &&
 
 export const hayCodigoExacto = (items, codigo) =>
   items.some((it) => codigosDeItem(it).some((c) => claveCodigo(c) === claveCodigo(codigo)));
+
+// "3*codigo" -> { cantidad: 3, texto: "codigo" }. Sin "*" devuelve cantidad 1.
+export function separarMultiplicador(entrada) {
+  const m = String(entrada || "").trim().match(/^(\d+(?:[.,]\d{1,3})?)\s*\*\s*(.+)$/);
+  if (!m) return { cantidad: 1, texto: String(entrada || "").trim() };
+  const cantidad = Number(m[1].replace(",", "."));
+  if (!(cantidad > 0) || cantidad > 999) return { cantidad: 1, texto: String(entrada || "").trim() };
+  return { cantidad, texto: m[2].trim() };
+}
