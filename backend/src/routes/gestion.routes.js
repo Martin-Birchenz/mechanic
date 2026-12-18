@@ -24,6 +24,17 @@ const router = Router();
 router.use(authenticate);
 
 // Egresos y Métricas
+router.get("/usuarios", requireAdmin, (req, res, next) => require("../controllers/usuarios.controller").listar(req, res, next));
+router.patch("/usuarios/:id", requireAdmin, auditar("ACTUALIZAR", "usuario", {
+  detalle: (req) => ({ campos: Object.keys(req.body || {}).filter((k) => k !== "password") , cambio_clave: Boolean(req.body?.password) }),
+  entidadId: (req) => req.params.id,
+}), (req, res, next) => require("../controllers/usuarios.controller").actualizar(req, res, next));
+
+router.get("/avisos", (req, res, next) => require("../controllers/avisos.controller").listar(req, res, next));
+router.get("/papelera", requireAdmin, (req, res, next) => require("../controllers/papelera.controller").listar(req, res, next));
+router.post("/papelera/:id/restaurar", requireAdmin, auditar("RESTAURAR", "papelera", { entidadId: (req) => req.params.id }), (req, res, next) => require("../controllers/papelera.controller").restaurar(req, res, next));
+router.delete("/papelera/:id", requireAdmin, auditar("ELIMINAR", "papelera", { entidadId: (req) => req.params.id }), (req, res, next) => require("../controllers/papelera.controller").vaciarUno(req, res, next));
+
 router.get("/mi-abono", requireAdmin, (req, res, next) => require("../controllers/abono.controller").miAbono(req, res, next));
 
 router.get("/egresos", requireAdmin, (req, res, next) =>

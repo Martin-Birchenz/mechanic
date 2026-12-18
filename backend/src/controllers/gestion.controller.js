@@ -16,6 +16,7 @@ const normalizarGranel = (body) => {
   return out;
 };
 const pool = require("../config/db");
+const papelera = require("./papelera.controller");
 const { subirBufferACloudinary } = require("../config/cloudinary");
 const arcaService = require("../services/arca.service");
 const { ARCA_SIMULAR } = require("../config/env");
@@ -81,6 +82,7 @@ class GestionController {
 
   async eliminarEgreso(req, res, next) {
     try {
+      await papelera.archivar("egreso", req.tallerId, req.params.id, req.user?.userId);
       await pool.query(
         "DELETE FROM egresos_caja WHERE id = ? AND taller_id = ?",
         [req.params.id, req.tallerId],
@@ -482,6 +484,7 @@ class GestionController {
 
   async eliminarRepuesto(req, res, next) {
     try {
+      await papelera.archivar("repuesto", req.tallerId, req.params.id, req.user?.userId);
       await pool.query(
         "DELETE FROM repuestos_stock WHERE id = ? AND taller_id = ?",
         [req.params.id, req.tallerId],

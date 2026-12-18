@@ -1,6 +1,7 @@
 // Paquetes de servicio: un nombre ("Service completo") + una lista de ítems del catálogo con cantidad.
 // Los precios NO se guardan: se leen del catálogo, así un aumento de precios llega a todos los paquetes.
 const pool = require("../config/db");
+const papelera = require("./papelera.controller");
 
 const errorHttp = (msg, status = 400) => {
   const err = new Error(msg);
@@ -128,6 +129,7 @@ class PaqueteController {
 
   async eliminar(req, res, next) {
     try {
+      await papelera.archivar("paquete", req.tallerId, req.params.id, req.user?.userId);
       await pool.query("DELETE FROM paquetes_servicio WHERE id = ? AND taller_id = ?", [req.params.id, req.tallerId]);
       return res.status(200).json({ status: "success", message: "Paquete eliminado" });
     } catch (error) {

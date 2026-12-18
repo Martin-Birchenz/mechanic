@@ -24,6 +24,7 @@ import {
   Sparkles,
   Tag,
 } from "lucide-react";
+import BarraCodigo from "../../components/BarraCodigo";
 import ImprimirEtiquetas from "../../components/ImprimirEtiquetas";
 import { codigoParaEtiqueta } from "../../lib/etiquetas";
 
@@ -1031,6 +1032,7 @@ export default function StockRepuestos() {
                             <span className="font-mono font-black text-[11px] bg-stone-900 text-white px-2 py-0.5 rounded w-fit">
                               {it.codigo || `ID-${it.id}`}
                             </span>
+                            <BarraCodigo codigo={it.codigo} alto={22} />
                             {alternativos.length > 0 && (
                               <span
                                 title={alternativos.join(", ")}
@@ -1459,6 +1461,7 @@ export default function StockRepuestos() {
                     }
                     className="w-full border border-stone-300 rounded-lg px-2.5 py-2 font-mono font-bold"
                   />
+                  <BarraCodigo codigo={editForm.codigo} alto={32} className="mt-1.5" />
                 </div>
               </div>
 

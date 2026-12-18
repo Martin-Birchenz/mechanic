@@ -1,6 +1,12 @@
 const jwt = require("jsonwebtoken");
 const { JWT_SECRET, JWT_ALGORITHM } = require("../config/env");
 
+// Usuarios desactivados mientras el servidor está encendido: su sesión deja de valer enseguida.
+// (Si el servidor se reinicia, la sesión vieja vence sola a las 12 h y ya no puede volver a entrar.)
+const sesionesRevocadas = new Set();
+const revocarSesiones = (userId) => sesionesRevocadas.add(Number(userId));
+const permitirSesiones = (userId) => sesionesRevocadas.delete(Number(userId));
+
 const authenticate = (req, res, next) => {
   const authHeader = req.headers.authorization;
 
@@ -16,6 +22,7 @@ const authenticate = (req, res, next) => {
     const decoded = jwt.verify(token, JWT_SECRET, {
       algorithms: [JWT_ALGORITHM],
     });
+    if (sesionesRevocadas.has(Number(decoded.userId))) throw new Error("sesión revocada");
     req.user = decoded;
 
     const overrideTallerId = req.headers["x-taller-id"];
@@ -64,4 +71,4 @@ const authorizeRoles = (...allowedRoles) => {
 // Para darle a un rol acceso a otra ruta, cambiá solo el middleware en el archivo de rutas.
 const requireAdmin = authorizeRoles("ADMIN", "SUPERADMIN");
 
-module.exports = { authenticate, authorizeRoles, requireAdmin };
+module.exports = { authenticate, authorizeRoles, requireAdmin, revocarSesiones, permitirSesiones };
