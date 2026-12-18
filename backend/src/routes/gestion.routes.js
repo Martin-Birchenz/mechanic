@@ -16,6 +16,7 @@ const tramitesController = require("../controllers/tramites.controller");
 const comprobantesController = require("../controllers/comprobantes.controller");
 const solicitudesWa = require("../controllers/solicitudes-whatsapp.controller");
 const gastosFijos = require("../controllers/gastos-fijos.controller");
+const empleados = require("../controllers/empleados.controller");
 const estadisticas = require("../controllers/estadisticas.controller");
 const revisionDatos = require("../controllers/revision-datos.controller");
 
@@ -149,6 +150,25 @@ router.put("/mi-taller", requireAdmin, uploadImagen.single("logo"), auditar("ACT
 // Novedades (imágenes de promos y avisos) que se muestran en la página pública del taller
 router.get("/revision-datos", requireAdmin, (req, res, next) => revisionDatos.resumen(req, res, next));
 router.get("/estadisticas", requireAdmin, (req, res, next) => estadisticas.resumen(req, res, next));
+// Empleados, adelantos y liquidación de sueldos (solo ADMIN)
+router.get("/empleados", requireAdmin, (req, res, next) => empleados.listar(req, res, next));
+router.post("/empleados", requireAdmin, auditar("CREAR", "empleado", {
+  detalle: (req) => ({ nombre: req.body?.nombre, modalidad: req.body?.modalidad }),
+}), (req, res, next) => empleados.crear(req, res, next));
+router.patch("/empleados/:id", requireAdmin, auditar("ACTUALIZAR", "empleado"), (req, res, next) => empleados.actualizar(req, res, next));
+router.get("/empleados/:id/movimientos", requireAdmin, (req, res, next) => empleados.movimientos(req, res, next));
+router.post("/empleados/:id/movimientos", requireAdmin, auditar("CREAR", "movimiento_empleado", {
+  detalle: (req) => ({ tipo: req.body?.tipo, monto: req.body?.monto }),
+}), (req, res, next) => empleados.crearMovimiento(req, res, next));
+router.delete("/empleados/:id/movimientos/:mid", requireAdmin, auditar("ELIMINAR", "movimiento_empleado"), (req, res, next) => empleados.borrarMovimiento(req, res, next));
+router.get("/empleados/:id/liquidacion", requireAdmin, (req, res, next) => empleados.verLiquidacion(req, res, next));
+router.post("/empleados/:id/liquidacion", requireAdmin, auditar("LIQUIDAR", "sueldo", {
+  detalle: (req) => ({ periodo: req.body?.periodo }),
+}), (req, res, next) => empleados.liquidar(req, res, next));
+router.patch("/ordenes/:id/mecanico", requireAdmin, auditar("ACTUALIZAR", "orden_mecanico", {
+  detalle: (req) => ({ empleado_id: req.body?.empleado_id }),
+}), (req, res, next) => empleados.asignarMecanico(req, res, next));
+
 router.get("/gastos-fijos", requireAdmin, (req, res, next) => gastosFijos.listar(req, res, next));
 router.post("/gastos-fijos", requireAdmin, auditar("CREAR", "gasto_fijo", {
   detalle: (req) => ({ concepto: req.body?.concepto, monto: req.body?.monto_mensual }),

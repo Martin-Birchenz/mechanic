@@ -27,6 +27,7 @@ import {
   MessageCircle,
   Receipt,
   BarChart3,
+  Users,
 } from "lucide-react";
 
 // Menú agrupado por lo que se hace en el taller. En pantallas grandes es
@@ -72,6 +73,7 @@ const GRUPOS = [
     titulo: "Taller",
     items: [
       { to: "/admin/importar", label: "Importar datos", icon: FileSpreadsheet, adminOnly: true },
+      { to: "/admin/empleados", label: "Empleados", icon: Users, adminOnly: true },
       { to: "/admin/mi-taller", label: "Mi Taller", icon: Settings, adminOnly: true },
       { to: "/admin/auditoria", label: "Auditoría", icon: History, adminOnly: true },
     ],

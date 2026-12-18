@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import NuevaOTModal from "../../components/NuevaOTModal";
 import EditarOTModal from "../../components/EditarOTModal";
+import MecanicoDeLaOrden from "../../components/MecanicoDeLaOrden";
 import { abrirImpresion, htmlRecibo, htmlLineasIva, dinero } from "../../lib/imprimir";
 import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
 import {
@@ -1231,6 +1232,7 @@ export default function OrdenesTrabajo() {
                   Editar orden
                 </button>
               )}
+              {esAdmin && <MecanicoDeLaOrden key={detalleOT.id} ordenId={detalleOT.id} valorInicial={detalleOT.empleado_id} onAviso={mostrarAviso} onError={setErrorMsg} />}
             </div>
 
             <div className="border border-stone-200 rounded-xl overflow-hidden">
