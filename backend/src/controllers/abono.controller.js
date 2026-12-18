@@ -57,6 +57,23 @@ function calcularEstado(fila, hoy = hoyAR()) {
   return { estado, vence, dias };
 }
 
+// Registra un pago del abono y corre el vencimiento. `db` puede ser el pool o una conexión con transacción.
+async function aplicarPago(db, { tallerId, monto, metodo, fecha, meses, nota }) {
+  const [[a]] = await db.query("SELECT vence FROM taller_abono WHERE taller_id = ?", [tallerId]);
+  const anterior = soloFecha(a?.vence);
+  const nuevo = sumarMeses(anterior || fecha, meses);
+  await db.query(
+    "INSERT INTO taller_abono_pagos (taller_id, fecha, monto, metodo, meses, vence_anterior, vence_nuevo, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    [tallerId, fecha, monto, metodo, meses, anterior, nuevo, nota ? String(nota).slice(0, 200) : null],
+  );
+  await db.query(
+    `INSERT INTO taller_abono (taller_id, monto, vence, activo) VALUES (?, ?, ?, 1)
+     ON DUPLICATE KEY UPDATE vence = VALUES(vence), activo = 1`,
+    [tallerId, monto / meses, nuevo],
+  );
+  return nuevo;
+}
+
 class AbonoController {
   // Para el administrador del taller: solo ve su estado.
   async miAbono(req, res, next) {
@@ -64,7 +81,7 @@ class AbonoController {
       await asegurarTablas();
       const [[fila]] = await pool.query("SELECT monto, vence, activo FROM taller_abono WHERE taller_id = ?", [req.tallerId]);
       const e = calcularEstado(fila);
-      return res.json({ status: "success", data: { ...e, monto: fila ? Number(fila.monto) : 0 } });
+      return res.json({ status: "success", data: { ...e, monto: fila ? Number(fila.monto) : 0, mp_disponible: Boolean(process.env.MP_ACCESS_TOKEN) && Boolean(fila && Number(fila.monto) > 0 && Number(fila.activo)) } });
     } catch (e) { next(e); }
   }
 
@@ -131,18 +148,7 @@ class AbonoController {
       if (!METODOS.includes(metodo)) throw err(400, "Forma de pago no válida.");
       const [[t]] = await pool.query("SELECT id FROM talleres WHERE id = ?", [id]);
       if (!t) throw err(404, "Taller no encontrado.");
-      const [[a]] = await pool.query("SELECT vence FROM taller_abono WHERE taller_id = ?", [id]);
-      const anterior = soloFecha(a?.vence);
-      const nuevo = sumarMeses(anterior || fecha, meses);
-      await pool.query(
-        "INSERT INTO taller_abono_pagos (taller_id, fecha, monto, metodo, meses, vence_anterior, vence_nuevo, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [id, fecha, m, metodo, meses, anterior, nuevo, nota ? String(nota).slice(0, 200) : null],
-      );
-      await pool.query(
-        `INSERT INTO taller_abono (taller_id, monto, vence, activo) VALUES (?, ?, ?, 1)
-         ON DUPLICATE KEY UPDATE vence = VALUES(vence), activo = 1`,
-        [id, m / meses, nuevo],
-      );
+      const nuevo = await aplicarPago(pool, { tallerId: id, monto: m, metodo, fecha, meses, nota });
       return res.status(201).json({ status: "success", data: { vence: nuevo } });
     } catch (e) { next(e); }
   }
@@ -150,4 +156,7 @@ class AbonoController {
 
 module.exports = new AbonoController();
 module.exports.calcularEstado = calcularEstado;
+module.exports.aplicarPago = aplicarPago;
+module.exports.asegurarTablas = asegurarTablas;
+module.exports.hoyAR = hoyAR;
 module.exports.sumarMeses = sumarMeses;
