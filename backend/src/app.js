@@ -78,6 +78,7 @@ app.get("/api/health", (req, res) => {
     .json({ status: "success", message: "Taller SaaS API en línea" });
 });
 
+app.post("/api/webhooks/mercadopago", (req, res) => require("./controllers/abono-mp.controller").webhook(req, res));
 app.use("/api", apiLimiter);
 
 app.use("/api/auth", authRoutes);
