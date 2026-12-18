@@ -1,6 +1,7 @@
 // Gastos fijos mensuales (sueldos, alquiler, luz...). Se cargan una vez y cuentan todos los meses
 // hasta que se pausan o se borran; las estadísticas los restan para calcular la ganancia real.
 const pool = require("../config/db");
+const papelera = require("./papelera.controller");
 
 const CATEGORIAS = ["SUELDOS", "ALQUILER", "LUZ", "AGUA", "INTERNET", "IMPUESTOS", "SEGUROS", "OTROS"];
 const err = (status, message) => Object.assign(new Error(message), { statusCode: status });
@@ -94,6 +95,7 @@ async function actualizar(req, res, next) {
 async function eliminar(req, res, next) {
   try {
     await asegurarTabla();
+    await papelera.archivar("gasto_fijo", req.tallerId, req.params.id, req.user?.userId);
     await pool.query("DELETE FROM gastos_fijos WHERE id = ? AND taller_id = ?", [Number(req.params.id), req.tallerId]);
     res.json({ status: "success", message: "Gasto fijo eliminado" });
   } catch (e) {
