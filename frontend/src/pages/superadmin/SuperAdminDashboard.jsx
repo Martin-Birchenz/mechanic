@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import TramitesConsola from "../../components/TramitesConsola";
+import AbonosConsola from "../../components/AbonosConsola";
 import {
   Wrench,
   Plus,
@@ -348,6 +349,8 @@ export default function SuperAdminDashboard() {
             </div>
           )}
         </div>
+
+        <AbonosConsola />
 
         <TramitesConsola />
       </main>
