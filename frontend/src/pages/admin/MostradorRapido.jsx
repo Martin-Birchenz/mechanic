@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import SelectorPaquete from "../../components/SelectorPaquete";
 import { filaDesdeItemPaquete } from "../../lib/paquetes";
+import { separarMultiplicador } from "../../lib/codigos";
 import { abrirImpresion, htmlComprobanteMostrador } from "../../lib/imprimir";
 import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
 import { Zap, Search, Barcode, X, CheckCircle2, AlertCircle, UserPlus, Printer } from "lucide-react";
@@ -130,7 +131,7 @@ export default function MostradorRapido() {
 
   // Lista siempre visible con TODO el catálogo (se filtra al escribir o escanear).
   const listaCatalogo = useMemo(() => {
-    const q = escaneo.trim().toLowerCase();
+    const q = separarMultiplicador(escaneo).texto.toLowerCase();
     return catalogo
       .filter((i) => !q || String(i.nombre || "").toLowerCase().includes(q) || String(i.marca || "").toLowerCase().includes(q) || codigosDe(i).join(" ").toLowerCase().includes(q))
       .sort((a, b) => String(a.nombre || "").localeCompare(String(b.nombre || "")));
@@ -185,18 +186,19 @@ export default function MostradorRapido() {
   const teclaEscaner = (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    const q = escaneo.trim().toLowerCase();
+    const { cantidad: cantEscaneo, texto } = separarMultiplicador(escaneo);
+    const q = texto.toLowerCase();
     if (!q) return;
     const exactoItem = catalogo.find((i) => codigosDe(i).some((c) => c.toLowerCase() === q || claveCodigo(c) === claveCodigo(q)));
     const elegido = exactoItem || (sugerencias.length === 1 ? sugerencias[0] : null);
     if (elegido) {
-      sumarItem(elegido);
+      sumarItem(elegido, cantEscaneo);
       setEscaneo("");
       setAviso(null);
       setCodigoDesconocido("");
     } else {
-      setAviso(`No encontré «${escaneo.trim()}» en el catálogo.`);
-      setCodigoDesconocido(escaneo.trim());
+      setAviso(`No encontré «${texto}» en el catálogo.`);
+      setCodigoDesconocido(texto);
       setAsociando(false);
     }
   };
@@ -381,7 +383,7 @@ export default function MostradorRapido() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[220px]">
               <Barcode className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
-              <input ref={escanerRef} aria-label="Escanear código o buscar" value={escaneo} onChange={(e) => { setEscaneo(e.target.value); setAviso(null); setCodigoDesconocido(""); }} onKeyDown={teclaEscaner} placeholder="Escaneá un código o buscá un repuesto o servicio" className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg pl-9 pr-3 py-2.5 text-sm font-semibold outline-none" />
+              <input ref={escanerRef} aria-label="Escanear código o buscar" value={escaneo} onChange={(e) => { setEscaneo(e.target.value); setAviso(null); setCodigoDesconocido(""); }} onKeyDown={teclaEscaner} placeholder="Escaneá un código o buscá (3*código suma 3)" className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg pl-9 pr-3 py-2.5 text-sm font-semibold outline-none" />
             </div>
             <SelectorPaquete onElegir={agregarPaquete} />
           </div>

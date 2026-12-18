@@ -22,7 +22,10 @@ import {
   Pencil,
   Barcode,
   Sparkles,
+  Tag,
 } from "lucide-react";
+import ImprimirEtiquetas from "../../components/ImprimirEtiquetas";
+import { codigoParaEtiqueta } from "../../lib/etiquetas";
 
 const TIPOS_CATALOGO = [
   { value: "REPUESTO", label: "Repuesto" },
@@ -133,6 +136,7 @@ const estaBajoCosto = (it) =>
 export default function StockRepuestos() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [etiquetaItem, setEtiquetaItem] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
   const [notif, setNotif] = useState(null);
   const codigoNuevo = new URLSearchParams(window.location.search).get("nuevo_codigo") || "";
@@ -718,6 +722,7 @@ export default function StockRepuestos() {
           }}
         />
       )}
+      {etiquetaItem && <ImprimirEtiquetas item={etiquetaItem} onCerrar={() => setEtiquetaItem(null)} />}
       {importando && <ImportarStock items={items} onListo={cargarStock} onCerrar={() => setImportando(false)} />}
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
@@ -1107,6 +1112,16 @@ export default function StockRepuestos() {
                                 +1
                               </button>
                             </>
+                          )}
+                          {codigoParaEtiqueta(it) && (
+                            <button
+                              type="button"
+                              onClick={() => setEtiquetaItem(it)}
+                              title="Imprimir etiquetas con código de barras"
+                              className="bg-stone-50 hover:bg-stone-100 text-stone-800 border border-stone-300 px-2 py-1 rounded text-[11px] inline-flex items-center align-middle cursor-pointer mr-1"
+                            >
+                              <Tag className="w-3.5 h-3.5" />
+                            </button>
                           )}
                           <button
                             type="button"
