@@ -139,6 +139,7 @@ export default function Proveedores() {
           <p className="text-xs text-stone-500 font-semibold">
             Cada proveedor tiene su ficha: su lista de precios, lo que le comprás y lo que le debés.
           </p>
+          <Link to="/admin/comparar-precios" className="inline-block mt-2 text-xs font-black bg-stone-900 text-white rounded-lg px-3 py-1.5">Comparar precios entre proveedores</Link>
         </div>
 
         {error && <div role="alert" className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-3 py-2 text-xs font-bold flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> {error}</div>}

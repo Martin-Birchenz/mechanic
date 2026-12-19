@@ -59,6 +59,56 @@ class ListaPreciosController {
     }
   }
 
+  // Compara el precio de un mismo artículo entre los proveedores (listas cargadas) y muestra la última compra de cada uno.
+  async comparar(req, res, next) {
+    try {
+      const palabras = String(req.query.q || "").toLowerCase().split(/\s+/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+      if (!palabras.length || palabras.join("").length < 2) return res.status(200).json({ status: "success", data: { lineas: [], compras: [] } });
+      const esc = (t) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      const cond = palabras.map(() => "(l.descripcion LIKE ? OR l.codigo LIKE ? OR l.marca LIKE ?)").join(" AND ");
+      const params = [req.tallerId];
+      palabras.forEach((t) => params.push(esc(t), esc(t), esc(t)));
+      const [filas] = await pool.query(
+        `SELECT l.id, l.proveedor, l.marca, l.codigo, l.descripcion, l.presentacion, l.precio, l.iva_incluido,
+                DATE_FORMAT(l.fecha_lista, '%Y-%m-%d') AS fecha_lista
+           FROM lista_precios_proveedor l WHERE l.taller_id = ? AND ${cond} LIMIT 300`,
+        params,
+      );
+      const lineas = filas.map((r) => {
+        const precio = Number(r.precio);
+        const incluido = r.iva_incluido === null || r.iva_incluido === undefined ? null : Number(r.iva_incluido) === 1;
+        return { ...r, precio, iva_incluido: incluido, precio_con_iva: incluido === false ? Math.round(precio * IVA * 100) / 100 : precio };
+      });
+      lineas.sort((a, b) => a.precio_con_iva - b.precio_con_iva);
+
+      let compras = [];
+      try {
+        const condC = palabras.map(() => "(descripcion LIKE ? OR codigo LIKE ?)").join(" AND ");
+        const pc = [req.tallerId];
+        palabras.forEach((t) => pc.push(esc(t), esc(t)));
+        const [cs] = await pool.query(
+          `SELECT proveedor_nombre, descripcion, cantidad, costo_unitario, DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha
+             FROM compras_proveedor WHERE taller_id = ? AND ${condC} ORDER BY fecha DESC, id DESC LIMIT 200`,
+          pc,
+        );
+        const vistos = new Set();
+        for (const c of cs) {
+          const k = `${c.proveedor_nombre}|${c.descripcion}`;
+          if (vistos.has(k)) continue;
+          vistos.add(k);
+          compras.push({ ...c, cantidad: Number(c.cantidad), costo_unitario: Number(c.costo_unitario) });
+        }
+      } catch (e) {
+        if (!tablaFaltante(e)) throw e;
+      }
+      return res.status(200).json({ status: "success", data: { lineas, compras } });
+    } catch (error) {
+      if (tablaFaltante(error)) return res.status(200).json({ status: "success", data: { lineas: [], compras: [] } });
+      if (columnaFaltante(error)) return next(errorHttp(FALTAN_COLUMNAS, 503));
+      next(error);
+    }
+  }
+
   // Qué listas hay cargadas (proveedor, IVA y marcas) para armar los filtros.
   async resumen(req, res, next) {
     try {
