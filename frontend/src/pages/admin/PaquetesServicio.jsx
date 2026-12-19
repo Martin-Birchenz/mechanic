@@ -1,3 +1,4 @@
+import { unidadGranel } from "../../lib/granel";
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -191,7 +192,7 @@ export default function PaquetesServicio() {
                     {p.items.map((i) => (
                       <li key={i.stock_item_id} className="flex justify-between gap-2">
                         <span className="font-semibold">
-                          {Number(i.cantidad) !== 1 ? `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 3 }).format(Number(i.cantidad))}${porId.get(i.stock_item_id)?.unidad === "L" ? " L" : " ×"} ` : ""}{i.nombre}
+                          {Number(i.cantidad) !== 1 ? `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 3 }).format(Number(i.cantidad))}${unidadGranel(porId.get(i.stock_item_id)) === "L" ? " L" : unidadGranel(porId.get(i.stock_item_id)) === "KG" ? " kg" : " ×"} ` : ""}{i.nombre}
                           {i.tipo === "MANO_DE_OBRA" && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}
                         </span>
                         <span className="font-mono font-bold">{pesos(i.precio_venta * i.cantidad)}</span>

@@ -12,6 +12,9 @@ class ClienteVehiculoRepository {
         v.kilometraje,
         v.foto_url,
         c.id AS cliente_id,
+        -- Número correlativo DENTRO del taller (el id es global entre todos los talleres).
+        (SELECT COUNT(*) FROM vehiculos v2 WHERE v2.taller_id = v.taller_id AND v2.id <= v.id) AS vehiculo_numero,
+        (SELECT COUNT(*) FROM clientes c2 WHERE c2.taller_id = c.taller_id AND c2.id <= c.id) AS cliente_numero,
         c.nombre_completo AS cliente_nombre,
         c.telefono AS cliente_telefono,
         c.email AS cliente_email
@@ -159,7 +162,8 @@ class ClienteVehiculoRepository {
   // Cuenta del cliente: todo lo que se le hizo, lo que pagó y lo que debe (todas sus unidades juntas).
   async resumenEconomicoCliente(tallerId, clienteId) {
     const [[cliente]] = await pool.query(
-      `SELECT id, nombre_completo, telefono, email, created_at
+      `SELECT id, nombre_completo, telefono, email, created_at,
+              (SELECT COUNT(*) FROM clientes c2 WHERE c2.taller_id = clientes.taller_id AND c2.id <= clientes.id) AS numero
          FROM clientes
         WHERE id = ? AND taller_id = ? AND deleted_at IS NULL`,
       [clienteId, tallerId],

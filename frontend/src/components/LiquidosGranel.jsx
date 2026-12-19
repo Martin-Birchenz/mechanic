@@ -1,14 +1,14 @@
 import { esGranel, fmtCant } from "../lib/granel";
 
-// Resumen de tambores y bidones: cuántos litros quedan y cuáles hay que reponer.
+// Resumen de tambores, bidones y garrafas de gas: cuánto queda y cuáles hay que reponer.
 export default function LiquidosGranel({ items }) {
   const lista = items.filter((i) => esGranel(i) && String(i.tipo || "").toUpperCase() !== "MANO_DE_OBRA");
   if (lista.length === 0) return null;
   const bajos = lista.filter((i) => Number(i.stock_actual) <= Number(i.stock_minimo)).length;
   return (
-    <section aria-label="Líquidos a granel" className="bg-white border border-stone-300 rounded-xl p-3 space-y-3">
+    <section aria-label="Líquidos y gases a granel" className="bg-white border border-stone-300 rounded-xl p-3 space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-black">Líquidos a granel</h2>
+        <h2 className="text-sm font-black">Líquidos y gases a granel</h2>
         <p className={`text-xs font-bold ${bajos > 0 ? "text-red-700" : "text-stone-600"}`}>
           {bajos > 0 ? `${bajos} para reponer` : "Todo en orden"}
         </p>
