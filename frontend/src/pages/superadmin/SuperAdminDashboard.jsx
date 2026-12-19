@@ -120,24 +120,22 @@ export default function SuperAdminDashboard() {
   };
 
   const handleEliminarTaller = async (taller) => {
-    const ok = window.confirm(
-      `¿Eliminar definitivamente el taller "${taller.nombre}" y todos sus registros asociados?`,
+    const escrito = window.prompt(
+      `Esto borra para siempre el taller "${taller.nombre}" y TODOS sus datos (clientes, órdenes, stock, usuarios).\n\nPara confirmar, escribí el nombre exacto del taller:`,
     );
-    if (!ok) return;
+    if (escrito === null) return;
 
     try {
       setError(null);
       setSuccessMsg(null);
       await apiFetch(`/superadmin/talleres/${taller.id}`, {
         method: "DELETE",
+        body: JSON.stringify({ confirmar: escrito }),
       });
       setSuccessMsg(`Taller "${taller.nombre}" eliminado.`);
       cargarTalleres();
     } catch (err) {
-      setError(
-        err.message ||
-          "No se pudo eliminar el taller desde la API. Verificá la ruta DELETE /api/superadmin/talleres/:id.",
-      );
+      setError(err.message || "No se pudo eliminar el taller.");
     }
   };
 

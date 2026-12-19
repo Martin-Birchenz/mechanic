@@ -14,6 +14,21 @@ function parseJsonArray(val) {
   return [];
 }
 
+// Si no alcanza el stock, la orden se guarda igual (el taller puede tener el repuesto sin cargar),
+// pero se devuelve un aviso para que lo vea quien la carga.
+async function faltanteDeStock(connection, tallerId, { stockId, codigo }, cantidad) {
+  if (!(cantidad > 0) || (!stockId && !codigo)) return null;
+  const [rows] = await connection.query(
+    `SELECT nombre, stock_actual FROM repuestos_stock
+      WHERE taller_id = ? AND ${stockId ? "id = ?" : "codigo = ?"} AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA' LIMIT 1`,
+    [tallerId, stockId || codigo],
+  );
+  const item = rows?.[0];
+  if (!item) return null;
+  const disponible = Number(item.stock_actual);
+  return disponible + 1e-9 < cantidad ? { nombre: item.nombre, pedido: cantidad, disponible } : null;
+}
+
 class OTRepository {
   async createOTTransaccional(tallerId, data) {
     const connection = await pool.getConnection();
@@ -63,6 +78,7 @@ class OTRepository {
       const ordenId = otResult.insertId;
 
       // 3. Insertar repuestos asociados y descontar stock si corresponde
+      const faltantes = [];
       for (const rep of repuestosConSubtotal) {
         let insertedWithCodigo = false;
         try {
@@ -101,6 +117,8 @@ class OTRepository {
           );
         }
 
+        const falta = await faltanteDeStock(connection, tallerId, { stockId: rep.stock_item_id, codigo: rep.codigo }, rep.cantidad);
+        if (falta) faltantes.push(falta);
         if (rep.cantidad > 0) {
           if (rep.stock_item_id) {
             await connection.execute(
@@ -185,6 +203,7 @@ class OTRepository {
         montoPagado: montoInicial,
         saldoPendiente: Number((totalFinal - montoInicial).toFixed(2)),
         fotos: fotosInsertadas,
+        faltantes,
       };
     } catch (error) {
       await connection.rollback();
@@ -221,6 +240,7 @@ class OTRepository {
       }
 
       let totalRepuestos = Number(orden.total_repuestos || 0);
+      const faltantes = [];
       if (Array.isArray(data.repuestos)) {
         const [anteriores] = await connection.query(
           "SELECT stock_item_id, codigo, cantidad FROM ot_repuestos WHERE orden_id = ?",
@@ -256,6 +276,8 @@ class OTRepository {
             "INSERT INTO ot_repuestos (orden_id, stock_item_id, codigo, descripcion, cantidad, costo_unitario, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [ordenId, stockId, codigo, r.descripcion, cantidad, costo, precio, subtotal],
           );
+          const falta = await faltanteDeStock(connection, tallerId, { stockId, codigo }, cantidad);
+          if (falta) faltantes.push(falta);
           if (cantidad > 0 && stockId) {
             await connection.query(
               "UPDATE repuestos_stock SET stock_actual = GREATEST(0, stock_actual - ?) WHERE id = ? AND taller_id = ? AND UPPER(COALESCE(tipo, 'REPUESTO')) <> 'MANO_DE_OBRA'",
@@ -293,7 +315,7 @@ class OTRepository {
       }
 
       await connection.commit();
-      return { ordenId, totalRepuestos, totalManoObra, totalFinal, saldoPendiente: Number((totalFinal - Number(pagado.total || 0)).toFixed(2)) };
+      return { ordenId, totalRepuestos, totalManoObra, totalFinal, saldoPendiente: Number((totalFinal - Number(pagado.total || 0)).toFixed(2)), faltantes };
     } catch (error) {
       try { await connection.rollback(); } catch { /* sin transacción */ }
       throw error;

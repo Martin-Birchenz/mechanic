@@ -213,6 +213,58 @@ class SuperAdminController {
     }
   }
 
+  // Borra un taller y TODO lo suyo. Pide escribir el nombre exacto y no deja borrar el taller del propio superadmin.
+  async eliminarTaller(req, res, next) {
+    const id = Number(req.params.id);
+    const conn = await pool.getConnection();
+    try {
+      const [[t]] = await conn.query("SELECT id, nombre FROM talleres WHERE id = ?", [id]);
+      if (!t) throw Object.assign(new Error("Taller no encontrado."), { statusCode: 404 });
+      if (String(req.body?.confirmar || "").trim() !== String(t.nombre).trim()) {
+        throw Object.assign(new Error("Para eliminar, escribí el nombre exacto del taller."), { statusCode: 400 });
+      }
+      const [[sa]] = await conn.query("SELECT COUNT(*) AS n FROM usuarios WHERE taller_id = ? AND rol = 'SUPERADMIN'", [id]);
+      if (Number(sa.n) > 0 || id === Number(req.user?.tallerId)) {
+        throw Object.assign(new Error("Ese taller contiene una cuenta de superadmin y no se puede eliminar."), { statusCode: 409 });
+      }
+
+      // Todas las tablas que guardan datos por taller.
+      const [tablas] = await conn.query(
+        `SELECT c.TABLE_NAME AS t FROM information_schema.COLUMNS c
+           JOIN information_schema.TABLES x ON x.TABLE_SCHEMA = c.TABLE_SCHEMA AND x.TABLE_NAME = c.TABLE_NAME AND x.TABLE_TYPE = 'BASE TABLE'
+          WHERE c.TABLE_SCHEMA = DATABASE() AND c.COLUMN_NAME = 'taller_id' AND c.TABLE_NAME <> 'auditoria'`,
+      );
+      await conn.query("SET FOREIGN_KEY_CHECKS = 0");
+      await conn.beginTransaction();
+      // Tablas hijas que no llevan taller_id: se borran a través de su padre.
+      const hijas = [
+        ["ot_repuestos", "orden_id", "ordenes_trabajo"],
+        ["ot_fotos", "orden_id", "ordenes_trabajo"],
+        ["presupuesto_items", "presupuesto_id", "presupuestos"],
+        ["paquete_servicio_items", "paquete_id", "paquetes_servicio"],
+      ];
+      for (const [hija, col, padre] of hijas) {
+        try { await conn.query(`DELETE FROM ${hija} WHERE ${col} IN (SELECT id FROM ${padre} WHERE taller_id = ?)`, [id]); }
+        catch (e) { if (!["ER_NO_SUCH_TABLE", "ER_BAD_FIELD_ERROR"].includes(e?.code)) throw e; }
+      }
+      let filas = 0;
+      for (const { t: tabla } of tablas) {
+        if (!/^[a-z0-9_]+$/i.test(tabla)) continue;
+        const [r] = await conn.query(`DELETE FROM \`${tabla}\` WHERE taller_id = ?`, [id]);
+        filas += Number(r.affectedRows || 0);
+      }
+      await conn.query("DELETE FROM talleres WHERE id = ?", [id]);
+      await conn.commit();
+      return res.status(200).json({ status: "success", data: { filas } });
+    } catch (error) {
+      try { await conn.rollback(); } catch { /* sin transacción */ }
+      next(error);
+    } finally {
+      try { await conn.query("SET FOREIGN_KEY_CHECKS = 1"); } catch { /* conexión cerrada */ }
+      conn.release();
+    }
+  }
+
   async toggleTaller(req, res, next) {
     try {
       const { id } = req.params;
