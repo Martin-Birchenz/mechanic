@@ -31,6 +31,7 @@ const conn = {
     if (/^INSERT INTO ot_repuestos/.test(sql)) { REPS.push({ stock_item_id: params[1], codigo: params[2], cantidad: params[4] }); return [{}]; }
     if (/^UPDATE repuestos_stock SET stock_actual = stock_actual \+ \?/.test(sql)) { STOCK.find((s) => s.id === params[1]).stock_actual += params[0]; return [{}]; }
     if (/^UPDATE repuestos_stock SET stock_actual = GREATEST/.test(sql)) { const s = STOCK.find((x) => x.id === params[1]); s.stock_actual = Math.max(0, s.stock_actual - params[0]); return [{}]; }
+    if (/^SELECT nombre, stock_actual FROM repuestos_stock/.test(sql)) { const it = STOCK.find((x) => x.id === params[1]); return [it ? [{ nombre: "Filtro", stock_actual: it.stock_actual }] : []]; }
     if (/SUM\(monto\)/.test(sql)) return [[{ total: PAGADO }]];
     if (/^UPDATE ordenes_trabajo SET/.test(sql)) { ORDEN.sets = sql; ORDEN.vals = params; return [{}]; }
     return [{}];
@@ -89,4 +90,12 @@ test("editar orden: otra orden o de otro taller da 404", async () => {
   reset();
   const r = await patch(99, { falla_declarada: "algo largo" });
   assert.equal(r.status, 404);
+});
+
+test("editar orden: si el stock no alcanza se guarda igual y avisa qué falta", async () => {
+  reset();
+  const r = await patch(5, { repuestos: [{ stock_item_id: 2, descripcion: "Filtro", cantidad: 15, precio_unitario: 100 }, { stock_item_id: 1, descripcion: "Otro", cantidad: 1, precio_unitario: 50 }] });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.data.faltantes, [{ nombre: "Filtro", pedido: 15, disponible: 10 }]);
+  assert.equal(STOCK[1].stock_actual, 0, "el stock no queda negativo");
 });

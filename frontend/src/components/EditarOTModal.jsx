@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
 import { apiFetch } from "../api/client";
+import { textoFaltantes } from "../lib/avisoStock";
 
 const VACIA = { stock_item_id: null, codigo: "", descripcion: "", cantidad: "1", costo_unitario: "0", precio_unitario: "0" };
 const num = (v) => Number(String(v).replace(",", ".")) || 0;
@@ -80,6 +81,8 @@ export default function EditarOTModal({ orden, onClose, onGuardada }) {
           })),
         }),
       });
+      const aviso = textoFaltantes(res?.data?.faltantes);
+      if (aviso) window.alert(aviso);
       onGuardada?.(res.data);
     } catch (err) {
       setError(err.message || "No se pudo guardar.");

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import SelectorPaquete from "./SelectorPaquete";
 import AvisoCodigo from "./AvisoCodigo";
 import { filaDesdeItemPaquete } from "../lib/paquetes";
+import { textoFaltantes } from "../lib/avisoStock";
 import { apiFetch } from "../api/client";
 import {
   X,
@@ -322,10 +323,12 @@ export default function NuevaOTModal({ isOpen, onClose, onCreated }) {
     };
 
     try {
-      await apiFetch("/ordenes", {
+      const res = await apiFetch("/ordenes", {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      const aviso = textoFaltantes(res?.data?.faltantes);
+      if (aviso) window.alert(aviso);
       onCreated();
       onClose();
     } catch (err) {

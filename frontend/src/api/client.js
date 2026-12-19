@@ -1,6 +1,24 @@
 const BASE_URL =
   import.meta.env.VITE_API_URL || "https://mechanic-o468.onrender.com/api";
 
+const MENSAJE_SIN_SERVIDOR =
+  "No se pudo conectar con el servidor. Puede estar despertando o reiniciando: esperá unos segundos y probá de nuevo.";
+
+// Si el servidor no responde (por ejemplo, recién despertando), las lecturas se reintentan solas.
+// Las escrituras no se repiten, para no duplicar un cobro o una orden.
+async function pedir(url, opciones) {
+  const esLectura = !opciones.method || String(opciones.method).toUpperCase() === "GET";
+  const intentos = esLectura ? 3 : 1;
+  for (let i = 1; ; i++) {
+    try {
+      return await fetch(url, opciones);
+    } catch {
+      if (i >= intentos) throw new Error(MENSAJE_SIN_SERVIDOR);
+      await new Promise((r) => setTimeout(r, 2500 * i));
+    }
+  }
+}
+
 export async function apiFetch(endpoint, options = {}) {
   const token = localStorage.getItem("taller_token");
   const activeTallerId = localStorage.getItem("superadmin_taller_id");
@@ -22,10 +40,7 @@ export async function apiFetch(endpoint, options = {}) {
     headers["x-taller-id"] = activeTallerId;
   }
 
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  const response = await pedir(`${BASE_URL}${endpoint}`, { ...options, headers });
 
   const rawText = await response.text();
   let data;

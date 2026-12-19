@@ -29,6 +29,9 @@ router.post("/talleres/:id/demo", auditar("CREAR", "demo_taller", { entidadId: (
 router.delete("/talleres/:id/demo", auditar("ELIMINAR", "demo_taller", { entidadId: (req) => req.params.id }), (req, res, next) =>
   superAdminController.borrarDemo(req, res, next),
 );
+router.delete("/talleres/:id", auditar("ELIMINAR", "taller", { entidadId: (req) => req.params.id }), (req, res, next) =>
+  superAdminController.eliminarTaller(req, res, next),
+);
 router.patch("/talleres/:id", auditar("ACTIVAR_DESACTIVAR", "taller"), (req, res, next) =>
   superAdminController.toggleTaller(req, res, next),
 );
