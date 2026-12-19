@@ -1,4 +1,4 @@
-import { PAGINAS_A_MEDIDA_POR_SLUG } from "../../lib/paginasTaller";
+import { OPCIONES_PAGINA, paginaEfectiva, rutaPaginaTaller } from "../../lib/paginasTaller";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -32,24 +32,14 @@ const INITIAL_FORM = {
 };
 
 function obtenerPaginaActiva(taller) {
-  if (PAGINAS_A_MEDIDA_POR_SLUG[taller.slug]) {
-    return {
-      ruta: PAGINAS_A_MEDIDA_POR_SLUG[taller.slug],
-      etiqueta: PAGINAS_A_MEDIDA_POR_SLUG[taller.slug],
-      tipo: "A medida",
-    };
+  if (!taller.tiene_portal_publico) {
+    return { ruta: null, etiqueta: "Solo Sistema", tipo: "Sin web" };
   }
-  if (taller.tiene_portal_publico) {
-    return {
-      ruta: `/p/${taller.slug}`,
-      etiqueta: `/p/${taller.slug}`,
-      tipo: "Portal estándar",
-    };
-  }
+  const medida = paginaEfectiva(taller.slug, taller.pagina);
   return {
-    ruta: null,
-    etiqueta: "Solo Sistema",
-    tipo: "Sin web",
+    ruta: rutaPaginaTaller(taller.slug),
+    etiqueta: rutaPaginaTaller(taller.slug),
+    tipo: medida ? "A medida" : "Portal estándar",
   };
 }
 
@@ -147,6 +137,20 @@ export default function SuperAdminDashboard() {
         err.message ||
           "No se pudo eliminar el taller desde la API. Verificá la ruta DELETE /api/superadmin/talleres/:id.",
       );
+    }
+  };
+
+  const handleElegirPagina = async (taller, pagina) => {
+    try {
+      setError(null);
+      await apiFetch(`/superadmin/talleres/${taller.id}/pagina`, {
+        method: "PUT",
+        body: JSON.stringify({ pagina }),
+      });
+      setSuccessMsg(`Página de "${taller.nombre}" actualizada.`);
+      cargarTalleres();
+    } catch (err) {
+      setError(err.message || "No se pudo cambiar la página");
     }
   };
 
@@ -275,6 +279,16 @@ export default function SuperAdminDashboard() {
                                 <FileCode2 className="w-3 h-3 text-amber-600" />
                                 {paginaActiva.tipo}
                               </div>
+                              <select
+                                aria-label={`Página de ${t.nombre}`}
+                                value={t.pagina || "auto"}
+                                onChange={(e) => handleElegirPagina(t, e.target.value)}
+                                className="block text-[11px] font-bold border border-stone-300 rounded-lg px-1.5 py-1 bg-white"
+                              >
+                                {OPCIONES_PAGINA.map((o) => (
+                                  <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
+                                ))}
+                              </select>
                             </div>
                           ) : (
                             <span className="text-xs font-bold text-stone-500">

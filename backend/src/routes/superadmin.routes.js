@@ -20,6 +20,9 @@ router.post("/talleres", auditar("CREAR", "taller", {
 }), (req, res, next) =>
   superAdminController.crearTallerConAdmin(req, res, next),
 );
+router.put("/talleres/:id/pagina", auditar("EDITAR", "pagina_publica", { entidadId: (req) => req.params.id, detalle: (req) => ({ pagina: req.body?.pagina }) }), (req, res, next) =>
+  superAdminController.elegirPagina(req, res, next),
+);
 router.patch("/talleres/:id", auditar("ACTIVAR_DESACTIVAR", "taller"), (req, res, next) =>
   superAdminController.toggleTaller(req, res, next),
 );
