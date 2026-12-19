@@ -15,7 +15,7 @@ export default function CompararPrecios() {
 
   useEffect(() => {
     const texto = q.trim();
-    if (texto.length < 2) { setDatos(null); setError(null); return undefined; }
+    if (texto.length < 2) return undefined;
     let vigente = true;
     const t = setTimeout(async () => {
       setCargando(true);
@@ -31,8 +31,9 @@ export default function CompararPrecios() {
     return () => { vigente = false; clearTimeout(t); };
   }, [q]);
 
-  const lineas = datos?.lineas || [];
-  const compras = datos?.compras || [];
+  const buscando = q.trim().length >= 2;
+  const lineas = (buscando && datos?.lineas) || [];
+  const compras = (buscando && datos?.compras) || [];
   const minimo = lineas.length ? lineas[0].precio_con_iva : null;
   const hayIvaSinDefinir = lineas.some((l) => l.iva_incluido === null);
 
@@ -59,7 +60,7 @@ export default function CompararPrecios() {
         {error && <p className="text-xs font-bold text-red-700 flex items-center gap-1"><AlertCircle size={14} /> {error}</p>}
         {cargando && <p className="text-xs font-semibold text-stone-500">Buscando…</p>}
 
-        {datos && !cargando && lineas.length === 0 && (
+        {buscando && datos && !cargando && lineas.length === 0 && (
           <p className="text-sm font-semibold text-stone-600 bg-white border border-stone-200 rounded-xl p-4">
             No encontré ese artículo en ninguna lista. Si todavía no cargaste las listas, importalas desde <Link to="/admin/proveedores" className="underline font-black">Proveedores</Link>.
           </p>
