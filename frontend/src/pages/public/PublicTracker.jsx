@@ -9,6 +9,8 @@ import VerificarDetalle from "../../components/public/VerificarDetalle";
 import TallerLitoral from "../clientes/TallerLitoral";
 import TallerFischer from "../clientes/TallerFischer";
 import TallerOzono from "../clientes/TallerOzono";
+import SPTallerMecanico from "../clientes/SPTallerMecanico";
+import { paginaEfectiva } from "../../lib/paginasTaller";
 import {
   Wrench,
   Search,
@@ -36,26 +38,28 @@ const ESTADOS_ORDEN = [
   { key: "LISTO", label: "Listo" },
 ];
 
-// Página a medida según el slug del taller (null = portal genérico).
-function paginaMedida(slug) {
-  if (!slug) return null;
-  const s = slug.toLowerCase();
-  if (s.includes("fischer")) return "fischer";
-  if (s.includes("litoral") || s.includes("diego")) return "litoral";
-  if (s.includes("ozono")) return "ozono";
-  return null;
-}
-
 // Algunos talleres tienen una página a medida; el resto usa el portal genérico.
-// Están separados en dos componentes para que los hooks se llamen siempre en el mismo orden.
+// El superadmin elige cuál; si no eligió, se decide por el nombre (paginaPorSlug).
+// Están separados en componentes para que los hooks se llamen siempre en el mismo orden.
 export default function PublicTracker() {
   const { slug, token } = useParams();
+  const [elegida, setElegida] = useState(undefined); // undefined = todavía consultando
 
-  const medida = paginaMedida(slug);
+  useEffect(() => {
+    let vigente = true;
+    apiFetch(`/public/${slug}`)
+      .then((res) => vigente && setElegida(res?.data?.pagina || null))
+      .catch(() => vigente && setElegida(null));
+    return () => { vigente = false; };
+  }, [slug]);
+
+  if (elegida === undefined) return <div className="min-h-screen bg-stone-100" aria-busy="true" />;
+  const medida = paginaEfectiva(slug, elegida);
   // Ozono tiene portada a medida; los links de seguimiento con token usan el portal genérico.
   if (medida === "ozono") return token ? <PortalGenerico /> : <TallerOzono />;
   if (medida === "fischer") return <TallerFischer />;
   if (medida === "litoral") return <TallerLitoral />;
+  if (medida === "sp") return token ? <PortalGenerico /> : <SPTallerMecanico />;
   return <PortalGenerico />;
 }
 

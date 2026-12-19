@@ -55,6 +55,12 @@ test("líquidos a granel", async () => {
     const ins = log.find(([s]) => /^\s*INSERT INTO repuestos_stock/.test(s));
     assert.ok(ins[1].includes(205) && ins[1].includes(20), "el stock queda en litros, sin redondear");
 
+    // Garrafa de gas: se mide en kilos
+    log = [];
+    r = await call("POST", "/stock", { nombre: "Gas R134a 13kg", codigo: "GAS13", stock_actual: 13, stock_minimo: 1.5, precio_venta: 30000, unidad: "kilos", capacidad_envase: "13" });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual(upd()[1], ["KG", 13, 50, 4]);
+
     // Un repuesto común no pasa por la columna de unidad
     log = [];
     r = await call("POST", "/stock", { nombre: "Filtro", codigo: "FIL1" });

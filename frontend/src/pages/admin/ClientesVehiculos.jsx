@@ -819,7 +819,7 @@ export default function ClientesVehiculos() {
               <div className="md:col-span-2 bg-white border border-stone-300 rounded-xl p-4 shadow-xs">
                 <div className="flex justify-between items-center mb-3">
                   <span className="text-[11px] font-extrabold uppercase text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded">
-                    Unidad #{ficha.vehiculo.vehiculo_id}
+                    Unidad #{ficha.vehiculo.vehiculo_numero ?? ficha.vehiculo.vehiculo_id}
                   </span>
                   <span className="text-sm font-mono font-black tracking-widest bg-stone-900 text-white px-3 py-0.5 rounded">
                     {ficha.vehiculo.patente}
@@ -936,7 +936,7 @@ export default function ClientesVehiculos() {
                         {ficha.vehiculo.cliente_nombre}
                       </h4>
                       <span className="text-[11px] font-semibold text-stone-500">
-                        Cliente #{ficha.vehiculo.cliente_id}
+                        Cliente #{ficha.vehiculo.cliente_numero ?? ficha.vehiculo.cliente_id}
                       </span>
                     </div>
                   </div>

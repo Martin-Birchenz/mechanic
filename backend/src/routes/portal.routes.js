@@ -11,6 +11,7 @@ const {
   detalleIpLimiter,
   linkIpLimiter,
 } = require("../middlewares/rateLimit.middleware");
+const paginaTaller = require("../services/pagina-taller.service");
 const { TOKEN_REGEX } = require("../services/public-link.service");
 
 const router = Router();
@@ -54,7 +55,7 @@ router.get("/:slug", async (req, res, next) => {
       novedades = [];
     }
 
-    return res.status(200).json({ status: "success", data: { ...taller, novedades } });
+    return res.status(200).json({ status: "success", data: { ...taller, novedades, pagina: await paginaTaller.obtener(taller.id) } });
   } catch (error) {
     next(error);
   }

@@ -5,10 +5,14 @@ const cantidadValida = (v) => {
   return Number.isFinite(n) && n > 0 ? n : 1;
 };
 
-// Líquidos a granel: unidad "L" (litros) o "u" (unidades) y capacidad del envase (ej. tambor de 205 L).
+// Artículos a granel: unidad "L" (litros: aceite, refrigerante), "KG" (kilos: garrafas de gas) o "u" (unidades)
+// y capacidad del envase (ej. tambor de 205 L, garrafa de 13 kg).
 const normalizarGranel = (body) => {
   const out = {};
-  if (body.unidad !== undefined) out.unidad = /^(l|lt|lts|litro|litros)$/i.test(String(body.unidad).trim()) ? "L" : "u";
+  if (body.unidad !== undefined) {
+    const u = String(body.unidad).trim();
+    out.unidad = /^(l|lt|lts|litro|litros)$/i.test(u) ? "L" : /^(kg|kgs|kilo|kilos|kilogramo|kilogramos)$/i.test(u) ? "KG" : "u";
+  }
   if (body.capacidad_envase !== undefined) {
     const c = Math.round(Number(String(body.capacidad_envase).replace(",", ".")) * 100) / 100;
     out.capacidad_envase = Number.isFinite(c) && c > 0 ? c : null;
@@ -189,7 +193,7 @@ class GestionController {
       );
     } catch (err) {
       if (err?.code !== "ER_BAD_FIELD_ERROR") throw err;
-      if (g.unidad === "L" || g.capacidad_envase) {
+      if (g.unidad === "L" || g.unidad === "KG" || g.capacidad_envase) {
         const e = new Error("Para cargar líquidos a granel falta actualizar la base de datos (script agregar-liquidos-granel.sql).");
         e.statusCode = 409;
         throw e;

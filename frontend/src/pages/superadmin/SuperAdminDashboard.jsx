@@ -1,4 +1,4 @@
-import { PAGINAS_A_MEDIDA_POR_SLUG } from "../../lib/paginasTaller";
+import { OPCIONES_PAGINA, paginaEfectiva, rutaPaginaTaller } from "../../lib/paginasTaller";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -17,6 +17,7 @@ import {
   Settings,
   Trash2,
   FileCode2,
+  FlaskConical,
 } from "lucide-react";
 
 const INITIAL_FORM = {
@@ -32,24 +33,14 @@ const INITIAL_FORM = {
 };
 
 function obtenerPaginaActiva(taller) {
-  if (PAGINAS_A_MEDIDA_POR_SLUG[taller.slug]) {
-    return {
-      ruta: PAGINAS_A_MEDIDA_POR_SLUG[taller.slug],
-      etiqueta: PAGINAS_A_MEDIDA_POR_SLUG[taller.slug],
-      tipo: "A medida",
-    };
+  if (!taller.tiene_portal_publico) {
+    return { ruta: null, etiqueta: "Solo Sistema", tipo: "Sin web" };
   }
-  if (taller.tiene_portal_publico) {
-    return {
-      ruta: `/p/${taller.slug}`,
-      etiqueta: `/p/${taller.slug}`,
-      tipo: "Portal estándar",
-    };
-  }
+  const medida = paginaEfectiva(taller.slug, taller.pagina);
   return {
-    ruta: null,
-    etiqueta: "Solo Sistema",
-    tipo: "Sin web",
+    ruta: rutaPaginaTaller(taller.slug),
+    etiqueta: rutaPaginaTaller(taller.slug),
+    tipo: medida ? "A medida" : "Portal estándar",
   };
 }
 
@@ -147,6 +138,39 @@ export default function SuperAdminDashboard() {
         err.message ||
           "No se pudo eliminar el taller desde la API. Verificá la ruta DELETE /api/superadmin/talleres/:id.",
       );
+    }
+  };
+
+  const handleElegirPagina = async (taller, pagina) => {
+    try {
+      setError(null);
+      await apiFetch(`/superadmin/talleres/${taller.id}/pagina`, {
+        method: "PUT",
+        body: JSON.stringify({ pagina }),
+      });
+      setSuccessMsg(`Página de "${taller.nombre}" actualizada.`);
+      cargarTalleres();
+    } catch (err) {
+      setError(err.message || "No se pudo cambiar la página");
+    }
+  };
+
+  const handleDemo = async (taller) => {
+    const borrar = Boolean(taller.tiene_demo);
+    const ok = window.confirm(
+      borrar
+        ? `¿Borrar los datos demo de "${taller.nombre}"? Solo se borran los que cargó el demo; lo que cargó el cliente no se toca.`
+        : `¿Cargar datos de ejemplo (clientes, autos, stock, órdenes) en "${taller.nombre}"?`,
+    );
+    if (!ok) return;
+    try {
+      setError(null);
+      setSuccessMsg(null);
+      await apiFetch(`/superadmin/talleres/${taller.id}/demo`, { method: borrar ? "DELETE" : "POST" });
+      setSuccessMsg(borrar ? `Datos demo de "${taller.nombre}" borrados.` : `Datos demo cargados en "${taller.nombre}".`);
+      cargarTalleres();
+    } catch (err) {
+      setError(err.message || "No se pudo completar la acción del demo");
     }
   };
 
@@ -275,6 +299,16 @@ export default function SuperAdminDashboard() {
                                 <FileCode2 className="w-3 h-3 text-amber-600" />
                                 {paginaActiva.tipo}
                               </div>
+                              <select
+                                aria-label={`Página de ${t.nombre}`}
+                                value={t.pagina || "auto"}
+                                onChange={(e) => handleElegirPagina(t, e.target.value)}
+                                className="block text-[11px] font-bold border border-stone-300 rounded-lg px-1.5 py-1 bg-white"
+                              >
+                                {OPCIONES_PAGINA.map((o) => (
+                                  <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
+                                ))}
+                              </select>
                             </div>
                           ) : (
                             <span className="text-xs font-bold text-stone-500">
@@ -330,6 +364,18 @@ export default function SuperAdminDashboard() {
                             >
                               <Settings className="w-3.5 h-3.5 text-amber-400" />
                               Gestionar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDemo(t)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                                t.tiene_demo
+                                  ? "bg-red-50 text-red-900 border-red-300 hover:bg-red-100"
+                                  : "bg-amber-100 text-stone-900 border-amber-400 hover:bg-amber-200"
+                              }`}
+                            >
+                              <FlaskConical className="w-3.5 h-3.5" />
+                              {t.tiene_demo ? "Borrar demo" : "Cargar demo"}
                             </button>
                             <button
                               type="button"

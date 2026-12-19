@@ -230,6 +230,7 @@ router.get("/vehiculos-lista", async (req, res, next) => {
 
 // Lista de precios de proveedores y vínculo con el stock (solo administradores)
 router.get("/lista-precios", requireAdmin, (req, res, next) => listaPreciosController.listar(req, res, next));
+router.get("/lista-precios/comparar", requireAdmin, (req, res, next) => listaPreciosController.comparar(req, res, next));
 router.get("/lista-precios/resumen", requireAdmin, (req, res, next) => listaPreciosController.resumen(req, res, next));
 router.post("/lista-precios/importar", requireAdmin, (req, res, next) => listaPreciosController.importar(req, res, next));
 router.post("/lista-precios/importar/fin", requireAdmin, auditar("CREAR", "lista_precios_importada", {

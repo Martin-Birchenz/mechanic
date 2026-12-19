@@ -4,7 +4,7 @@ import ImportarStock from "../../components/ImportarStock";
 import RevisarCodigos from "../../components/RevisarCodigos";
 import CampoGranel from "../../components/CampoGranel";
 import LiquidosGranel from "../../components/LiquidosGranel";
-import { esGranel, fmtCant, redondear3 } from "../../lib/granel";
+import { esGranel, fmtCant, redondear3, unidadGranel, nombreMedida } from "../../lib/granel";
 
 import AdminNavbar from "../../components/AdminNavbar";
 import {
@@ -335,7 +335,7 @@ export default function StockRepuestos() {
       precio_costo: item.precio_costo ?? 0,
       precio_venta: item.precio_venta ?? 0,
       foto_url: item.foto_url || "",
-      unidad: esGranel(item) ? "L" : "u",
+      unidad: unidadGranel(item) || "u",
       capacidad_envase: item.capacidad_envase ?? "",
     });
   };
@@ -1317,7 +1317,7 @@ export default function StockRepuestos() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block font-extrabold text-stone-700 mb-1">
-                      {esGranel(form) ? "Litros iniciales" : "Cantidad Inicial"}
+                      {esGranel(form) ? `${nombreMedida(form)[0].toUpperCase()}${nombreMedida(form).slice(1)} iniciales` : "Cantidad Inicial"}
                     </label>
                     <input
                       type="text"
@@ -1558,7 +1558,7 @@ export default function StockRepuestos() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block font-extrabold text-stone-700 mb-1">
-                      {esGranel(editForm) ? "Litros actuales" : "Stock Actual"}
+                      {esGranel(editForm) ? `${nombreMedida(editForm)[0].toUpperCase()}${nombreMedida(editForm).slice(1)} actuales` : "Stock Actual"}
                     </label>
                     <input
                       type="text"

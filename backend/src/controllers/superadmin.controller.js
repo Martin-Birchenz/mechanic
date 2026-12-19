@@ -1,5 +1,7 @@
 const bcrypt = require("bcryptjs");
 const pool = require("../config/db");
+const demoTaller = require("../services/demo-taller.service");
+const paginaTaller = require("../services/pagina-taller.service");
 
 function normalizarSlug(valor) {
   return String(valor || "")
@@ -26,10 +28,14 @@ class SuperAdminController {
         ORDER BY t.id DESC
       `);
       // El certificado y la clave privada de ARCA no salen del servidor.
+      const paginas = await paginaTaller.mapa();
+      const conDemo = await demoTaller.talleresConDemo();
       const data = rows.map(
         // eslint-disable-next-line no-unused-vars
         ({ arca_cert_pem, arca_key_pem, ...resto }) => ({
           ...resto,
+          pagina: paginas[Number(resto.id)] || null,
+          tiene_demo: conDemo.has(Number(resto.id)),
           arca_configurado: Boolean(arca_cert_pem && arca_key_pem),
         }),
       );
@@ -37,6 +43,48 @@ class SuperAdminController {
     } catch (error) {
       next(error);
     }
+  }
+
+  // Elegir la página pública del taller: automática, estándar o un diseño a medida.
+  async elegirPagina(req, res, next) {
+    try {
+      const id = Number(req.params.id);
+      const [[t]] = await pool.query("SELECT id FROM talleres WHERE id = ?", [id]);
+      if (!t) {
+        const err = new Error("Taller no encontrado.");
+        err.statusCode = 404;
+        throw err;
+      }
+      const pagina = await paginaTaller.guardar(id, req.body?.pagina);
+      return res.status(200).json({ status: "success", data: { pagina } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async cargarDemo(req, res, next) {
+    try {
+      const data = await demoTaller.cargar(await this._tallerExiste(req.params.id));
+      return res.status(201).json({ status: "success", data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async borrarDemo(req, res, next) {
+    try {
+      const data = await demoTaller.borrar(await this._tallerExiste(req.params.id));
+      return res.status(200).json({ status: "success", data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async _tallerExiste(idParam) {
+    const id = Number(idParam);
+    const [[t]] = await pool.query("SELECT id FROM talleres WHERE id = ?", [id]);
+    if (!t) throw Object.assign(new Error("Taller no encontrado."), { statusCode: 404 });
+    return id;
   }
 
   async crearTallerConAdmin(req, res, next) {
