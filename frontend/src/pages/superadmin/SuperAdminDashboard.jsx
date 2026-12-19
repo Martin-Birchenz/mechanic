@@ -17,6 +17,7 @@ import {
   Settings,
   Trash2,
   FileCode2,
+  FlaskConical,
 } from "lucide-react";
 
 const INITIAL_FORM = {
@@ -151,6 +152,25 @@ export default function SuperAdminDashboard() {
       cargarTalleres();
     } catch (err) {
       setError(err.message || "No se pudo cambiar la página");
+    }
+  };
+
+  const handleDemo = async (taller) => {
+    const borrar = Boolean(taller.tiene_demo);
+    const ok = window.confirm(
+      borrar
+        ? `¿Borrar los datos demo de "${taller.nombre}"? Solo se borran los que cargó el demo; lo que cargó el cliente no se toca.`
+        : `¿Cargar datos de ejemplo (clientes, autos, stock, órdenes) en "${taller.nombre}"?`,
+    );
+    if (!ok) return;
+    try {
+      setError(null);
+      setSuccessMsg(null);
+      await apiFetch(`/superadmin/talleres/${taller.id}/demo`, { method: borrar ? "DELETE" : "POST" });
+      setSuccessMsg(borrar ? `Datos demo de "${taller.nombre}" borrados.` : `Datos demo cargados en "${taller.nombre}".`);
+      cargarTalleres();
+    } catch (err) {
+      setError(err.message || "No se pudo completar la acción del demo");
     }
   };
 
@@ -344,6 +364,18 @@ export default function SuperAdminDashboard() {
                             >
                               <Settings className="w-3.5 h-3.5 text-amber-400" />
                               Gestionar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDemo(t)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                                t.tiene_demo
+                                  ? "bg-red-50 text-red-900 border-red-300 hover:bg-red-100"
+                                  : "bg-amber-100 text-stone-900 border-amber-400 hover:bg-amber-200"
+                              }`}
+                            >
+                              <FlaskConical className="w-3.5 h-3.5" />
+                              {t.tiene_demo ? "Borrar demo" : "Cargar demo"}
                             </button>
                             <button
                               type="button"
