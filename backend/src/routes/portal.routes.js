@@ -10,7 +10,10 @@ const {
   detallePatenteLimiter,
   detalleIpLimiter,
   linkIpLimiter,
+  estadoIpLimiter,
+  estadoTallerLimiter,
 } = require("../middlewares/rateLimit.middleware");
+const turnstile = require("../middlewares/turnstile.middleware");
 const paginaTaller = require("../services/pagina-taller.service");
 const { TOKEN_REGEX } = require("../services/public-link.service");
 
@@ -62,7 +65,7 @@ router.get("/:slug", async (req, res, next) => {
 });
 
 // Estado del vehículo por patente: SOLO el estado (sin importes, fotos ni datos del cliente)
-router.get("/:slug/patente/:patente", (req, res, next) =>
+router.get("/:slug/patente/:patente", privado, turnstile, estadoIpLimiter, estadoTallerLimiter, (req, res, next) =>
   portalController.obtenerEstadoPublico(req, res, next),
 );
 

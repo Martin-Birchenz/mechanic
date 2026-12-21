@@ -16,6 +16,10 @@ const ordenes = [
   { id: 2, taller_id: 2, vehiculo_id: 20, token_publico: T2_TOKEN, patente: "ZZ999ZZ", marca: "Fiat", modelo: "Uno", estado: "EN_REPARACION", cliente_nombre: "Ana Otra", cliente_telefono: "3434000999", total_final: 1, total_pagado: 0, saldo_pendiente: 1, falla: "otra" },
   { id: 3, taller_id: 1, vehiculo_id: 30, token_publico: null, patente: "NP000AA", marca: "VW", modelo: "Gol", estado: "INGRESADO", cliente_nombre: "Sin Tel", cliente_telefono: null, total_final: 10, total_pagado: 0, saldo_pendiente: 10, falla: "x" },
 ];
+ordenes.push(
+  { id: 4, taller_id: 1, vehiculo_id: 40, token_publico: null, patente: "OL000DD", marca: "Fiat", modelo: "Palio", estado: "ENTREGADO", fecha_entrega: "2025-01-05", cliente_nombre: "Viejo", cliente_telefono: "3430000000", total_final: 1, total_pagado: 1, saldo_pendiente: 0, falla: "x" },
+  { id: 5, taller_id: 1, vehiculo_id: 50, token_publico: null, patente: "RE111CC", marca: "Fiat", modelo: "Argo", estado: "ENTREGADO", fecha_entrega: new Date(Date.now() - 5 * 86400000).toISOString(), cliente_nombre: "Reciente", cliente_telefono: "3430000001", total_final: 1, total_pagado: 1, saldo_pendiente: 0, falla: "x" },
+);
 const vehiculos = [
   { id: 10, taller_id: 1, token_publico: null, patente: "AB123CD", marca: "Ford", modelo: "Fiesta", anio: 2015, kilometraje: 90000 },
   { id: 20, taller_id: 2, token_publico: null, patente: "ZZ999ZZ", marca: "Fiat", modelo: "Uno", anio: 2010, kilometraje: 1 },
@@ -28,7 +32,7 @@ const tablas = { ordenes_trabajo: ordenes, vehiculos };
 
 const filaOrden = (o) => ({
   orden_id: o.id, vehiculo_id: o.vehiculo_id, estado: o.estado, falla_declarada: o.falla,
-  total_final: o.total_final, fecha_ingreso: "2026-12-01", fecha_entrega: null,
+  total_final: o.total_final, fecha_ingreso: o.fecha_entrega || "2026-12-01", fecha_entrega: o.fecha_entrega || null,
   patente: o.patente, marca: o.marca, modelo: o.modelo, foto_url: null,
   cliente_nombre: o.cliente_nombre, cliente_telefono: o.cliente_telefono,
   total_pagado: o.total_pagado, saldo_pendiente: o.saldo_pendiente,
@@ -240,4 +244,50 @@ async function main() {
 
 test("Portal público: links únicos, verificación por celular y WhatsApp", { timeout: 60000 }, async () => {
   await main();
+});
+
+test("Consulta pública por patente: órdenes entregadas viejas no se muestran y Turnstile se exige si está configurado", { timeout: 60000 }, async () => {
+  const app = require(path.join(BACKEND, "src/app"));
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/public/taller-uno/patente`;
+  const fetchReal = global.fetch;
+  let verificaciones = 0;
+  global.fetch = (url, opts) => {
+    if (String(url).includes("challenges.cloudflare.com")) {
+      verificaciones += 1;
+      const ok = String(opts.body).includes("response=bueno");
+      return Promise.resolve({ json: async () => ({ success: ok }) });
+    }
+    return fetchReal(url, opts);
+  };
+  let n = 100;
+  const get = async (pat, headers = {}) => {
+    const r = await fetchReal(`${base}/${pat}`, { headers: { "X-Forwarded-For": `10.50.0.${++n}`, ...headers } });
+    return { status: r.status, cache: r.headers.get("cache-control"), body: await r.json().catch(() => ({})) };
+  };
+  try {
+    let r = await get("RE111CC");
+    assert.equal(r.status, 200, "entregada hace pocos días: se ve");
+    assert.equal(r.cache, "no-store");
+    r = await get("OL000DD");
+    assert.equal(r.status, 404, "entregada hace más de 30 días: no se muestra");
+
+    process.env.TURNSTILE_SECRET_KEY = "secreto";
+    r = await get("RE111CC");
+    assert.equal(r.status, 403, "sin verificación anti-robots no pasa");
+    r = await get("RE111CC", { "X-Turnstile-Token": "malo" });
+    assert.equal(r.status, 403);
+    r = await get("RE111CC", { "X-Turnstile-Token": "bueno" });
+    assert.equal(r.status, 200);
+    assert.equal(verificaciones, 2);
+
+    // Si Cloudflare no responde, se deja pasar (los límites siguen activos)
+    global.fetch = (url, opts) => String(url).includes("challenges.cloudflare.com") ? Promise.reject(new Error("sin red")) : fetchReal(url, opts);
+    r = await get("RE111CC", { "X-Turnstile-Token": "bueno" });
+    assert.equal(r.status, 200);
+  } finally {
+    delete process.env.TURNSTILE_SECRET_KEY;
+    global.fetch = fetchReal;
+    server.close();
+  }
 });

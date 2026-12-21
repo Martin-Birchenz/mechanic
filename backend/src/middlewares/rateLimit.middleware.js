@@ -105,7 +105,39 @@ const linkIpLimiter = rateLimit({
   message: respuesta429("Demasiados intentos con links inválidos. Probá de nuevo en 15 minutos."),
 });
 
+// Consulta pública del estado por patente. Cuentan SOLO las búsquedas sin resultado (quien
+// recorre patentes al azar falla casi siempre; un cliente real acierta).
+const avisarBloqueo = (tipo) => (req, res, _next, options) => {
+  console.warn(`[seguridad] bloqueo ${tipo} ip=${req.ip} taller=${req.params?.slug}`);
+  res.status(options.statusCode).json(options.message);
+};
+
+// Por IP: 12 patentes inexistentes cada 15 minutos.
+const estadoIpLimiter = rateLimit({
+  ...comunes,
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  skipSuccessfulRequests: true,
+  handler: avisarBloqueo("estado-ip"),
+  message: respuesta429("Demasiadas patentes no encontradas. Probá de nuevo en 15 minutos o pedile el link al taller."),
+});
+
+// Por taller (sin importar la IP): frena a quien rota de IP para seguir recorriendo patentes.
+// Contrapartida: un tercero podría gastar este cupo a propósito; el cliente siempre puede usar el
+// link de seguimiento que le manda el taller.
+const estadoTallerLimiter = rateLimit({
+  ...comunes,
+  windowMs: 15 * 60 * 1000,
+  limit: 150,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `estado|${String(req.params?.slug || "").toLowerCase()}`,
+  handler: avisarBloqueo("estado-taller"),
+  message: respuesta429("Hay muchas consultas sin resultado en este momento. Pedile al taller el link de seguimiento o probá más tarde."),
+});
+
 module.exports = {
+  estadoIpLimiter,
+  estadoTallerLimiter,
   linkIpLimiter,
   detallePatenteLimiter,
   detalleIpLimiter,
