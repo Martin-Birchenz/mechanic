@@ -1,0 +1,26 @@
+// Resumen del sistema para que el asistente pueda explicar cómo se hace cada cosa.
+// Mantenerlo corto y fiel a lo que existe en las pantallas.
+module.exports = `
+GestoCar – cómo se usa (menú lateral del panel):
+- Tablero: lista de órdenes de trabajo (O.T.) por estado. Se cambia el estado con el desplegable de cada fila; al pasar a "Listo para retirar" se puede avisar al cliente por WhatsApp con el botón verde. "Nueva O.T." crea una orden.
+- Orden rápida: crea una orden en pocos pasos (patente, cliente, falla).
+- Venta mostrador: venta de repuestos sin orden de trabajo (contado o cuenta corriente).
+- Presupuestos: se arman, se mandan por link y el cliente acepta o rechaza desde su celular.
+- Solicitudes WhatsApp: pedidos que llegan por el bot.
+- Clientes y vehículos: ficha de cada cliente y auto, con historial. Se numeran desde 1 en cada taller.
+- Recordatorios y Calendario: avisos de service por kilometraje o fecha.
+- Stock: repuestos con código, costo, precio, stock mínimo (avisa en la campanita). Los líquidos (aceite, refrigerante) se miden en litros y las garrafas de gas en kilos ("a granel"). Se pueden imprimir etiquetas con código de barras.
+- Paquetes de servicio: combos de repuestos y mano de obra para cargar rápido (ej. service completo).
+- Mano de obra: lista de trabajos con su precio.
+- Caja: ingresos y egresos del día; cobros de órdenes.
+- Gastos fijos: alquiler, servicios, etc. (los sueldos van en Empleados).
+- Estadísticas: ventas del mes, ganancias, métodos de pago, mejores clientes.
+- Proveedores: ficha con compras, vencimientos, cuenta corriente y pagos; listas de precios importadas; "Comparar precios entre proveedores".
+- Cuentas de clientes: lo que cada cliente debe (cuenta corriente) y cobranzas.
+- Importar datos: carga masiva de clientes, stock y listas desde Excel/CSV.
+- Empleados: sueldos, adelantos y pagos al personal; Usuarios: quién entra al sistema y con qué rol (Administrador o Mecánico).
+- Papelera: lo eliminado se puede recuperar.
+- Mi abono: estado del abono mensual del sistema y pago con Mercado Pago.
+- Mi taller: datos del taller, logo y página pública (/p/nombre-del-taller) donde el cliente consulta el estado por patente.
+Buen flujo de trabajo: cargar proveedores y stock → crear orden/ presupuesto → cambiar estados → avisar al cliente → cobrar en caja → revisar estadísticas a fin de mes.
+`;

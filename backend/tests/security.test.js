@@ -216,7 +216,9 @@ async function main() {
   const pub = [];
   for (let i = 0; i < 45; i += 1) pub.push((await call("GET", "/api/public/mi-taller/patente/AB123CD", { ip: "10.1.1.1" })).status);
   const idx = pub.findIndex((c) => c === 429);
-  check("el portal público corta con 429 pasadas 40 consultas por minuto", idx === 40, `primer 429 en la consulta ${idx + 1}`);
+  // Estas consultas son todas de patentes sin resultado: el límite de "no encontradas" (12 por IP)
+  // corta antes que el general de 40 por minuto.
+  check("el portal público corta con 429 al recorrer patentes sin resultado", idx === 12, `primer 429 en la consulta ${idx + 1}`);
   r = await call("GET", "/api/public/mi-taller/patente/AB123CD", { ip: "10.1.1.2" });
   check("otra IP no se ve afectada", r.status !== 429, r.status);
 

@@ -53,6 +53,9 @@ function textoEstadoVehiculo(orden, telefonoRemitente) {
   return texto;
 }
 
+// Días que una orden ENTREGADA sigue visible en la consulta pública por patente.
+const DIAS_VISIBLE_ENTREGADA = 30;
+
 class PortalService {
   constructor() {
     this.ai = new GoogleGenAI();
@@ -131,6 +134,16 @@ class PortalService {
   async consultarEstadoBasico(slug, patente) {
     const taller = await this._tallerPublico(slug);
     const orden = await this._ordenPorPatente(taller, patente);
+
+    // Una orden entregada hace mucho ya no se muestra por patente: así no se puede
+    // averiguar quiénes fueron clientes del taller en el pasado.
+    if (String(orden.estado).toUpperCase() === "ENTREGADO") {
+      const ref = new Date(orden.fecha_entrega || orden.fecha_ingreso);
+      const dias = (Date.now() - ref.getTime()) / 86400000;
+      if (Number.isFinite(dias) && dias > DIAS_VISIBLE_ENTREGADA) {
+        throw httpError(`No se encontró ninguna orden para la patente ${String(patente).toUpperCase().replace(/\s+/g, "")}`, 404);
+      }
+    }
 
     return {
       taller: this._datosTaller(taller),

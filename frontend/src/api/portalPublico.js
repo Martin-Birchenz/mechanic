@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { obtenerTokenTurnstile } from "../lib/turnstile";
 
 // Consultas del portal público. Hay tres formas de acceso:
 //  1) Solo la patente            -> únicamente el estado (completo: false)
@@ -37,7 +38,10 @@ function armarResultado(raw = {}, patenteFallback = "") {
 }
 
 export async function consultarEstadoBasico(slug, patente) {
-  const res = await apiFetch(`/public/${enc(slug)}/patente/${enc(patente)}`);
+  const token = await obtenerTokenTurnstile();
+  const res = await apiFetch(`/public/${enc(slug)}/patente/${enc(patente)}`, {
+    headers: token ? { "x-turnstile-token": token } : {},
+  });
   return armarResultado(res.data, patente);
 }
 
