@@ -70,7 +70,7 @@ export default function AsistenteChat() {
         <section
           role="dialog"
           aria-label="Asistente"
-          className="fixed z-[60] bottom-0 right-0 sm:bottom-4 sm:right-4 w-full sm:w-[400px] h-[78vh] sm:h-[560px] bg-white border border-stone-200 sm:rounded-2xl shadow-2xl flex flex-col"
+          className="fixed z-[65] bottom-0 right-0 sm:bottom-4 sm:right-4 w-full sm:w-[400px] h-[78vh] sm:h-[560px] bg-white border border-stone-200 sm:rounded-2xl shadow-2xl flex flex-col"
         >
           <header className="flex items-center justify-between px-4 py-3 border-b border-stone-200 bg-stone-900 text-white sm:rounded-t-2xl">
             <div className="flex items-center gap-2">

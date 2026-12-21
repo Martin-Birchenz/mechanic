@@ -5,6 +5,7 @@ import { apiFetch } from "../api/client";
 import AvisoAbono from "./AvisoAbono";
 import Campanita from "./Campanita";
 import AsistenteChat from "./AsistenteChat";
+import GuiaPasos from "./GuiaPasos";
 import {
   ShoppingBag,
   Wrench,
@@ -247,6 +248,7 @@ export default function AdminNavbar() {
       <AvisoAbono user={user} />
       <Campanita />
       {puedeVerAdmin && <AsistenteChat />}
+      <GuiaPasos />
       {/* Menú lateral (pantallas grandes) */}
       <aside
         ref={restaurarScroll}
