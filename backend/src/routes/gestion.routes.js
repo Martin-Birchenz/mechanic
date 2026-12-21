@@ -20,8 +20,27 @@ const empleados = require("../controllers/empleados.controller");
 const estadisticas = require("../controllers/estadisticas.controller");
 const revisionDatos = require("../controllers/revision-datos.controller");
 
+const { asistenteLimiter } = require("../middlewares/rateLimit.middleware");
+const asistente = require("../services/asistente.service");
+
 const router = Router();
 router.use(authenticate);
+
+// Asistente de consultas del panel (solo lectura)
+router.post("/asistente", requireAdmin, asistenteLimiter, async (req, res, next) => {
+  try {
+    const [[t]] = await require("../config/db").query("SELECT nombre FROM talleres WHERE id = ?", [req.tallerId]);
+    const data = await asistente.responder({
+      mensaje: req.body?.mensaje,
+      historial: req.body?.historial,
+      tallerId: req.tallerId,
+      tallerNombre: t?.nombre,
+    });
+    return res.status(200).json({ status: "success", data });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Egresos y Métricas
 router.get("/usuarios", requireAdmin, (req, res, next) => require("../controllers/usuarios.controller").listar(req, res, next));

@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api/client";
 import AvisoAbono from "./AvisoAbono";
 import Campanita from "./Campanita";
+import AsistenteChat from "./AsistenteChat";
 import {
   ShoppingBag,
   Wrench,
@@ -245,6 +246,7 @@ export default function AdminNavbar() {
     <>
       <AvisoAbono user={user} />
       <Campanita />
+      {puedeVerAdmin && <AsistenteChat />}
       {/* Menú lateral (pantallas grandes) */}
       <aside
         ref={restaurarScroll}

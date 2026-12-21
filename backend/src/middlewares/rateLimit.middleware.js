@@ -135,7 +135,17 @@ const estadoTallerLimiter = rateLimit({
   message: respuesta429("Hay muchas consultas sin resultado en este momento. Pedile al taller el link de seguimiento o probá más tarde."),
 });
 
+// Asistente del panel: cuesta plata por consulta, así que se limita por taller.
+const asistenteLimiter = rateLimit({
+  ...comunes,
+  windowMs: 10 * 60 * 1000,
+  limit: 30,
+  keyGenerator: (req) => `asistente|${req.tallerId || ipKeyGenerator(req.ip)}`,
+  message: respuesta429("Hiciste muchas preguntas seguidas. Esperá unos minutos y seguí."),
+});
+
 module.exports = {
+  asistenteLimiter,
   estadoIpLimiter,
   estadoTallerLimiter,
   linkIpLimiter,
