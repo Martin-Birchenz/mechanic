@@ -80,15 +80,34 @@ test("asistente: usa herramientas con el taller del token y responde", async () 
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.data.respuesta, "Listo, ya respondí.");
     assert.equal(llamadasIA.length, 2, "reintentó una vez");
+    assert.equal(llamadasIA[0].model, llamadasIA[1].model, "el reintento usa el mismo modelo");
+
+    // Si el modelo principal sigue saturado, se pasa a un modelo de respaldo
+    llamadasIA.length = 0;
+    const sat0 = () => { const p = Promise.reject(Object.assign(new Error("high demand"), { status: 503 })); p.catch(() => {}); return p; };
+    guion = [sat0(), sat0(), { functionCalls: [], text: "Respondió el respaldo." }];
+    r = await call({ mensaje: "hola" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.data.respuesta, "Respondió el respaldo.");
+    assert.equal(llamadasIA.length, 3);
+    assert.notEqual(llamadasIA[2].model, llamadasIA[0].model, "cambió de modelo");
+
+    // Un modelo que no existe (404) salta directo al siguiente, sin reintentar
+    llamadasIA.length = 0;
+    const nf = () => { const p = Promise.reject(Object.assign(new Error("model is not found"), { status: 404 })); p.catch(() => {}); return p; };
+    guion = [nf(), { functionCalls: [], text: "Respondió el siguiente." }];
+    r = await call({ mensaje: "hola" });
+    assert.equal(r.status, 200);
+    assert.equal(llamadasIA.length, 2);
 
     // Si sigue saturada, error claro (503) en vez de uno genérico
     llamadasIA.length = 0;
     const sat = () => { const p = Promise.reject(Object.assign(new Error("high demand"), { status: 503 })); p.catch(() => {}); return p; };
-    guion = [sat(), sat(), sat()];
+    guion = [sat(), sat(), sat(), sat(), sat(), sat()];
     r = await call({ mensaje: "hola" });
     assert.equal(r.status, 503);
     assert.match(r.body.message, /mucha demanda/);
-    assert.equal(llamadasIA.length, 3);
+    assert.equal(llamadasIA.length, 6, "2 intentos por cada uno de los 3 modelos");
 
     guion = [];
     llamadasIA.length = 0;

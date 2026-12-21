@@ -5,6 +5,9 @@ const { GoogleGenAI, Type } = require("@google/genai");
 const manual = require("./asistente-manual");
 
 const MODELO = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
+// Si el modelo principal está saturado o no existe, se prueba con estos (estables de Google).
+const RESPALDO = () =>
+  (process.env.GEMINI_MODELOS_RESPALDO || "gemini-3.5-flash,gemini-3.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
 const MAX_RONDAS = 4;
 const MAX_MENSAJE = 1000;
 
@@ -136,26 +139,35 @@ ${manual}`;
 
 // Google a veces responde "alta demanda" (503) o "muchas consultas" (429): es pasajero, se reintenta.
 const saturado = (e) => /\b(503|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand/i.test(`${e?.status ?? ""} ${e?.message ?? ""}`);
-const ESPERAS_MS = () => (process.env.NODE_ENV === "test" ? [5, 5] : [1500, 4000]);
+const noExiste = (e) => /\b404\b|NOT_FOUND|is not found/i.test(`${e?.status ?? ""} ${e?.message ?? ""}`);
+const ESPERA_MS = () => (process.env.NODE_ENV === "test" ? 5 : 1500);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class AsistenteService {
   constructor() { this.ai = null; }
 
-  // Llama al modelo; si está saturado, reintenta hasta 2 veces más con espera creciente.
+  // Llama al modelo. Si está saturado (503/429) reintenta una vez; si sigue mal o el modelo no existe (404),
+  // pasa al siguiente de la lista de respaldo.
   async _generar({ contents, config }) {
-    const esperas = ESPERAS_MS();
-    for (let intento = 0; ; intento += 1) {
-      try {
-        return await Promise.race([
-          this.ai.models.generateContent({ model: MODELO(), contents, config }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("Timeout de IA")), 25000)),
-        ]);
-      } catch (e) {
-        if (!saturado(e) || intento >= esperas.length) throw e;
-        await dormir(esperas[intento]);
+    const modelos = [MODELO(), ...RESPALDO().filter((m) => m !== MODELO())];
+    let ultimo;
+    for (const model of modelos) {
+      for (let intento = 0; intento < 2; intento += 1) {
+        try {
+          return await Promise.race([
+            this.ai.models.generateContent({ model, contents, config }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("Timeout de IA")), 25000)),
+          ]);
+        } catch (e) {
+          ultimo = e;
+          if (noExiste(e)) break;
+          if (!saturado(e)) throw e;
+          if (intento === 0) await dormir(ESPERA_MS());
+        }
       }
+      console.warn(`[asistente] el modelo ${model} no respondió, se prueba el siguiente`);
     }
+    throw ultimo;
   }
 
   async responder({ mensaje, historial = [], tallerId, tallerNombre }) {
