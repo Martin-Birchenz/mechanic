@@ -134,8 +134,29 @@ Hablás en español rioplatense (voseo), claro, breve y amable, para un dueño d
 MANUAL:
 ${manual}`;
 
+// Google a veces responde "alta demanda" (503) o "muchas consultas" (429): es pasajero, se reintenta.
+const saturado = (e) => /\b(503|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand/i.test(`${e?.status ?? ""} ${e?.message ?? ""}`);
+const ESPERAS_MS = () => (process.env.NODE_ENV === "test" ? [5, 5] : [1500, 4000]);
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
 class AsistenteService {
   constructor() { this.ai = null; }
+
+  // Llama al modelo; si está saturado, reintenta hasta 2 veces más con espera creciente.
+  async _generar({ contents, config }) {
+    const esperas = ESPERAS_MS();
+    for (let intento = 0; ; intento += 1) {
+      try {
+        return await Promise.race([
+          this.ai.models.generateContent({ model: MODELO(), contents, config }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("Timeout de IA")), 25000)),
+        ]);
+      } catch (e) {
+        if (!saturado(e) || intento >= esperas.length) throw e;
+        await dormir(esperas[intento]);
+      }
+    }
+  }
 
   async responder({ mensaje, historial = [], tallerId, tallerNombre }) {
     if (!process.env.GEMINI_API_KEY) {
@@ -156,10 +177,7 @@ class AsistenteService {
     const config = { systemInstruction: instruccion(tallerNombre || "tu taller"), tools: [{ functionDeclarations: HERRAMIENTAS }] };
     try {
       for (let ronda = 0; ronda < MAX_RONDAS; ronda += 1) {
-        const resp = await Promise.race([
-          this.ai.models.generateContent({ model: MODELO(), contents, config }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("Timeout de IA")), 25000)),
-        ]);
+        const resp = await this._generar({ contents, config });
         const llamadas = resp.functionCalls || [];
         if (!llamadas.length) return { respuesta: (resp.text || "").trim() || "No supe qué responderte. ¿Podés decirlo de otra forma?" };
 
@@ -176,6 +194,7 @@ class AsistenteService {
       return { respuesta: "Necesito que me hagas la pregunta más concreta (por ejemplo, con un mes o un nombre)." };
     } catch (e) {
       console.error("[asistente] error:", e?.message);
+      if (saturado(e)) throw httpError("La IA está con mucha demanda en este momento. Probá de nuevo en un minuto.", 503);
       throw httpError("El asistente no pudo responder ahora. Probá de nuevo en un momento.", 502);
     }
   }
