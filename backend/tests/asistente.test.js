@@ -92,6 +92,14 @@ test("asistente: usa herramientas con el taller del token y responde", async () 
     assert.equal(llamadasIA.length, 3);
     assert.notEqual(llamadasIA[2].model, llamadasIA[0].model, "cambió de modelo");
 
+    // Un modelo que se cuelga (timeout) salta al siguiente sin reintentar
+    llamadasIA.length = 0;
+    guion = [new Promise(() => {}), { functionCalls: [], text: "Respondió tras el timeout." }];
+    r = await call({ mensaje: "hola" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.respuesta, "Respondió tras el timeout.");
+    assert.equal(llamadasIA.length, 2);
+
     // Un modelo que no existe (404) salta directo al siguiente, sin reintentar
     llamadasIA.length = 0;
     const nf = () => { const p = Promise.reject(Object.assign(new Error("model is not found"), { status: 404 })); p.catch(() => {}); return p; };
