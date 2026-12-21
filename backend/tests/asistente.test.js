@@ -72,6 +72,24 @@ test("asistente: usa herramientas con el taller del token y responde", async () 
     r = await call({ mensaje: "hola" }, tok({ rol: "MECANICO" }));
     assert.equal(r.status, 403, "un mecánico no usa el asistente");
 
+    // La IA saturada (503) se reintenta y termina respondiendo
+    llamadasIA.length = 0;
+    guion = [Promise.reject(Object.assign(new Error("high demand"), { status: 503 })), { functionCalls: [], text: "Listo, ya respondí." }];
+    guion[0].catch(() => {});
+    r = await call({ mensaje: "hola" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.respuesta, "Listo, ya respondí.");
+    assert.equal(llamadasIA.length, 2, "reintentó una vez");
+
+    // Si sigue saturada, error claro (503) en vez de uno genérico
+    llamadasIA.length = 0;
+    const sat = () => { const p = Promise.reject(Object.assign(new Error("high demand"), { status: 503 })); p.catch(() => {}); return p; };
+    guion = [sat(), sat(), sat()];
+    r = await call({ mensaje: "hola" });
+    assert.equal(r.status, 503);
+    assert.match(r.body.message, /mucha demanda/);
+    assert.equal(llamadasIA.length, 3);
+
     guion = [];
     llamadasIA.length = 0;
     r = await call({ mensaje: "hola" });
