@@ -4,10 +4,10 @@ const pool = require("../config/db");
 const { GoogleGenAI, Type } = require("@google/genai");
 const manual = require("./asistente-manual");
 
-const MODELO = () => process.env.GEMINI_MODEL || "gemini-3.5-flash";
+const MODELO = () => process.env.GEMINI_MODEL || "gemini-3.8-flash";
 // Si el modelo principal está saturado o no existe, se prueba con estos (estables de Google).
 const RESPALDO = () =>
-  (process.env.GEMINI_MODELOS_RESPALDO || "gemini-3.5-flash-lite,gemini-3.6-flash").split(",").map((m) => m.trim()).filter(Boolean);
+  (process.env.GEMINI_MODELOS_RESPALDO || "gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
 const MAX_RONDAS = 4;
 const MAX_MENSAJE = 1000;
 
@@ -139,7 +139,7 @@ ${manual}`;
 
 // Google a veces responde "alta demanda" (503) o "muchas consultas" (429): es pasajero, se reintenta.
 const saturado = (e) => /\b(503|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand/i.test(`${e?.status ?? ""} ${e?.message ?? ""}`);
-const noExiste = (e) => /\b404\b|NOT_FOUND|is not found/i.test(`${e?.status ?? ""} ${e?.message ?? ""}`);
+const noExiste = (e) => /\b(404|403)\b|NOT_FOUND|PERMISSION_DENIED|is not found/i.test(`${e?.status ?? ""} ${e?.message ?? ""}`);
 const TIMEOUT_MS = () => (process.env.NODE_ENV === "test" ? 60 : 14000);
 const ESPERA_MS = () => (process.env.NODE_ENV === "test" ? 5 : 1500);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
