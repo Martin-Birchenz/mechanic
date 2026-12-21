@@ -111,11 +111,11 @@ test("asistente: usa herramientas con el taller del token y responde", async () 
     // Si sigue saturada, error claro (503) en vez de uno genérico
     llamadasIA.length = 0;
     const sat = () => { const p = Promise.reject(Object.assign(new Error("high demand"), { status: 503 })); p.catch(() => {}); return p; };
-    guion = [sat(), sat(), sat(), sat(), sat(), sat()];
+    guion = Array.from({ length: 8 }, sat);
     r = await call({ mensaje: "hola" });
     assert.equal(r.status, 503);
     assert.match(r.body.message, /mucha demanda/);
-    assert.equal(llamadasIA.length, 6, "2 intentos por cada uno de los 3 modelos");
+    assert.equal(llamadasIA.length, 8, "2 intentos por cada uno de los 4 modelos");
 
     guion = [];
     llamadasIA.length = 0;
