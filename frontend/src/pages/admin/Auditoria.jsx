@@ -35,6 +35,7 @@ const ACCIONES = {
   RECHAZAR: "Rechazó",
   CREAR_USUARIO: "Creó el usuario",
   ACTIVAR_DESACTIVAR: "Activó o desactivó",
+  LOGIN: "Inició sesión",
 };
 
 const ENTIDAD_TEXTO = {

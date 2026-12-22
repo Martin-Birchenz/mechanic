@@ -44,6 +44,8 @@ otService.agregarPago = async () => ({ ok: true });
 const gestion = require(path.join(BACKEND, "src/controllers/gestion.controller"));
 gestion.actualizarMiTaller = async (req, res) => res.status(200).json({ status: "success" });
 
+const authService = require(path.join(BACKEND, "src/services/auth.service"));
+authService.login = async () => ({ token: "t", user: { id: 3, taller_id: 1, nombre: "Pepe", rol: "MECANICO" } });
 const app = require(path.join(BACKEND, "src/app"));
 const audit = require(path.join(BACKEND, "src/services/audit.service"));
 
@@ -135,6 +137,13 @@ async function main() {
   q = consultas[0];
   check("intento de inyección SQL: nunca llega al texto de la consulta", !/DROP|OR '1'/.test(q.sql));
   check("la fecha mal formada se ignora", !q.params.some((p) => /DROP/.test(String(p))));
+
+  console.log("\n== Inicio de sesión ==");
+  eventos.length = 0;
+  await call("POST", "/api/auth/login", { body: { email: "pepe@taller.com", password: "secreta123" } });
+  const login = eventos.find((e) => e.accion === "LOGIN");
+  check("el login queda registrado con usuario y taller", login && login.taller_id === 1 && login.usuario_id === 3);
+  check("el login no guarda la contraseña", login && !String(login.detalle || "").includes("secreta"));
 
   server.close();
   assert.equal(fails, 0, `Fallaron ${fails} verificaciones: ${fallidas.join(" | ")}`);

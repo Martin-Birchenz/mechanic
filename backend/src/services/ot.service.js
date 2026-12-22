@@ -1,4 +1,7 @@
 const otRepository = require("../repositories/ot.repository");
+const pool = require("../config/db");
+const whatsapp = require("./whatsapp.service");
+const publicLinkService = require("./public-link.service");
 
 class OTService {
   async crearOrden(tallerId, data) {
@@ -47,13 +50,23 @@ class OTService {
 
     await otRepository.updateEstado(tallerId, ordenId, nuevoEstado);
 
-    // Trigger de WhatsApp cuando el auto queda listo
+    // Auto listo: aviso automático por WhatsApp (si está configurado). Nunca frena el cambio de estado.
+    // notificacionEnviada es true solo si Meta aceptó el mensaje; si no, el panel abre WhatsApp manual.
     let notificacionEnviada = false;
-    if (nuevoEstado === "LISTO") {
-      console.log(
-        `[WHATSAPP AUTOMATION] Notificando a ${orden.cliente_nombre} (${orden.cliente_telefono}): Vehículo ${orden.patente} listo para retirar. Saldo pendiente: $${orden.saldo_pendiente}`,
-      );
-      notificacionEnviada = true;
+    if (nuevoEstado === "LISTO" && orden.estado !== "LISTO" && whatsapp.configurado()) {
+      try {
+        const [[taller]] = await pool.query(`SELECT nombre FROM talleres WHERE id = ?`, [tallerId]);
+        const { ruta } = await publicLinkService.obtenerLinkOrden(tallerId, ordenId);
+        const base = String(process.env.FRONTEND_URL || "").replace(/\/$/, "");
+        const r = await whatsapp.avisarAutoListo({
+          orden,
+          tallerNombre: taller?.nombre || "el taller",
+          linkSeguimiento: base ? `${base}${ruta}` : ruta,
+        });
+        notificacionEnviada = r.enviado;
+      } catch (err) {
+        console.error(`[whatsapp] orden ${ordenId}:`, err.message);
+      }
     }
 
     return {
