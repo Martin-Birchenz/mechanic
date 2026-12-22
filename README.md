@@ -89,6 +89,7 @@ npm run dev               # http://localhost:5173
 | `FRONTEND_URL` | Recomendada | Dirección del frontend permitida por CORS (por ejemplo, la de Vercel) |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Para subir fotos | Almacenamiento de fotos y logos |
 | `GEMINI_API_KEY` | No | Respuestas con IA del asistente del portal. Sin ella usa reglas simples |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Para WhatsApp automático | API oficial de Meta (las mismas que usa el chatbot). Sin ellas queda el botón manual |
 | `ARCA_SIMULAR` | No | **Solo para demos.** Ver la sección de facturación |
 | `PORT` | No | Puerto del servidor (3000 por defecto) |
 
@@ -116,6 +117,7 @@ Los cambios de estructura posteriores se hacen con scripts en `backend/scripts/`
 |---|---|
 | `node scripts/migrar-tokens-publicos.js` | Columna `token_publico` en órdenes y vehículos (links únicos) |
 | `node scripts/crear-auditoria.js` | Tabla `auditoria` (historial de movimientos) |
+| `node scripts/whatsapp-recordatorios.js` | Marca de recordatorio enviado por WhatsApp (`recordatorios_service.whatsapp_enviado_at`) |
 
 Se corren desde la carpeta `backend`, con el `.env` que apunta a la base que querés migrar.
 
@@ -149,6 +151,15 @@ En GitHub, cada push y cada pull request corre los tests del backend y compila e
 
 Pendiente antes de facturar de verdad: implementar WSAA/WSFEv1, cifrar en la base las claves privadas de los certificados y asegurar la numeración correlativa cuando hay emisiones simultáneas.
 
+## WhatsApp automático
+
+Con la API oficial de Meta (`backend/src/services/whatsapp.service.js`). Sale por el número central de MB Software, con el nombre del taller en el mensaje.
+
+- **Auto listo:** al pasar una orden a «Listo», el cliente recibe el aviso con el link de seguimiento. Si no se pudo enviar, el panel abre WhatsApp manual como antes.
+- **Recordatorios de service:** una vez por hora, de 9 a 20, se envían los vencidos en los últimos 30 días que nunca se mandaron. Cada uno sale una sola vez y queda como contactado.
+- **Plantillas a aprobar en Meta** (idioma `es_AR`, categoría Utilidad): `auto_listo` y `recordatorio_service`. El texto exacto está al principio del archivo del servicio.
+- Si el cliente responde, la respuesta llega al chatbot del número central.
+
 ## Seguridad
 
 Ya resuelto:
@@ -160,8 +171,7 @@ Ya resuelto:
 
 Pendiente o a tener en cuenta:
 - Revisar y actualizar dependencias con vulnerabilidades conocidas (`npm audit`). No uses `npm audit fix --force` sin probar, porque puede romper la aplicación.
-- El asistente de WhatsApp existe como código en `portal.service.js`, pero hoy no está conectado a ninguna ruta pública. El botón de WhatsApp del panel abre `wa.me` con el mensaje ya escrito.
-- Los inicios de sesión todavía no quedan en el historial de movimientos.
+- Los inicios de sesión quedan en el historial de movimientos (los intentos fallidos no, los frena el límite de intentos).
 
 ## Cómo colaborar
 

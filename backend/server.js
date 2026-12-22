@@ -2,6 +2,7 @@
 require("./src/config/env");
 const app = require("./src/app");
 const pool = require("./src/config/db");
+const whatsapp = require("./src/services/whatsapp.service");
 
 const PORT = process.env.PORT || 3000;
 
@@ -13,6 +14,9 @@ async function startServer() {
 
     app.listen(PORT, () => {
       console.log(`Servidor corriendo en el puerto ${PORT}`);
+      if (whatsapp.iniciarRecordatoriosAutomaticos()) {
+        console.log("Recordatorios de service por WhatsApp: activados.");
+      }
     });
   } catch (error) {
     console.error("Error al conectar con MySQL:", error.message);

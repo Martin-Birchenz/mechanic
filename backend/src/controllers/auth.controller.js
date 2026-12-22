@@ -1,10 +1,20 @@
 const authService = require("../services/auth.service");
+const auditService = require("../services/audit.service");
 
 class AuthController {
   async login(req, res, next) {
     try {
       const { email, password } = req.body;
       const result = await authService.login(email, password);
+      // registrar() nunca tira error: auditar no puede impedir el login.
+      auditService.registrar({
+        tallerId: result.user.taller_id,
+        usuario: { userId: result.user.id, nombre: result.user.nombre, rol: result.user.rol },
+        accion: "LOGIN",
+        entidad: "usuario",
+        entidadId: result.user.id,
+        ip: req.ip,
+      });
       return res.status(200).json({
         status: "success",
         message: "Inicio de sesión exitoso",

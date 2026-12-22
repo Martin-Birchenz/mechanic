@@ -37,6 +37,16 @@ const ESTADOS = [
   { value: "ENTREGADO", label: "6. Entregado" },
 ];
 
+// Paso siguiente con un toque (desde "esperando repuesto" se vuelve a reparación).
+const SIGUIENTE_ESTADO = {
+  INGRESADO: "EN_DIAGNOSTICO",
+  EN_DIAGNOSTICO: "EN_REPARACION",
+  ESPERANDO_REPUESTO: "EN_REPARACION",
+  EN_REPARACION: "LISTO",
+  LISTO: "ENTREGADO",
+};
+const etiquetaEstado = (v) => ESTADOS.find((e) => e.value === v)?.label.replace(/^\d\.\s*/, "") || v;
+
 const BADGE_ESTADO = {
   INGRESADO: "bg-stone-200 text-stone-800 border-stone-300",
   EN_DIAGNOSTICO: "bg-amber-100 text-amber-900 border-amber-300",
@@ -94,7 +104,10 @@ export default function OrdenesTrabajo() {
   const [filtro, setFiltro] = useState("ACTIVOS");
   const [busqueda, setBusqueda] = useState("");
   const [modoEscaneo, setModoEscaneo] = useState(true);
-  const [vistaCompacta, setVistaCompacta] = useState(true);
+  // En el celular arranca en tarjetas (la tabla no entra en una pantalla chica).
+  const [vistaCompacta, setVistaCompacta] = useState(
+    () => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches,
+  );
   const inputBusquedaRef = useRef(null);
 
   // Modal de detalle / repuestos / ARCA de la orden
@@ -368,7 +381,7 @@ export default function OrdenesTrabajo() {
   const handleCambiarEstado = async (ordenId, nuevoEstado) => {
     try {
       setErrorMsg(null);
-      await apiFetch(`/ordenes/${ordenId}/estado`, {
+      const resEstado = await apiFetch(`/ordenes/${ordenId}/estado`, {
         method: "PATCH",
         body: JSON.stringify({ estado: nuevoEstado }),
       });
@@ -379,7 +392,11 @@ export default function OrdenesTrabajo() {
         prev.map((o) => (o.id === ordenId ? { ...o, estado: nuevoEstado } : o)),
       );
 
-      if (nuevoEstado === "LISTO" && ordenActualizada) {
+      if (nuevoEstado === "LISTO" && resEstado?.data?.notificacionEnviada) {
+        mostrarAviso(
+          `¡Vehículo listo! Ya le avisamos por WhatsApp a ${ordenActualizada?.cliente_nombre || "el cliente"}.`,
+        );
+      } else if (nuevoEstado === "LISTO" && ordenActualizada) {
         mostrarAviso(
           `¡Vehículo listo! Abriendo WhatsApp para avisar a ${ordenActualizada.cliente_nombre}...`,
         );
@@ -1129,12 +1146,24 @@ export default function OrdenesTrabajo() {
                       </span>
                     </div>
 
+                    {SIGUIENTE_ESTADO[ot.estado] && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCambiarEstado(ot.id, SIGUIENTE_ESTADO[ot.estado])
+                        }
+                        className="w-full mb-2 rounded-lg bg-stone-900 text-white px-3 py-3 text-sm font-black cursor-pointer active:scale-[0.98]"
+                      >
+                        Pasar a: {etiquetaEstado(SIGUIENTE_ESTADO[ot.estado])} →
+                      </button>
+                    )}
                     <select
+                      aria-label="Estado de la orden"
                       value={ot.estado}
                       onChange={(e) =>
                         handleCambiarEstado(ot.id, e.target.value)
                       }
-                      className={`w-full border rounded-lg px-2.5 py-1.5 text-xs font-extrabold outline-none cursor-pointer ${
+                      className={`w-full border rounded-lg px-2.5 py-2.5 text-sm font-extrabold outline-none cursor-pointer ${
                         BADGE_ESTADO[ot.estado] ||
                         "bg-stone-100 border-stone-300"
                       }`}

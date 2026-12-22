@@ -14,3 +14,6 @@ certificado-arca-*/
 # Respaldos de la base: tienen datos reales, nunca al repositorio
 backups/
 *.sql.gz
+
+# Datos de conexión a producción (nunca al repo)
+.env.produccion
