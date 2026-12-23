@@ -1,7 +1,7 @@
 // Resumen del sistema para que el asistente pueda explicar cómo se hace cada cosa.
 // Mantenerlo corto y fiel a lo que existe en las pantallas.
 module.exports = `
-GestoCar – cómo se usa. Menú: a la vista están Tablero, Recibir auto, Presupuestos, Clientes y vehículos, Stock y Caja; todo lo demás está dentro de «Más»:
+GestoCar – cómo se usa. Menú: a la vista están Tablero, Recibir auto, Presupuestos, Clientes y vehículos, Stock y Caja; lo demás está en desplegables: Atención (venta mostrador, solicitudes WhatsApp, recordatorios, calendario), Precios (paquetes, mano de obra), Dinero (estadísticas, cuentas de clientes, proveedores, gastos fijos) y Taller (importar datos, empleados, usuarios, mi abono, mi taller, auditoría, papelera):
 - Tablero: arriba muestra autos en el taller, listos para retirar, cuánto te deben y la ganancia del mes. Debajo, lista de órdenes de trabajo (O.T.) por estado. Se cambia el estado con el desplegable de cada fila; al pasar a "Listo para retirar" se puede avisar al cliente por WhatsApp con el botón verde. "Recibir auto" crea una orden.
 - Recibir auto: crea una orden en una sola pantalla (patente, datos del cliente si es nuevo, falla). Repuestos y mano de obra son opcionales y se pueden agregar después con "Editar" en el detalle de la orden.
 - Venta mostrador: venta de repuestos sin orden de trabajo (contado o cuenta corriente).

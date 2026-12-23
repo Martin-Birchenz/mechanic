@@ -38,7 +38,7 @@ import {
   CreditCard,
 } from "lucide-react";
 
-// Lo de todos los días queda siempre a la vista; el resto va dentro de «Más», agrupado.
+// Lo de todos los días queda siempre a la vista; el resto va en un desplegable por apartado.
 // En pantallas grandes el menú es lateral; en celular y tablet chica es una barra con botón desplegable.
 const PRINCIPALES = [
   { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
@@ -92,17 +92,15 @@ const GRUPOS = [
 // Cada pantalla dibuja su propio menú, así que al cambiar de pantalla el menú se arma de cero.
 // Se recuerda hasta dónde estaba bajado para que no vuelva siempre al principio.
 let scrollMenuGuardado = 0;
-// Ídem para «Más»: si lo dejaste abierto, sigue abierto.
-let masAbiertoGuardado = false;
 
 export default function AdminNavbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
-  // Si la pantalla actual está dentro de «Más», arranca abierto para que se vea dónde estás.
-  const [masAbierto, setMasAbierto] = useState(
-    () => masAbiertoGuardado || GRUPOS.some((g) => g.items.some((i) => i.to === pathname)),
+  // Arranca abierto el apartado de la pantalla actual, para que se vea dónde estás. Hay uno abierto a la vez.
+  const [apartado, setApartado] = useState(
+    () => GRUPOS.find((g) => g.items.some((i) => i.to === pathname))?.titulo ?? null,
   );
   const [nombreOperado, setNombreOperado] = useState(null);
   const restaurarScroll = useCallback((el) => {
@@ -222,24 +220,27 @@ export default function AdminNavbar() {
       <div className="mt-4">
         {PRINCIPALES.filter((i) => !i.adminOnly || puedeVerAdmin).map((i) => enlace(i, onClick))}
       </div>
-      <button
-        type="button"
-        aria-expanded={masAbierto}
-        onClick={() => { masAbiertoGuardado = !masAbierto; setMasAbierto(!masAbierto); }}
-        className="w-full flex items-center gap-3 h-10 px-3 mt-2 rounded-xl text-[15px] font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
-      >
-        <ChevronDown className={`w-[18px] h-[18px] shrink-0 transition-transform ${masAbierto ? "rotate-180" : ""}`} />
-        Más
-        {!masAbierto && insigniaWa}
-      </button>
-      {masAbierto && grupos.map((g) => (
-        <div key={g.titulo}>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-500 mt-4 mb-1 px-3">
-            {g.titulo}
-          </div>
-          {g.items.map((i) => enlace(i, onClick))}
-        </div>
-      ))}
+      <div className="mt-3 pt-3 border-t border-stone-200">
+        {grupos.map((g) => {
+          const abierto = apartado === g.titulo;
+          const insignia = !abierto && g.items.some((i) => i.badge === "wa") && insigniaWa;
+          return (
+            <div key={g.titulo}>
+              <button
+                type="button"
+                aria-expanded={abierto}
+                onClick={() => setApartado(abierto ? null : g.titulo)}
+                className="w-full flex items-center gap-2 h-10 px-3 rounded-xl text-[15px] font-bold text-stone-900 hover:bg-stone-100 cursor-pointer"
+              >
+                {g.titulo}
+                {insignia}
+                <ChevronDown className={`w-[18px] h-[18px] shrink-0 text-stone-500 transition-transform ${abierto ? "rotate-180" : ""} ${insignia ? "" : "ml-auto"}`} />
+              </button>
+              {abierto && <div className="pl-3 pb-1">{g.items.map((i) => enlace(i, onClick))}</div>}
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 
