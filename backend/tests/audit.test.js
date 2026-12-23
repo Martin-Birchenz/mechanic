@@ -22,7 +22,7 @@ const fakePool = {
     }
     if (/FROM auditoria a/.test(sql)) {
       consultas.push({ sql, params });
-      const rows = eventos.filter((e) => e.taller_id === params[0]).reverse();
+      const rows = (/a\.taller_id = \?/.test(sql) ? eventos.filter((e) => e.taller_id === params[0]) : [...eventos]).reverse();
       return [rows];
     }
     return [[]];
@@ -124,6 +124,15 @@ async function main() {
   check("el detalle vuelve como objeto", r.body.data.some((x) => x.detalle && typeof x.detalle === "object") || r.body.data.every((x) => x.detalle === null || typeof x.detalle === "object"));
   check("mecánico no puede ver el historial (403)", (await call("GET", "/api/auditoria", { token: tok({ rol: "MECANICO" }) })).status === 403);
   check("sin sesión no puede (401)", (await call("GET", "/api/auditoria")).status === 401);
+
+  const sa = tok({ rol: "SUPERADMIN" });
+  check("consola central: un admin de taller no entra (403)", (await call("GET", "/api/superadmin/auditoria", { token: tok() })).status === 403);
+  r = await call("GET", "/api/superadmin/auditoria", { token: sa });
+  check("consola central: ve los eventos de todos los talleres", r.status === 200 && new Set(r.body.data.map((x) => x.taller_id)).size > 1);
+  r = await call("GET", "/api/superadmin/auditoria?taller_id=2", { token: sa });
+  check("consola central: puede filtrar un taller", r.body.data.length > 0 && r.body.data.every((x) => x.taller_id === 2));
+  r = await call("GET", "/api/auditoria?taller_id=2", { token: tok() });
+  check("un admin no puede pedir la auditoría de otro taller", r.body.data.length > 0 && r.body.data.every((x) => x.taller_id === 1));
 
   consultas.length = 0;
   await call("GET", "/api/auditoria?entidad=orden&entidad_id=5&desde=2026-12-01&hasta=2026-12-31&limit=99999", { token: tok() });

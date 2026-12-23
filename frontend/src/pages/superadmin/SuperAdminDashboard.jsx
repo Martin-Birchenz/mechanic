@@ -2,7 +2,7 @@ import { OPCIONES_PAGINA, paginaEfectiva, rutaPaginaTaller } from "../../lib/pag
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import TramitesConsola from "../../components/TramitesConsola";
 import AbonosConsola from "../../components/AbonosConsola";
 import {
@@ -18,6 +18,7 @@ import {
   Trash2,
   FileCode2,
   FlaskConical,
+  History,
 } from "lucide-react";
 
 const INITIAL_FORM = {
@@ -55,6 +56,7 @@ export default function SuperAdminDashboard() {
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [esperando, setEsperando] = useState([]);
 
   const cargarTalleres = async () => {
     try {
@@ -208,6 +210,13 @@ export default function SuperAdminDashboard() {
       </header>
 
       <main className="max-w-6xl mx-auto p-6 space-y-6">
+        {esperando.length > 0 && (
+          <a href="#tramites" className="flex items-center gap-3 bg-amber-100 border-2 border-amber-500 text-stone-900 p-4 rounded-xl hover:bg-amber-200">
+            <span className="shrink-0 min-w-8 h-8 px-2 rounded-full bg-stone-900 text-amber-400 font-black flex items-center justify-center">{esperando.length}</span>
+            <span className="text-sm font-extrabold">Listos para que les configures WhatsApp: {esperando.join(", ")}</span>
+          </a>
+        )}
+
         {error && (
           <div className="bg-red-100 border-l-4 border-red-600 text-red-900 p-4 rounded-r-xl flex items-center gap-2 text-sm font-bold shadow-xs">
             <AlertCircle className="w-5 h-5 shrink-0" />
@@ -228,14 +237,20 @@ export default function SuperAdminDashboard() {
               Talleres Clientes ({talleres.length})
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowModal(true)}
-            className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold px-5 py-3 rounded-xl shadow-md flex items-center gap-2 text-sm transition cursor-pointer"
-          >
-            <Plus className="w-5 h-5 text-amber-400" />
-            Nuevo Taller
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/superadmin/auditoria" className="bg-white border-2 border-stone-300 hover:bg-stone-100 font-extrabold px-5 py-3 rounded-xl flex items-center gap-2 text-sm">
+              <History className="w-5 h-5" />
+              Auditoría
+            </Link>
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="bg-stone-900 hover:bg-stone-800 text-white font-extrabold px-5 py-3 rounded-xl shadow-md flex items-center gap-2 text-sm transition cursor-pointer"
+            >
+              <Plus className="w-5 h-5 text-amber-400" />
+              Nuevo Taller
+            </button>
+          </div>
         </div>
 
         <div className="bg-white border-2 border-stone-300 rounded-2xl shadow-sm overflow-hidden">
@@ -396,7 +411,7 @@ export default function SuperAdminDashboard() {
 
         <AbonosConsola />
 
-        <TramitesConsola />
+        <TramitesConsola onEsperando={setEsperando} />
       </main>
 
       {showModal && (

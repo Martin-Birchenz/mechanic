@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
-import { History, AlertCircle, RefreshCw } from "lucide-react";
+import { History, AlertCircle, RefreshCw, ArrowLeft } from "lucide-react";
 
 const ENTIDADES = [
   { value: "", label: "Todo" },
@@ -16,7 +17,20 @@ const ENTIDADES = [
   { value: "proveedor", label: "Proveedores" },
   { value: "taller", label: "Configuración del taller" },
   { value: "usuario", label: "Usuarios" },
+  { value: "tramite", label: "Trámites" },
+  { value: "facturacion", label: "Activación de facturación" },
 ];
+
+const ENTIDADES_CENTRAL = [
+  ...ENTIDADES,
+  { value: "abono", label: "Abonos" },
+  { value: "pago_abono", label: "Pagos de abonos" },
+  { value: "demo_taller", label: "Datos de demostración" },
+  { value: "pagina_publica", label: "Páginas públicas" },
+];
+
+// En estos, el número del evento es el del taller afectado.
+const SOBRE_UN_TALLER = ["taller", "abono", "pago_abono", "demo_taller", "pagina_publica"];
 
 const ACCIONES = {
   CREAR: "Creó",
@@ -36,6 +50,11 @@ const ACCIONES = {
   CREAR_USUARIO: "Creó el usuario",
   ACTIVAR_DESACTIVAR: "Activó o desactivó",
   LOGIN: "Inició sesión",
+  EDITAR: "Modificó",
+  ACTIVAR: "Activó",
+  INICIAR_PAGO: "Inició el pago de",
+  LIQUIDAR: "Liquidó",
+  RESTAURAR: "Restauró",
 };
 
 const ENTIDAD_TEXTO = {
@@ -50,6 +69,12 @@ const ENTIDAD_TEXTO = {
   proveedor: "el proveedor",
   taller: "el taller",
   usuario: "",
+  tramite: "el trámite",
+  facturacion: "la facturación con ARCA",
+  abono: "el abono",
+  pago_abono: "el pago de abono",
+  demo_taller: "los datos de demostración",
+  pagina_publica: "la página pública",
 };
 
 const ETIQUETAS_DETALLE = {
@@ -69,12 +94,19 @@ const ETIQUETAS_DETALLE = {
   descripcion: "Descripción",
   vehiculo_id: "Vehículo N°",
   proveedor_id: "Proveedor N°",
+  tallerId: "Taller N°",
+  tipo: "Trámite",
+  activo: "Activo",
+  tiene_portal_publico: "Web pública",
+  pagina: "Página",
+  meses: "Meses",
 };
 
-function describir(ev) {
+function describir(ev, nombres) {
   const verbo = ACCIONES[ev.accion] || ev.accion;
   const que = ENTIDAD_TEXTO[ev.entidad] ?? ev.entidad;
-  const id = ev.entidad_id ? ` #${ev.entidad_id}` : "";
+  const afectado = SOBRE_UN_TALLER.includes(ev.entidad) && nombres[ev.entidad_id];
+  const id = afectado ? ` · ${afectado}` : ev.entidad_id ? ` #${ev.entidad_id}` : "";
   return `${verbo} ${que}${id}`.replace(/\s+/g, " ").trim();
 }
 
@@ -92,7 +124,11 @@ function formatearFecha(valor) {
 
 const POR_PAGINA = 50;
 
-export default function Auditoria() {
+// `central`: la misma pantalla para la consola de GestoCar, con los movimientos de todos los talleres.
+export default function Auditoria({ central = false }) {
+  const [talleres, setTalleres] = useState([]);
+  const [tallerId, setTallerId] = useState("");
+  const nombres = Object.fromEntries(talleres.map((t) => [t.id, t.nombre]));
   const [eventos, setEventos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -113,7 +149,8 @@ export default function Auditoria() {
         if (entidad) q.set("entidad", entidad);
         if (desde) q.set("desde", desde);
         if (hasta) q.set("hasta", hasta);
-        const res = await apiFetch(`/auditoria?${q.toString()}`);
+        if (tallerId) q.set("taller_id", tallerId);
+        const res = await apiFetch(`${central ? "/superadmin" : ""}/auditoria?${q.toString()}`);
         const filas = Array.isArray(res?.data) ? res.data : [];
         setEventos((prev) => (offset === 0 ? filas : [...prev, ...filas]));
         setHayMas(filas.length === POR_PAGINA);
@@ -123,8 +160,15 @@ export default function Auditoria() {
         setCargando(false);
       }
     },
-    [entidad, desde, hasta],
+    [entidad, desde, hasta, tallerId, central],
   );
+
+  useEffect(() => {
+    if (!central) return;
+    apiFetch("/superadmin/talleres")
+      .then((r) => setTalleres(r.data || []))
+      .catch(() => {}); // sin nombres, la tabla muestra el número de taller
+  }, [central]);
 
   useEffect(() => {
     // Carga inicial y recarga al cambiar un filtro.
@@ -134,7 +178,15 @@ export default function Auditoria() {
 
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
-      <AdminNavbar />
+      {central ? (
+        <header className="bg-white border-b-2 border-stone-300 px-3 sm:px-6 py-4">
+          <Link to="/superadmin" className="inline-flex items-center gap-2 text-sm font-extrabold text-stone-900 hover:underline">
+            <ArrowLeft className="w-4 h-4" /> Volver a la consola
+          </Link>
+        </header>
+      ) : (
+        <AdminNavbar />
+      )}
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4">
         <div className="bg-white border border-stone-300 rounded-xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-end justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -144,13 +196,29 @@ export default function Auditoria() {
                 Auditoría: quién hizo qué
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Quién hizo qué y cuándo en tu taller. Solo lo ve el
-                administrador.
+                {central
+                  ? "Todos los talleres, incluido lo que hacés vos desde la consola."
+                  : "Quién hizo qué y cuándo en tu taller. Solo lo ve el administrador."}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-end gap-2">
+            {central && (
+              <label className="text-[11px] font-extrabold uppercase text-stone-600">
+                Taller
+                <select
+                  value={tallerId}
+                  onChange={(e) => setTallerId(e.target.value)}
+                  className="block mt-1 border border-stone-300 rounded-lg px-2 py-1.5 text-sm font-semibold bg-white"
+                >
+                  <option value="">Todos</option>
+                  {talleres.map((t) => (
+                    <option key={t.id} value={t.id}>{t.nombre}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="text-[11px] font-extrabold uppercase text-stone-600">
               Sobre
               <select
@@ -158,7 +226,7 @@ export default function Auditoria() {
                 onChange={(e) => setEntidad(e.target.value)}
                 className="block mt-1 border border-stone-300 rounded-lg px-2 py-1.5 text-sm font-semibold bg-white"
               >
-                {ENTIDADES.map((o) => (
+                {(central ? ENTIDADES_CENTRAL : ENTIDADES).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
@@ -205,6 +273,7 @@ export default function Auditoria() {
             <thead className="bg-stone-50 text-[11px] uppercase tracking-wider text-stone-600">
               <tr>
                 <th className="text-left px-3 py-2 font-extrabold">Cuándo</th>
+                {central && <th className="text-left px-3 py-2 font-extrabold">Taller</th>}
                 <th className="text-left px-3 py-2 font-extrabold">Quién</th>
                 <th className="text-left px-3 py-2 font-extrabold">Qué hizo</th>
                 <th className="text-left px-3 py-2 font-extrabold">Detalle</th>
@@ -216,6 +285,11 @@ export default function Auditoria() {
                   <td className="px-3 py-2 whitespace-nowrap text-stone-700 font-medium">
                     {formatearFecha(ev.created_at)}
                   </td>
+                  {central && (
+                    <td className="px-3 py-2 font-semibold">
+                      {ev.rol === "SUPERADMIN" && !nombres[ev.taller_id] ? "Consola" : nombres[ev.taller_id] || `N° ${ev.taller_id}`}
+                    </td>
+                  )}
                   <td className="px-3 py-2 whitespace-nowrap">
                     <span className="font-extrabold">
                       {ev.usuario_nombre || "Usuario"}
@@ -226,7 +300,7 @@ export default function Auditoria() {
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 font-semibold">{describir(ev)}</td>
+                  <td className="px-3 py-2 font-semibold">{describir(ev, nombres)}</td>
                   <td className="px-3 py-2 text-xs text-stone-600">
                     {ev.detalle &&
                       Object.entries(ev.detalle).map(([k, v]) => (
@@ -234,7 +308,7 @@ export default function Auditoria() {
                           <span className="font-extrabold">
                             {ETIQUETAS_DETALLE[k] || k}:
                           </span>{" "}
-                          {String(v)}
+                          {typeof v === "boolean" ? (v ? "Sí" : "No") : String(v)}
                         </span>
                       ))}
                   </td>
@@ -243,7 +317,7 @@ export default function Auditoria() {
               {!cargando && eventos.length === 0 && !error && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={central ? 5 : 4}
                     className="px-3 py-8 text-center text-stone-500 font-semibold"
                   >
                     Todavía no hay movimientos registrados con esos filtros.
@@ -253,7 +327,7 @@ export default function Auditoria() {
               {cargando && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={central ? 5 : 4}
                     className="px-3 py-6 text-center text-stone-500 font-semibold"
                   >
                     Cargando…

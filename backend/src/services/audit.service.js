@@ -60,9 +60,16 @@ async function registrar({
 
 const LIMITE_MAXIMO = 200;
 
-async function listar(tallerId, filtros = {}) {
-  const where = ["a.taller_id = ?"];
-  const params = [tallerId];
+// Un taller ve solo lo suyo. Va aparte de listarTodos para que un tallerId vacío nunca abra todo.
+const listar = (tallerId, filtros = {}) => consultar(["a.taller_id = ?"], [tallerId], filtros);
+
+// Consola central (solo SUPERADMIN): todos los talleres, o uno si viene taller_id.
+const listarTodos = (filtros = {}) =>
+  filtros.taller_id ? listar(Number(filtros.taller_id) || 0, filtros) : consultar([], [], filtros);
+
+async function consultar(condiciones, valores, filtros) {
+  const where = [...condiciones];
+  const params = [...valores];
 
   if (filtros.entidad) {
     where.push("a.entidad = ?");
@@ -96,10 +103,10 @@ async function listar(tallerId, filtros = {}) {
   const offset = Math.max(parseInt(filtros.offset, 10) || 0, 0);
 
   const [rows] = await pool.query(
-    `SELECT a.id, a.usuario_id, a.usuario_nombre, a.rol, a.accion, a.entidad,
+    `SELECT a.id, a.taller_id, a.usuario_id, a.usuario_nombre, a.rol, a.accion, a.entidad,
             a.entidad_id, a.detalle, a.ip, a.created_at
        FROM auditoria a
-      WHERE ${where.join(" AND ")}
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY a.id DESC
       LIMIT ? OFFSET ?`,
     [...params, limite, offset],
@@ -118,4 +125,4 @@ async function listar(tallerId, filtros = {}) {
   });
 }
 
-module.exports = { registrar, listar, limpiarDetalle };
+module.exports = { registrar, listar, listarTodos, limpiarDetalle };

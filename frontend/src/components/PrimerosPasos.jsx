@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { apiFetch } from "../api/client";
@@ -24,6 +24,12 @@ export default function PrimerosPasos({ taller, onGuardado }) {
   const [datos, setDatos] = useState({ nombre: taller.nombre || "", telefono: taller.telefono || "", direccion: taller.direccion || "" });
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
+  const [whatsapp, setWhatsapp] = useState("PENDIENTE");
+  useEffect(() => {
+    apiFetch("/gestion/tramites")
+      .then((r) => setWhatsapp(r.data?.find((t) => t.tipo === "WHATSAPP")?.estado || "PENDIENTE"))
+      .catch(() => {}); // es opcional: si no carga, el paso se muestra sin hacer
+  }, []);
   const datosListos = Boolean(taller.telefono && taller.direccion);
 
   const guardar = async (e) => {
@@ -48,7 +54,7 @@ export default function PrimerosPasos({ taller, onGuardado }) {
     <section aria-label="Primeros pasos" className="space-y-3">
       <div>
         <h2 className="text-2xl font-black text-stone-900">¡Bienvenido a GestoCar!</h2>
-        <p className="text-sm font-semibold text-stone-600">Tres pasos y tu taller arranca.</p>
+        <p className="text-sm font-semibold text-stone-600">Cargá tus datos y recibí tu primer auto. Lo opcional puede esperar.</p>
       </div>
       <ol className="space-y-3">
         <Paso numero={1} listo={datosListos} titulo="Los datos de tu taller">
@@ -72,12 +78,22 @@ export default function PrimerosPasos({ taller, onGuardado }) {
             <p className="text-sm font-semibold text-stone-600">Ya podés emitir facturas.</p>
           ) : (
             <>
-              <p className="text-sm font-semibold text-stone-600">La podés activar vos, con el paso a paso. Si no la necesitás ahora, seguí con el paso 3.</p>
+              <p className="text-sm font-semibold text-stone-600">La podés activar vos, con el paso a paso. Si no la necesitás ahora, seguí de largo.</p>
               <Link to="/admin/mi-taller#tramites" className="inline-block px-4 py-2.5 rounded-lg border-2 border-stone-900 font-extrabold text-sm">Activar facturación</Link>
             </>
           )}
         </Paso>
-        <Paso numero={3} titulo="Recibí tu primer auto">
+        <Paso numero={3} listo={whatsapp !== "PENDIENTE"} titulo="Asistente de WhatsApp (opcional)">
+          {whatsapp !== "PENDIENTE" ? (
+            <p className="text-sm font-semibold text-stone-600">{whatsapp === "ACTIVO" ? "Ya está funcionando." : "Recibimos tus datos. Te avisamos cuando esté funcionando."}</p>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-stone-600">Responde a tus clientes desde el número de tu taller. Cargá tus datos y nosotros lo dejamos andando.</p>
+              <Link to="/admin/mi-taller#tramites" className="inline-block px-4 py-2.5 rounded-lg border-2 border-stone-900 font-extrabold text-sm">Cargar datos de WhatsApp</Link>
+            </>
+          )}
+        </Paso>
+        <Paso numero={4} titulo="Recibí tu primer auto">
           <Link to="/admin/mostrador" className="block text-center py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-black">Recibir auto</Link>
         </Paso>
       </ol>
