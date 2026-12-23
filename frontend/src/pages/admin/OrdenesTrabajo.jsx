@@ -4,6 +4,7 @@ import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import EditarOTModal from "../../components/EditarOTModal";
+import ProximoServiceModal from "../../components/ProximoServiceModal";
 import MecanicoDeLaOrden from "../../components/MecanicoDeLaOrden";
 import { abrirImpresion, htmlRecibo, htmlLineasIva, dinero } from "../../lib/imprimir";
 import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
@@ -116,6 +117,7 @@ export default function OrdenesTrabajo() {
   // Modal de detalle / repuestos / ARCA de la orden
   const [detalleOT, setDetalleOT] = useState(null);
   const [editandoOT, setEditandoOT] = useState(false);
+  const [entregada, setEntregada] = useState(null); // orden recién entregada: se propone el próximo service
   const [cbteTipo, setCbteTipo] = useState(11); // 11: Factura C | 6: Factura B | 1: Factura A
   const [docTipo, setDocTipo] = useState(99); // 99: Cons. Final | 80: CUIT | 96: DNI
   const [docNro, setDocNro] = useState("0");
@@ -393,6 +395,18 @@ export default function OrdenesTrabajo() {
     }
   };
 
+  // Si el auto ya tiene un recordatorio a futuro no se vuelve a preguntar.
+  const proponerProximoService = async (orden) => {
+    try {
+      const { data } = await apiFetch("/gestion/recordatorios");
+      const yaTiene = (data || []).some((r) => r.patente === orden.patente && !r.contactado && new Date(r.fecha_recordatorio) > new Date());
+      if (yaTiene) return;
+    } catch {
+      // Sin la lista se pregunta igual.
+    }
+    setEntregada(orden);
+  };
+
   const handleCambiarEstado = async (ordenId, nuevoEstado) => {
     try {
       setErrorMsg(null);
@@ -420,6 +434,7 @@ export default function OrdenesTrabajo() {
         mostrarAviso(
           `Orden #${ordenId} actualizada a "${nuevoEstado.replace(/_/g, " ")}"`,
         );
+        if (nuevoEstado === "ENTREGADO" && ordenActualizada) proponerProximoService(ordenActualizada);
       }
     } catch (err) {
       setErrorMsg("No se pudo actualizar el estado: " + err.message);
@@ -1671,6 +1686,17 @@ export default function OrdenesTrabajo() {
             )}
           </div>
         </div>
+      )}
+
+      {entregada && (
+        <ProximoServiceModal
+          orden={entregada}
+          onClose={() => setEntregada(null)}
+          onGuardado={(fecha) => {
+            setEntregada(null);
+            mostrarAviso(`Recordatorio guardado para el ${fecha.split("-").reverse().join("/")}.`);
+          }}
+        />
       )}
 
       {editandoOT && detalleOT && (

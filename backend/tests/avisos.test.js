@@ -8,12 +8,13 @@ process.env.NODE_ENV = "test";
 delete process.env.GEMINI_API_KEY;
 const jwt = require(path.join(BACKEND, "node_modules/jsonwebtoken"));
 
-let sinTablaSol = false, nBajos = 2, nRec = 0;
+let sinTablaSol = false, nBajos = 2, nRec = 0, nPre = 0;
 const run = async (sql, p = []) => {
   if (/INSERT INTO auditoria/.test(sql)) return [{ insertId: 1 }];
   if (/COUNT\(\*\) AS n FROM repuestos_stock/.test(sql)) return [[{ n: p[0] === 4 ? nBajos : 0 }]];
   if (/SELECT nombre FROM repuestos_stock/.test(sql)) return [[{ nombre: "Aceite" }, { nombre: "Filtro" }]];
   if (/FROM solicitudes_whatsapp/.test(sql)) { if (sinTablaSol) throw Object.assign(new Error("x"), { code: "ER_NO_SUCH_TABLE" }); return [[{ n: 3 }]]; }
+  if (/FROM presupuestos WHERE taller_id = \? AND estado = 'PENDIENTE' AND respuesta_cliente IS NOT NULL/.test(sql)) return [[{ n: p[0] === 4 ? nPre : 0, aceptados: p[0] === 4 && nPre ? "2" : "0" }]];
   if (/FROM recordatorios_service/.test(sql)) return [[{ n: nRec }]];
   return [[]];
 };
@@ -39,6 +40,9 @@ test("avisos", async () => {
     nRec = 1; sinTablaSol = true;
     r = await call("MECANICO");
     assert.deepEqual(r.body.data.map((a) => a.clave), ["stock_bajo", "recordatorios"], "sin la tabla de solicitudes igual funciona");
+    nPre = 3;
+    const pre = (await call()).body.data.find((a) => a.clave === "presupuestos");
+    assert.equal(pre.titulo, "3 presupuestos respondidos"); assert.equal(pre.detalle, "Aceptados: 2 · Rechazados: 1");
     assert.equal((await call("ADMIN", 9)).body.data.length, 1, "por taller");
   } finally { server.close(); }
 });

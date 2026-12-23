@@ -32,6 +32,23 @@ async function listar(req, res, next) {
       });
     }
 
+    // Respondidos por el cliente desde el link y que el taller todavía no convirtió en orden ni cerró.
+    const pre = await intentar(async () => {
+      const [[r]] = await pool.query(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(respuesta_cliente = 'ACEPTADO'), 0) AS aceptados
+           FROM presupuestos WHERE taller_id = ? AND estado = 'PENDIENTE' AND respuesta_cliente IS NOT NULL`,
+        [t],
+      );
+      return { n: Number(r?.n || 0), aceptados: Number(r?.aceptados || 0) };
+    });
+    if (pre?.n > 0) {
+      avisos.push({
+        clave: "presupuestos", nivel: "atencion", cantidad: pre.n, ruta: "/admin/presupuestos",
+        titulo: pre.n === 1 ? "1 presupuesto respondido" : `${pre.n} presupuestos respondidos`,
+        detalle: `Aceptados: ${pre.aceptados} · Rechazados: ${pre.n - pre.aceptados}`,
+      });
+    }
+
     const sol = await intentar(async () => {
       const [[r]] = await pool.query("SELECT COUNT(*) AS n FROM solicitudes_whatsapp WHERE taller_id = ? AND estado = 'PENDIENTE'", [t]);
       return Number(r?.n || 0);
