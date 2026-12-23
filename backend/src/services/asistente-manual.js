@@ -8,7 +8,7 @@ GestoCar – cómo se usa. Menú: a la vista están Tablero, Recibir auto, Presu
 - Presupuestos: se arman, se mandan por link y el cliente acepta o rechaza desde su celular.
 - Solicitudes WhatsApp: pedidos que llegan por el bot.
 - Clientes y vehículos: ficha de cada cliente y auto, con historial. Se numeran desde 1 en cada taller.
-- Recordatorios y Calendario: avisos de service por kilometraje o fecha.
+- Recordatorios y Calendario: avisos de service por kilometraje o fecha. Al marcar una orden como Entregada se propone el próximo (3 meses, 6 meses o 1 año). La campanita avisa cuando un cliente responde un presupuesto.
 - Stock: repuestos con código, costo, precio, stock mínimo (avisa en la campanita). Los líquidos (aceite, refrigerante) se miden en litros y las garrafas de gas en kilos ("a granel"). Se pueden imprimir etiquetas con código de barras.
 - Paquetes de servicio: combos de repuestos y mano de obra para cargar rápido (ej. service completo).
 - Mano de obra: lista de trabajos con su precio.

@@ -5,7 +5,7 @@ import { apiFetch } from "../api/client";
 
 const CADA_MS = 5 * 60 * 1000;
 
-// Campanita de avisos del día (stock bajo, solicitudes, recordatorios de service).
+// Campanita de avisos del día (stock bajo, presupuestos respondidos, solicitudes, recordatorios de service).
 export default function Campanita() {
   const [avisos, setAvisos] = useState([]);
   const [abierta, setAbierta] = useState(false);

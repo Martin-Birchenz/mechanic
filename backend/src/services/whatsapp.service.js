@@ -5,8 +5,9 @@
 //   WHATSAPP_TOKEN            token permanente de un usuario del sistema de Meta Business
 //   WHATSAPP_PHONE_NUMBER_ID  id del número que envía (no es el teléfono)
 // Plantillas a crear y aprobar en Meta (idioma es_AR, categoría "Utilidad"):
-//   auto_listo:           "Hola {{1}}, tu {{2}} ({{3}}) ya está listo para retirar en {{4}}. Seguí el detalle acá: {{5}}"
-//   recordatorio_service: "Hola {{1}}, desde {{2}} te recordamos que a tu {{3}} ({{4}}) le toca el service: {{5}}. Respondé este mensaje para sacar turno."
+//   auto_listo:           "Hola {{1}}, tu {{2}} (patente {{3}}) ya está listo para retirar en {{4}}. Podés ver el detalle del trabajo en este link: {{5}}\nGracias por confiar en nosotros."
+//   recordatorio_service: "Hola {{1}}, desde {{2}} te recordamos que a tu {{3}} (patente {{4}}) le toca el service: {{5}}. Respondé este mensaje para sacar turno."
+// Meta rechaza las plantillas que empiezan o terminan con una variable.
 // Sin las variables no se envía nada y el panel sigue ofreciendo el botón de WhatsApp manual.
 const pool = require("../config/db");
 

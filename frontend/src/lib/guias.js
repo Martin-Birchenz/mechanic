@@ -88,7 +88,7 @@ export const GUIAS = {
       "Mirá la lista de vehículos que ya les toca (por fecha o por kilómetros).",
       "Tocá el botón de WhatsApp para mandar el aviso al cliente.",
       "Si el cliente reservó, marcá el recordatorio como hecho.",
-      "Al entregar una orden, cargá cuándo le toca el próximo service para que aparezca acá.",
+      "Al marcar una orden como Entregada, el sistema te propone el próximo service: confirmalo y aparece acá.",
     ],
     tips: ["Es la forma más barata de que los clientes vuelvan."],
     siguiente: ["/admin/calendario"],
