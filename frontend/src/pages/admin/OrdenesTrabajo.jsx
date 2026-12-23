@@ -4,6 +4,7 @@ import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import EditarOTModal from "../../components/EditarOTModal";
+import PrimerosPasos from "../../components/PrimerosPasos";
 import ProximoServiceModal from "../../components/ProximoServiceModal";
 import MecanicoDeLaOrden from "../../components/MecanicoDeLaOrden";
 import { abrirImpresion, htmlRecibo, htmlLineasIva, dinero } from "../../lib/imprimir";
@@ -805,6 +806,18 @@ export default function OrdenesTrabajo() {
   };
 
   const totalDeuda = ordenes.filter(debeOrden).reduce((acc, o) => acc + Number(o.saldo_pendiente), 0);
+
+  // Taller nuevo: en vez de un tablero en cero, qué hacer para arrancar.
+  if (esAdmin && !loading && !errorMsg && ordenes.length === 0 && tallerInfo) {
+    return (
+      <div className="min-h-screen bg-stone-100 text-stone-900 pb-36">
+        <AdminNavbar />
+        <main className="max-w-xl mx-auto px-3 sm:px-6 py-6">
+          <PrimerosPasos taller={tallerInfo} onGuardado={(d) => setTallerInfo((t) => ({ ...t, ...d }))} />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">

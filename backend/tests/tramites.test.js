@@ -33,6 +33,8 @@ const fakePool = {
       return [{ affectedRows: 1 }];
     }
     if (/UPDATE talleres SET cuit/.test(sql)) { const t = TALLERES.find((x) => x.id === params[3]); Object.assign(t, { cuit: params[0], condicion_iva: params[1], pto_vta: params[2] }); return [{ affectedRows: 1 }]; }
+    if (/^SELECT cuit FROM talleres/.test(sql)) return [TALLERES.filter((t) => t.id === params[0])];
+    if (/SET estado = 'COMPLETO' WHERE taller_id = \? AND tipo = 'FACTURACION' AND estado = 'ACTIVO'/.test(sql)) return [{ affectedRows: 0 }];
     if (/UPDATE taller_tramites SET estado/.test(sql)) { const f = TR.find((x) => x.taller_id === params[2] && x.tipo === params[3]); f.estado = params[0]; if (params[1] !== null) f.nota_equipo = params[1]; return [{ affectedRows: 1 }]; }
     return [[]];
   },
@@ -68,7 +70,7 @@ test("trámites del taller", async () => {
     const pasosArca = JSON.stringify(r.body.data[0].pasos);
     assert.match(pasosArca, /27-45168948-2/);
     assert.ok(!pasosArca.includes("{CUIT_GESTOCAR}"));
-    assert.ok(r.body.data[0].pasos.some((p) => p.quien === "CLIENTE") && r.body.data[0].pasos.some((p) => p.quien === "EQUIPO"));
+    assert.ok(r.body.data[0].pasos.every((p) => p.quien === "CLIENTE"));
     assert.ok(r.body.data[1].pasos.length >= 4, "WhatsApp también trae paso a paso");
     assert.ok(!JSON.stringify(r.body).includes("AJENO"), "no se filtran datos de otro taller");
 

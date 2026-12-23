@@ -1185,8 +1185,10 @@ class GestionController {
           ? Number(pto_vta)
           : null;
 
-      // Pasar un taller a producción (o volverlo a pruebas) lo decide solo la consola central:
-      // un administrador de taller no puede activar facturas reales por su cuenta.
+      await require("../services/arca-activacion.service").antesDeCambiarCuit(req.tallerId, cuit, req.user?.rol);
+
+      // Desde acá el ambiente lo cambia solo la consola central. El taller lo activa con
+      // «Probar y activar» (trámites), que antes verifica la conexión y el CUIT.
       const ambienteValido =
         req.user?.rol === "SUPERADMIN" && (arca_ambiente === "PROD" || arca_ambiente === "HOMO")
           ? arca_ambiente
