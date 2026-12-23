@@ -88,6 +88,11 @@ const fmtVtoCae = (v) => {
   return t.length === 8 ? `${t.slice(6, 8)}/${t.slice(4, 6)}/${t.slice(0, 4)}` : v || "-";
 };
 
+const plata = (n) => `${Number(n) < 0 ? "-" : ""}${dinero(Math.abs(Math.round(Number(n) || 0)))}`;
+
+// Plata que ya corresponde cobrar: el trabajo está terminado y queda saldo.
+const debeOrden = (o) => (o.estado === "LISTO" || o.estado === "ENTREGADO") && Number(o.saldo_pendiente) > 0.009;
+
 export default function OrdenesTrabajo() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -184,6 +189,18 @@ export default function OrdenesTrabajo() {
   };
 
   const esAdmin = user?.rol === "ADMIN" || user?.rol === "SUPERADMIN";
+
+  // Ganancia del mes para la portada. Si falla, el tablero funciona igual y no se muestra.
+  const [gananciaMes, setGananciaMes] = useState(null);
+  useEffect(() => {
+    if (!esAdmin) return undefined;
+    let vivo = true;
+    const hoy = new Date();
+    apiFetch(`/gestion/estadisticas?mes=${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`)
+      .then((r) => vivo && setGananciaMes(r.data || null))
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [esAdmin]);
 
   // Copia el link de seguimiento de la orden (se crea la primera vez que se pide).
   const copiarLinkSeguimiento = async (ordenId) => {
@@ -713,6 +730,7 @@ export default function OrdenesTrabajo() {
     return ordenes.filter((o) => {
       if (filtro === "ACTIVOS" && o.estado === "ENTREGADO") return false;
       if (filtro === "LISTOS" && o.estado !== "LISTO") return false;
+      if (filtro === "DEBEN" && !debeOrden(o)) return false;
       if (!q) return true;
 
       const textoRepuestos = normalizarRepuestos(o)
@@ -771,14 +789,7 @@ export default function OrdenesTrabajo() {
     }
   };
 
-  const totalSaldoPendiente = useMemo(
-    () =>
-      ordenesFiltradas.reduce(
-        (acc, o) => acc + Number(o.saldo_pendiente || 0),
-        0,
-      ),
-    [ordenesFiltradas],
-  );
+  const totalDeuda = ordenes.filter(debeOrden).reduce((acc, o) => acc + Number(o.saldo_pendiente), 0);
 
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-10">
@@ -803,11 +814,10 @@ export default function OrdenesTrabajo() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                Tablero Operativo de Órdenes de Trabajo
+                Autos del taller
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Estados, detalle de repuestos/códigos, facturación ARCA, fotos,
-                WhatsApp y comprobante A4.
+                Tocá un número para ver esos autos.
               </p>
             </div>
 
@@ -829,39 +839,19 @@ export default function OrdenesTrabajo() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
-              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                En taller
-              </span>
-              <span className="font-mono font-black text-sm text-stone-900">
-                {ordenes.filter((o) => o.estado !== "ENTREGADO").length}
-              </span>
-            </div>
-            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
-              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Listos para retirar
-              </span>
-              <span className="font-mono font-black text-sm text-emerald-800">
-                {ordenes.filter((o) => o.estado === "LISTO").length}
-              </span>
-            </div>
-            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
-              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Mostrando
-              </span>
-              <span className="font-mono font-black text-sm text-stone-900">
-                {ordenesFiltradas.length} / {ordenes.length}
-              </span>
-            </div>
-            <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">
-              <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Saldo pendiente (vista)
-              </span>
-              <span className="font-mono font-black text-sm text-amber-900">
-                ${totalSaldoPendiente.toLocaleString("es-AR")}
-              </span>
-            </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {[
+              { titulo: "En el taller", valor: ordenes.filter((o) => o.estado !== "ENTREGADO").length, ayuda: "autos sin entregar", ir: () => setFiltro("ACTIVOS") },
+              { titulo: "Listos para retirar", valor: ordenes.filter((o) => o.estado === "LISTO").length, ayuda: "avisale al cliente", ir: () => setFiltro("LISTOS") },
+              { titulo: "Te deben", valor: dinero(totalDeuda), ayuda: "de autos listos o entregados", ir: () => setFiltro("DEBEN") },
+              ...(gananciaMes ? [{ titulo: "Ganancia del mes", valor: plata(gananciaMes.ganancia_bruta), ayuda: `antes de gastos · neta ${plata(gananciaMes.ganancia_neta)}`, ir: () => navigate("/admin/estadisticas") }] : []),
+            ].map((t) => (
+              <button key={t.titulo} type="button" onClick={t.ir} className="text-left bg-stone-100 hover:bg-amber-50 border border-stone-200 rounded-lg px-3 py-2.5 cursor-pointer">
+                <span className="text-xs font-extrabold text-stone-600 block">{t.titulo}</span>
+                <span className="font-black text-xl text-stone-900 block">{t.valor}</span>
+                <span className="text-[11px] font-semibold text-stone-500 block">{t.ayuda}</span>
+              </button>
+            ))}
           </div>
         </div>
 
@@ -876,6 +866,7 @@ export default function OrdenesTrabajo() {
                 id: "LISTOS",
                 label: `Listos (${ordenes.filter((o) => o.estado === "LISTO").length})`,
               },
+              { id: "DEBEN", label: `Te deben (${ordenes.filter(debeOrden).length})` },
               { id: "TODOS", label: `Todas (${ordenes.length})` },
             ].map((tab) => (
               <button

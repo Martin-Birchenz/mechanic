@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
+import ClientesParecidos from "../../components/ClientesParecidos";
 import CuentaCliente from "../../components/CuentaCliente";
 import {
   Search,
@@ -55,6 +56,7 @@ function normalizarTelAR(telefono) {
 }
 
 const FORM_INICIAL = {
+  cliente_id: "",
   nombre_completo: "",
   telefono: "",
   email: "",
@@ -248,6 +250,7 @@ export default function ClientesVehiculos() {
 
       if (archivoFoto) {
         const fd = new FormData();
+        if (formData.cliente_id) fd.append("cliente_id", String(formData.cliente_id));
         fd.append("nombre_completo", formData.nombre_completo.trim());
         fd.append("telefono", formData.telefono.trim());
         if (formData.email.trim()) fd.append("email", formData.email.trim());
@@ -266,6 +269,7 @@ export default function ClientesVehiculos() {
         await apiFetch("/clientes-vehiculos", {
           method: "POST",
           body: JSON.stringify({
+            cliente_id: formData.cliente_id || undefined,
             nombre_completo: formData.nombre_completo.trim(),
             telefono: formData.telefono.trim(),
             email: formData.email.trim() || undefined,
@@ -1091,6 +1095,7 @@ export default function ClientesVehiculos() {
                     setFormData({
                       ...formData,
                       nombre_completo: e.target.value,
+                      cliente_id: "",
                     })
                   }
                   className="w-full border border-stone-300 rounded-lg px-3 py-2 font-medium"
@@ -1104,11 +1109,11 @@ export default function ClientesVehiculos() {
                   </label>
                   <input
                     type="text"
-                    required
+                    required={!formData.cliente_id}
                     placeholder="Ej: 3435482910"
                     value={formData.telefono}
                     onChange={(e) =>
-                      setFormData({ ...formData, telefono: e.target.value })
+                      setFormData({ ...formData, telefono: e.target.value, cliente_id: "" })
                     }
                     className="w-full border border-stone-300 rounded-lg px-3 py-2 font-mono"
                   />
@@ -1128,6 +1133,18 @@ export default function ClientesVehiculos() {
                   />
                 </div>
               </div>
+
+              {formData.cliente_id ? (
+                <p className="font-bold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-lg px-3 py-2">
+                  El vehículo se suma a {formData.nombre_completo}, que ya es cliente.
+                </p>
+              ) : (
+                <ClientesParecidos
+                  nombre={formData.nombre_completo}
+                  telefono={formData.telefono}
+                  onElegir={(c) => setFormData({ ...formData, cliente_id: c.id, nombre_completo: c.nombre_completo, telefono: c.telefono || "", email: c.email || "" })}
+                />
+              )}
 
               <div className="grid grid-cols-3 gap-2">
                 <div>

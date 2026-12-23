@@ -15,7 +15,7 @@ export const GUIAS = {
       "Imprimí el comprobante con el botón de la impresora y marcá la orden como Entregado cuando el cliente se lleva el auto.",
     ],
     tips: [
-      "Las pestañas «En taller», «Listos» y «Todas» filtran la lista; la búsqueda encuentra por patente, cliente o falla.",
+      "Las pestañas «En taller», «Listos», «Te deben» y «Todas» filtran la lista; la búsqueda encuentra por patente, cliente o falla.",
       "«Fotos» sirve para dejar registro del estado del auto al ingresar.",
     ],
     siguiente: ["/admin/caja", "/admin/clientes"],

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api/client";
 import AvisoAbono from "./AvisoAbono";
@@ -28,6 +28,7 @@ import {
   ShoppingCart,
   FileSpreadsheet,
   Contact,
+  ChevronDown,
   MessageCircle,
   Receipt,
   BarChart3,
@@ -37,31 +38,30 @@ import {
   CreditCard,
 } from "lucide-react";
 
-// Menú agrupado por lo que se hace en el taller. En pantallas grandes es
-// lateral; en celular y tablet chica es una barra con botón desplegable.
+// Lo de todos los días queda siempre a la vista; el resto va dentro de «Más», agrupado.
+// En pantallas grandes el menú es lateral; en celular y tablet chica es una barra con botón desplegable.
+const PRINCIPALES = [
+  { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
+  { to: "/admin/mostrador", label: "Recibir auto", icon: Zap },
+  { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
+  { to: "/admin/clientes", label: "Clientes y vehículos", icon: Contact },
+  { to: "/admin/stock", label: "Stock", icon: Package },
+  { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
+];
+
 const GRUPOS = [
   {
     titulo: "Atención",
     items: [
-      { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
-      { to: "/admin/mostrador", label: "Recibir auto", icon: Zap },
       { to: "/admin/venta-mostrador", label: "Venta mostrador", icon: ShoppingBag, adminOnly: true },
-      { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
       { to: "/admin/solicitudes-whatsapp", label: "Solicitudes WhatsApp", icon: MessageCircle, badge: "wa" },
-    ],
-  },
-  {
-    titulo: "Clientes",
-    items: [
-      { to: "/admin/clientes", label: "Clientes y vehículos", icon: Contact },
       { to: "/admin/recordatorios", label: "Recordatorios", icon: CalendarClock },
       { to: "/admin/calendario", label: "Calendario", icon: CalendarDays },
     ],
   },
   {
-    titulo: "Inventario",
+    titulo: "Precios",
     items: [
-      { to: "/admin/stock", label: "Stock", icon: Package },
       { to: "/admin/paquetes", label: "Paquetes de servicio", icon: Boxes },
       { to: "/admin/mano-de-obra", label: "Mano de obra", icon: Hammer },
     ],
@@ -69,11 +69,10 @@ const GRUPOS = [
   {
     titulo: "Dinero",
     items: [
-      { to: "/admin/caja", label: "Caja", icon: DollarSign, adminOnly: true },
-      { to: "/admin/gastos-fijos", label: "Gastos fijos", icon: Receipt, adminOnly: true },
       { to: "/admin/estadisticas", label: "Estadísticas", icon: BarChart3, adminOnly: true },
-      { to: "/admin/proveedores", label: "Proveedores", icon: Truck, adminOnly: true },
       { to: "/admin/compras-ventas", label: "Cuentas de clientes", icon: ShoppingCart, adminOnly: true },
+      { to: "/admin/proveedores", label: "Proveedores", icon: Truck, adminOnly: true },
+      { to: "/admin/gastos-fijos", label: "Gastos fijos", icon: Receipt, adminOnly: true },
     ],
   },
   {
@@ -93,11 +92,18 @@ const GRUPOS = [
 // Cada pantalla dibuja su propio menú, así que al cambiar de pantalla el menú se arma de cero.
 // Se recuerda hasta dónde estaba bajado para que no vuelva siempre al principio.
 let scrollMenuGuardado = 0;
+// Ídem para «Más»: si lo dejaste abierto, sigue abierto.
+let masAbiertoGuardado = false;
 
 export default function AdminNavbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { pathname } = useLocation();
+  // Si la pantalla actual está dentro de «Más», arranca abierto para que se vea dónde estás.
+  const [masAbierto, setMasAbierto] = useState(
+    () => masAbiertoGuardado || GRUPOS.some((g) => g.items.some((i) => i.to === pathname)),
+  );
   const [nombreOperado, setNombreOperado] = useState(null);
   const restaurarScroll = useCallback((el) => {
     if (el) el.scrollTop = scrollMenuGuardado;
@@ -194,28 +200,48 @@ export default function AdminNavbar() {
     </div>
   );
 
-  const listaGrupos = (onClick) =>
-    grupos.map((g) => (
-      <div key={g.titulo}>
-        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-500 mt-4 mb-1 px-3">
-          {g.titulo}
-        </div>
-        {g.items.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink key={item.to} to={item.to} onClick={onClick} className={linkClass}>
-              <Icon className="w-[18px] h-[18px] shrink-0" />
-              {item.label}
-              {item.badge === "wa" && pendientesWa > 0 && (
-                <span data-testid="badge-wa" className="ml-auto bg-amber-500 text-stone-950 text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
-                  {pendientesWa}
-                </span>
-              )}
-            </NavLink>
-          );
-        })}
+  const insigniaWa = pendientesWa > 0 && (
+    <span data-testid="badge-wa" className="ml-auto bg-amber-500 text-stone-950 text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
+      {pendientesWa}
+    </span>
+  );
+
+  const enlace = (item, onClick) => {
+    const Icon = item.icon;
+    return (
+      <NavLink key={item.to} to={item.to} onClick={onClick} className={linkClass}>
+        <Icon className="w-[18px] h-[18px] shrink-0" />
+        {item.label}
+        {item.badge === "wa" && insigniaWa}
+      </NavLink>
+    );
+  };
+
+  const listaMenu = (onClick) => (
+    <>
+      <div className="mt-4">
+        {PRINCIPALES.filter((i) => !i.adminOnly || puedeVerAdmin).map((i) => enlace(i, onClick))}
       </div>
-    ));
+      <button
+        type="button"
+        aria-expanded={masAbierto}
+        onClick={() => { masAbiertoGuardado = !masAbierto; setMasAbierto(!masAbierto); }}
+        className="w-full flex items-center gap-3 h-10 px-3 mt-2 rounded-xl text-[15px] font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
+      >
+        <ChevronDown className={`w-[18px] h-[18px] shrink-0 transition-transform ${masAbierto ? "rotate-180" : ""}`} />
+        Más
+        {!masAbierto && insigniaWa}
+      </button>
+      {masAbierto && grupos.map((g) => (
+        <div key={g.titulo}>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-500 mt-4 mb-1 px-3">
+            {g.titulo}
+          </div>
+          {g.items.map((i) => enlace(i, onClick))}
+        </div>
+      ))}
+    </>
+  );
 
   const acciones = (
     <>
@@ -258,7 +284,7 @@ export default function AdminNavbar() {
       >
         <div className="px-2">{marca}</div>
         {avisoOperando}
-        <nav className="flex-1">{listaGrupos()}</nav>
+        <nav className="flex-1">{listaMenu()}</nav>
         <div className="sticky bottom-0 bg-white mt-3 pt-3 space-y-2 border-t border-stone-100">
           <div className="px-3 text-[13px] font-medium text-stone-500 truncate">
             {user?.nombre ? `${user.nombre} · ` : ""}
@@ -285,7 +311,7 @@ export default function AdminNavbar() {
         {mobileOpen && (
           <div className="bg-white border-t border-stone-200 px-4 pt-1 pb-5 shadow-xl max-h-[80vh] overflow-y-auto">
             {avisoOperando}
-            {listaGrupos(() => setMobileOpen(false))}
+            {listaMenu(() => setMobileOpen(false))}
             <div className="pt-4 mt-4 border-t border-stone-200 space-y-2">{acciones}</div>
           </div>
         )}

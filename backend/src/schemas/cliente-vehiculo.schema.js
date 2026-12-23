@@ -20,7 +20,23 @@ const kilometrajeSchema = z.preprocess((val) => {
   return Number.parseInt(limpio, 10);
 }, z.number().int().nonnegative("El kilometraje no puede ser negativo").default(0));
 
-const crearClienteVehiculoSchema = z.object({
+const vehiculoNuevo = {
+  patente: z
+    .string({ required_error: "La patente es obligatoria" })
+    .transform(normalizarPatente)
+    .refine((v) => PATENTE_REGEX.test(v), MENSAJE_PATENTE),
+  marca: z.string().trim().min(2, "La marca es requerida"),
+  modelo: z.string().trim().min(1, "El modelo es requerido"),
+  anio: enteroOpcionalSchema,
+  kilometraje: kilometrajeSchema,
+};
+
+const conClienteExistente = z.object({
+  cliente_id: z.coerce.number().int().positive("Cliente inválido"),
+  ...vehiculoNuevo,
+});
+
+const conClienteNuevo = z.object({
   nombre_completo: z
     .string({ required_error: "El nombre del cliente es obligatorio" })
     .trim()
@@ -30,14 +46,16 @@ const crearClienteVehiculoSchema = z.object({
     .trim()
     .min(6, "Teléfono inválido"),
   email: z.string().email("Email inválido").trim().optional().or(z.literal("")),
-  patente: z
-    .string({ required_error: "La patente es obligatoria" })
-    .transform(normalizarPatente)
-    .refine((v) => PATENTE_REGEX.test(v), MENSAJE_PATENTE),
-  marca: z.string().trim().min(2, "La marca es requerida"),
-  modelo: z.string().trim().min(1, "El modelo es requerido"),
-  anio: enteroOpcionalSchema,
-  kilometraje: kilometrajeSchema,
+  ...vehiculoNuevo,
+});
+
+// Con cliente_id el vehículo se suma a un cliente que ya existe y sus datos no se tocan.
+// No es z.union porque ahí se pierden los mensajes de cada campo.
+const crearClienteVehiculoSchema = z.any().transform((datos, ctx) => {
+  const r = (datos?.cliente_id ? conClienteExistente : conClienteNuevo).safeParse(datos);
+  if (r.success) return r.data;
+  for (const { message, path } of r.error.issues) ctx.addIssue({ code: "custom", message, path });
+  return z.NEVER;
 });
 
 const actualizarClienteVehiculoSchema = z.object({
