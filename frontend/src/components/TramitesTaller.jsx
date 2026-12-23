@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { CheckCircle2, Clock, Loader2, ShieldCheck } from "lucide-react";
 import { apiFetch } from "../api/client";
 import EtiquetaEstado from "./EtiquetaEstadoTramite";
@@ -101,12 +102,50 @@ function PasoAPaso({ pasos }) {
   );
 }
 
+// Solo consulta a ARCA: no emite nada. Si anda, el taller pasa a facturar de verdad.
+function ActivarFacturacion({ sinGuardar, onActivado }) {
+  const [confirmo, setConfirmo] = useState(false);
+  const [probando, setProbando] = useState(false);
+  const [problema, setProblema] = useState(null);
+
+  const activar = async () => {
+    setProbando(true);
+    setProblema(null);
+    try {
+      const r = await apiFetch("/gestion/tramites/FACTURACION/activar", { method: "POST", body: JSON.stringify({ confirmo: true }) });
+      if (r.data.ok) return onActivado();
+      setProblema(r.data.mensaje);
+    } catch (err) {
+      setProblema(err.message || "No se pudo probar la conexión.");
+    } finally {
+      setProbando(false);
+    }
+  };
+
+  return (
+    <div className="border-2 border-amber-400 bg-amber-50 rounded-xl p-4 space-y-3">
+      <div className="font-black text-stone-900">Último paso: probar y activar</div>
+      <label className="flex items-start gap-2 cursor-pointer font-bold text-stone-800">
+        <input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} className="mt-1 w-4 h-4 accent-amber-600" />
+        <span>El CUIT es de mi taller y entiendo que, al activar, las facturas que emita van a ser reales.</span>
+      </label>
+      {problema && <p role="alert" className="font-bold text-red-800 bg-red-50 border border-red-300 rounded-lg p-3">{problema}</p>}
+      {sinGuardar && <p className="font-bold text-stone-600">Cambiaste datos: guardalos antes de activar.</p>}
+      <button type="button" disabled={!confirmo || probando || sinGuardar} onClick={activar} className="w-full py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-black disabled:opacity-50 cursor-pointer">
+        {probando ? "Probando con ARCA..." : "Probar y activar"}
+      </button>
+    </div>
+  );
+}
+
 function Tramite({ t, onGuardado }) {
-  const [abierto, setAbierto] = useState(t.estado === "PENDIENTE");
+  const faltaActivar = t.tipo === "FACTURACION" && ["COMPLETO", "EN_PROCESO"].includes(t.estado);
+  const [abierto, setAbierto] = useState(t.estado === "PENDIENTE" || faltaActivar);
   const [datos, setDatos] = useState(t.datos || {});
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [sinGuardar, setSinGuardar] = useState(false);
 
   const requeridos = t.campos.filter((c) => c.requerido);
   const hechos = requeridos.filter((c) => {
@@ -122,7 +161,8 @@ function Tramite({ t, onGuardado }) {
     try {
       const r = await apiFetch(`/gestion/tramites/${t.tipo}`, { method: "PUT", body: JSON.stringify({ datos }) });
       onGuardado(r.data);
-      setMsg({ ok: true, texto: r.data.completo ? "Listo, recibimos todos los datos. Te avisamos cuando esté activo." : "Guardado. Todavía faltan datos obligatorios (*)." });
+      setSinGuardar(false);
+      setMsg({ ok: true, texto: r.data.completo ? (t.tipo === "FACTURACION" ? "Datos guardados." : "Listo, recibimos todos los datos. Te avisamos cuando esté activo.") : "Guardado. Todavía faltan datos obligatorios (*)." });
     } catch (err) {
       setErrores(err.data?.errores || {});
       setMsg({ ok: false, texto: err.message || "No se pudo guardar." });
@@ -138,7 +178,7 @@ function Tramite({ t, onGuardado }) {
           <div className="font-black text-stone-900">{t.titulo}</div>
           <div className="text-xs font-bold text-stone-500">{hechos} de {requeridos.length} datos obligatorios</div>
         </div>
-        <EtiquetaEstado estado={t.estado} />
+        {faltaActivar ? <span className="text-xs font-extrabold px-2 py-0.5 rounded border bg-amber-100 border-amber-400 text-stone-900">Falta activar</span> : <EtiquetaEstado estado={t.estado} />}
       </button>
       {abierto && (
         <form onSubmit={guardar} className="px-4 pb-4 space-y-3 text-sm">
@@ -154,7 +194,7 @@ function Tramite({ t, onGuardado }) {
           {t.pasos?.length > 0 && <PasoAPaso pasos={t.pasos} />}
           <div className="font-black text-stone-900 pt-2 border-t border-stone-300">Tus datos</div>
           {t.campos.map((c) => (
-            <Campo key={c.clave} campo={c} valor={datos[c.clave]} error={errores[c.clave]} onChange={(v) => setDatos((d) => ({ ...d, [c.clave]: v }))} />
+            <Campo key={c.clave} campo={c} valor={datos[c.clave]} error={errores[c.clave]} onChange={(v) => { setSinGuardar(true); setDatos((d) => ({ ...d, [c.clave]: v })); }} />
           ))}
           {msg && (
             <div className={`rounded-lg p-3 font-extrabold flex items-center gap-2 ${msg.ok ? "bg-emerald-50 text-emerald-900 border border-emerald-300" : "bg-red-50 text-red-800 border border-red-300"}`}>
@@ -167,6 +207,15 @@ function Tramite({ t, onGuardado }) {
               {guardando ? "Guardando..." : "Guardar"}
             </button>
           </div>
+          {faltaActivar && (
+            <ActivarFacturacion
+              sinGuardar={sinGuardar}
+              onActivado={() => {
+                onGuardado({ tipo: t.tipo, estado: "ACTIVO" });
+                setMsg({ ok: true, texto: "¡Listo! Ya podés emitir facturas reales desde GestoCar." });
+              }}
+            />
+          )}
         </form>
       )}
     </div>
@@ -174,7 +223,9 @@ function Tramite({ t, onGuardado }) {
 }
 
 // Trámites que el taller completa solo (facturación, WhatsApp...). La consola central ve el estado de todos.
-export default function TramitesTaller() {
+export default function TramitesTaller({ onCambio }) {
+  const { hash } = useLocation();
+  const seccion = useRef(null);
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
 
@@ -186,13 +237,22 @@ export default function TramitesTaller() {
     return () => { vivo = false; };
   }, []);
 
-  const actualizar = (nuevo) => setItems((prev) => prev.map((x) => (x.tipo === nuevo.tipo ? { ...x, ...nuevo, campos: x.campos, pasos: x.pasos } : x)));
+  // Se llega con #tramites desde los primeros pasos: recién cargado, se baja hasta acá.
+  const cargado = items !== null;
+  useEffect(() => {
+    if (cargado && hash === "#tramites") seccion.current?.scrollIntoView();
+  }, [cargado, hash]);
+
+  const actualizar = (nuevo) => {
+    setItems((prev) => prev.map((x) => (x.tipo === nuevo.tipo ? { ...x, ...nuevo, campos: x.campos, pasos: x.pasos } : x)));
+    onCambio?.();
+  };
 
   return (
-    <section className="bg-white border-2 border-stone-300 rounded-2xl shadow-sm p-5 space-y-3">
+    <section ref={seccion} className="scroll-mt-20 bg-white border-2 border-stone-300 rounded-2xl shadow-sm p-5 space-y-3">
       <div>
         <h3 className="text-lg font-black text-stone-900">Trámites y conexiones</h3>
-        <p className="text-sm font-semibold text-stone-600">Completá estos datos una sola vez y nosotros nos encargamos del resto. Nunca te pedimos claves.</p>
+        <p className="text-sm font-semibold text-stone-600">Completá estos datos una sola vez. Nunca te pedimos claves.</p>
       </div>
       {error && <div className="bg-red-50 border border-red-300 text-red-800 rounded-lg p-3 text-sm font-bold">{error}</div>}
       {items === null ? (

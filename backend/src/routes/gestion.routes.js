@@ -222,6 +222,7 @@ router.put("/tramites/:tipo", requireAdmin, auditar("ACTUALIZAR", "tramite", {
   detalle: (req) => ({ tipo: req.params.tipo }),
   entidadId: (req) => req.params.tipo,
 }), (req, res, next) => tramitesController.guardar(req, res, next));
+router.post("/tramites/FACTURACION/activar", requireAdmin, auditar("ACTIVAR", "facturacion"), (req, res, next) => tramitesController.activarFacturacion(req, res, next));
 router.get("/novedades", requireAdmin, (req, res, next) => novedadesController.listar(req, res, next));
 router.post("/novedades", requireAdmin, uploadImagen.single("imagen"), auditar("CREAR", "novedad", {
   detalle: (req) => ({ titulo: req.body?.titulo }),

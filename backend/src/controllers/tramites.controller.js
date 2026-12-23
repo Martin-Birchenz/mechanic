@@ -1,5 +1,6 @@
 const pool = require("../config/db");
 const { TRAMITES, ESTADOS, CUIT_GESTOCAR, procesar } = require("../config/tramites");
+const arcaActivacion = require("../services/arca-activacion.service");
 
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { statusCode: status, ...extra });
 const FALTA_TABLA = "Falta crear la tabla de trámites. Ejecutá backend/scripts/crear-tramites-taller.sql.";
@@ -66,7 +67,10 @@ async function guardar(req, res, next) {
       if (tablaFaltante(e)) throw err(503, FALTA_TABLA);
       throw e;
     }
-    const avanzado = previo && ["EN_PROCESO", "ACTIVO"].includes(previo.estado);
+    // Lo que ya está confirmado se copia a la ficha del taller, para que todo el sistema use el mismo dato.
+    const sync = completo && TRAMITES[tipo].sincronizar ? TRAMITES[tipo].sincronizar(datos) : null;
+    const cambioCuit = sync ? await arcaActivacion.antesDeCambiarCuit(req.tallerId, sync.cuit, req.user?.rol) : false;
+    const avanzado = !cambioCuit && previo && ["EN_PROCESO", "ACTIVO"].includes(previo.estado);
     const estado = !completo ? "PENDIENTE" : avanzado ? previo.estado : "COMPLETO";
 
     await pool.query(
@@ -75,8 +79,6 @@ async function guardar(req, res, next) {
       [req.tallerId, tipo, estado, JSON.stringify(datos)],
     );
 
-    // Lo que ya está confirmado se copia a la ficha del taller, para que todo el sistema use el mismo dato.
-    const sync = completo && TRAMITES[tipo].sincronizar ? TRAMITES[tipo].sincronizar(datos) : null;
     if (sync) {
       await pool.query(
         "UPDATE talleres SET cuit = ?, condicion_iva = ?, pto_vta = ? WHERE id = ?",
@@ -86,6 +88,16 @@ async function guardar(req, res, next) {
     res.json({ status: "success", data: { ...armar(tipo, { estado, datos }), completo } });
   } catch (e) {
     if (e.errores) return res.status(e.statusCode).json({ status: "error", message: e.message, errores: e.errores });
+    next(e);
+  }
+}
+
+// El taller prueba su conexión con ARCA y, si anda, empieza a emitir facturas reales.
+async function activarFacturacion(req, res, next) {
+  try {
+    if (req.body?.confirmo !== true) throw err(400, "Confirmá que las facturas van a ser reales.");
+    res.json({ status: "success", data: await arcaActivacion.activar(req.tallerId, req.user?.rol) });
+  } catch (e) {
     next(e);
   }
 }
@@ -176,4 +188,4 @@ async function probarArca(req, res, next) {
   }
 }
 
-module.exports = { probarArca, listar, guardar, listarTodos, cambiarEstado };
+module.exports = { probarArca, activarFacturacion, listar, guardar, listarTodos, cambiarEstado };

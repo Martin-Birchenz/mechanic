@@ -83,6 +83,12 @@ export default function MiTallerConfig() {
     cargar();
   }, []);
 
+  // Los trámites cambian estos datos en el servidor: se traen para no pisarlos al guardar este formulario.
+  const refrescarFiscales = () =>
+    apiFetch("/gestion/mi-taller")
+      .then(({ data }) => data && setForm((f) => ({ ...f, cuit: data.cuit || "", condicion_iva: data.condicion_iva || f.condicion_iva, pto_vta: data.pto_vta ? String(data.pto_vta) : "", arca_ambiente: data.arca_ambiente || "HOMO" })))
+      .catch(() => {});
+
   const handleLogoFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -297,7 +303,7 @@ export default function MiTallerConfig() {
                       </select>
                       {!puedeCambiarAmbiente && (
                         <p className="text-xs font-semibold text-stone-500 mt-1">
-                          Lo activa el equipo de GestoCar cuando todo está probado.
+                          Se activa más abajo, en «Trámites y conexiones».
                         </p>
                       )}
                     </div>
@@ -510,7 +516,7 @@ export default function MiTallerConfig() {
           <NovedadesTaller />
         </div>
         <div className="mt-6">
-          <TramitesTaller />
+          <TramitesTaller onCambio={refrescarFiscales} />
         </div>
       </main>
     </div>

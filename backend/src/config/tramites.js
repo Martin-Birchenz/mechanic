@@ -88,15 +88,15 @@ const TRAMITES = {
         detalle: [
           "Completá razón social, CUIT, condición frente al IVA, domicilio fiscal y el número del punto de venta.",
           "Tildá \"Ya creé el punto de venta\" y \"Ya autoricé a GestoCar\" solo cuando lo hayas hecho de verdad.",
-          "Tocá Guardar. Nosotros recibimos el aviso y hacemos las pruebas.",
+          "Tocá Guardar.",
         ],
       },
       {
-        quien: "EQUIPO",
-        titulo: "Probamos la facturación sin facturas reales",
+        quien: "CLIENTE",
+        titulo: "Probá y activá",
         detalle: [
-          "Hacemos pruebas en el ambiente de pruebas de ARCA.",
-          "Si sale todo bien, pasamos a producción y te avisamos que ya podés facturar desde GestoCar.",
+          "Tocá \"Probar y activar\", al final. Probamos la conexión con ARCA sin emitir ninguna factura.",
+          "Si falta algo, te decimos qué paso revisar. Si está todo bien, ya podés facturar.",
         ],
       },
     ],
