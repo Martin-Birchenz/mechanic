@@ -90,6 +90,14 @@ export default function App() {
               </RequireSuperAdmin>
             }
           />
+          <Route
+            path="/superadmin/auditoria"
+            element={
+              <RequireSuperAdmin>
+                <Auditoria central />
+              </RequireSuperAdmin>
+            }
+          />
 
           {/* Rutas protegidas del Taller */}
           <Route element={<ProtectedRoute />}>

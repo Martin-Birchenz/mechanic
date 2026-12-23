@@ -7,6 +7,7 @@ const {
 } = require("../middlewares/auth.middleware");
 const abonoController = require("../controllers/abono.controller");
 const { auditar } = require("../middlewares/audit.middleware");
+const auditService = require("../services/audit.service");
 
 const router = Router();
 
@@ -29,10 +30,10 @@ router.post("/talleres/:id/demo", auditar("CREAR", "demo_taller", { entidadId: (
 router.delete("/talleres/:id/demo", auditar("ELIMINAR", "demo_taller", { entidadId: (req) => req.params.id }), (req, res, next) =>
   superAdminController.borrarDemo(req, res, next),
 );
-router.delete("/talleres/:id", auditar("ELIMINAR", "taller", { entidadId: (req) => req.params.id }), (req, res, next) =>
+router.delete("/talleres/:id", auditar("ELIMINAR", "taller", { entidadId: (req) => req.params.id, detalle: (req) => ({ nombre: req.body?.confirmar }) }), (req, res, next) =>
   superAdminController.eliminarTaller(req, res, next),
 );
-router.patch("/talleres/:id", auditar("ACTIVAR_DESACTIVAR", "taller"), (req, res, next) =>
+router.patch("/talleres/:id", auditar("ACTIVAR_DESACTIVAR", "taller", { detalle: (req) => ({ activo: req.body?.activo, tiene_portal_publico: req.body?.tiene_portal_publico }) }), (req, res, next) =>
   superAdminController.toggleTaller(req, res, next),
 );
 
@@ -49,6 +50,14 @@ router.post("/abonos/:tallerId/pagos", auditar("CREAR", "pago_abono", {
   detalle: (req) => ({ monto: req.body?.monto, meses: req.body?.meses }),
   entidadId: (req) => req.params.tallerId,
 }), (req, res, next) => abonoController.registrarPago(req, res, next));
+
+router.get("/auditoria", async (req, res, next) => {
+  try {
+    res.json({ status: "success", data: await auditService.listarTodos(req.query) });
+  } catch (e) {
+    next(e);
+  }
+});
 
 router.post("/arca/probar", (req, res, next) => tramitesController.probarArca(req, res, next));
 
