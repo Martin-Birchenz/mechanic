@@ -230,6 +230,21 @@ router.delete("/novedades/:id", requireAdmin, auditar("ELIMINAR", "novedad", {
   entidadId: (req) => req.params.id,
 }), (req, res, next) => novedadesController.eliminar(req, res, next));
 
+router.get("/clientes-lista", async (req, res, next) => {
+  try {
+    const [rows] = await require("../config/db").query(
+      `SELECT id, nombre_completo, telefono, email
+         FROM clientes
+        WHERE taller_id = ? AND deleted_at IS NULL
+        ORDER BY nombre_completo`,
+      [req.tallerId],
+    );
+    res.status(200).json({ status: "success", data: rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/vehiculos-lista", async (req, res, next) => {
   try {
     const [rows] = await require("../config/db").query(

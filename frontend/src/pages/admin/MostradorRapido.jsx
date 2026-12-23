@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import SelectorPaquete from "../../components/SelectorPaquete";
+import ClientesParecidos from "../../components/ClientesParecidos";
 import { filaDesdeItemPaquete } from "../../lib/paquetes";
 import { separarMultiplicador } from "../../lib/codigos";
 import { abrirImpresion, htmlComprobanteMostrador } from "../../lib/imprimir";
@@ -21,7 +22,7 @@ function codigosDe(it) {
   return [it?.codigo, ...alt].map((c) => String(c || "").trim()).filter(Boolean);
 }
 
-const NUEVO_VACIO = { nombre_completo: "", telefono: "", marca: "", modelo: "" };
+const NUEVO_VACIO = { cliente_id: "", nombre_completo: "", telefono: "", marca: "", modelo: "" };
 
 export default function MostradorRapido() {
   const [vehiculos, setVehiculos] = useState([]);
@@ -107,7 +108,8 @@ export default function MostradorRapido() {
 
   // Guarda el cliente y el vehículo nuevos. Queda elegido: si después falla la orden, reintentar no lo duplica.
   const guardarNuevo = async () => {
-    const datos = Object.fromEntries(Object.entries(nuevo).map(([k, v]) => [k, v.trim()]));
+    const datos = Object.fromEntries(Object.entries(nuevo).map(([k, v]) => [k, String(v).trim()]));
+    if (!datos.cliente_id) delete datos.cliente_id;
     const res = await apiFetch("/clientes-vehiculos", {
       method: "POST",
       body: JSON.stringify({ ...datos, patente: pat, kilometraje: Number(km) || 0 }),
@@ -223,8 +225,8 @@ export default function MostradorRapido() {
     setError(null);
     if (!vehiculo && !esNuevo) return setError(exacto ? "Tocá el vehículo en la lista para elegirlo." : "Escribí la patente completa, como AB123CD o ABC123 (moto: A123BCD o 123ABC).");
     if (esNuevo) {
-      if (nuevo.nombre_completo.trim().length < 3) return setError("Poné el nombre del cliente.");
-      if (nuevo.telefono.trim().length < 6) return setError("Poné un teléfono del cliente.");
+      if (!nuevo.cliente_id && nuevo.nombre_completo.trim().length < 3) return setError("Poné el nombre del cliente.");
+      if (!nuevo.cliente_id && nuevo.telefono.trim().length < 6) return setError("Poné un teléfono del cliente.");
       if (nuevo.marca.trim().length < 2 || !nuevo.modelo.trim()) return setError("Poné marca y modelo del vehículo.");
     }
     if (fallaFinal.length < 4) return setError("Contá qué le pasa al auto o qué hay que hacer (mínimo 4 letras).");
@@ -358,7 +360,15 @@ export default function MostradorRapido() {
               {esNuevo && (
                 <div className="grid grid-cols-2 gap-2 bg-amber-50 border border-amber-300 rounded-lg p-3">
                   <p className="col-span-2 text-sm font-extrabold">{pat} viene por primera vez. Completá estos datos:</p>
-                  {[["nombre_completo", "Nombre del cliente", "text", "col-span-2"], ["telefono", "Teléfono (WhatsApp)", "tel", "col-span-2"], ["marca", "Marca", "text", ""], ["modelo", "Modelo", "text", ""]].map(([campo, etiqueta, tipo, ancho]) => (
+                  {nuevo.cliente_id ? (
+                    <div className="col-span-2 flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-300 rounded-lg px-3 py-2 text-sm">
+                      <span className="font-bold">Cliente: {nuevo.nombre_completo}</span>
+                      <button type="button" onClick={() => setNuevo({ ...nuevo, cliente_id: "", nombre_completo: "", telefono: "" })} className="text-xs font-bold underline cursor-pointer">Es otro cliente</button>
+                    </div>
+                  ) : (
+                    <ClientesParecidos nombre={nuevo.nombre_completo} telefono={nuevo.telefono} onElegir={(c) => setNuevo({ ...nuevo, cliente_id: c.id, nombre_completo: c.nombre_completo, telefono: c.telefono || "" })} />
+                  )}
+                  {[["nombre_completo", "Nombre del cliente", "text", "col-span-2"], ["telefono", "Teléfono (WhatsApp)", "tel", "col-span-2"], ["marca", "Marca", "text", ""], ["modelo", "Modelo", "text", ""]].filter(([campo]) => !nuevo.cliente_id || campo === "marca" || campo === "modelo").map(([campo, etiqueta, tipo, ancho]) => (
                     <label key={campo} className={`text-xs font-bold text-stone-700 ${ancho}`}>
                       {etiqueta}
                       <input type={tipo} autoComplete="off" value={nuevo[campo]} onChange={(e) => setNuevo({ ...nuevo, [campo]: e.target.value })} className="mt-1 w-full bg-white border border-stone-300 rounded-lg px-3 py-2.5 text-base font-semibold" />

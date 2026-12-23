@@ -85,11 +85,24 @@ class ClienteVehiculoRepository {
     try {
       await connection.beginTransaction();
 
-      const [clienteResult] = await connection.execute(
-        `INSERT INTO clientes (taller_id, nombre_completo, telefono, email) VALUES (?, ?, ?, ?)`,
-        [tallerId, data.nombre_completo, data.telefono, data.email || null],
-      );
-      const clienteId = clienteResult.insertId;
+      let clienteId = data.cliente_id;
+      if (clienteId) {
+        const [existe] = await connection.execute(
+          `SELECT id FROM clientes WHERE id = ? AND taller_id = ? AND deleted_at IS NULL`,
+          [clienteId, tallerId],
+        );
+        if (existe.length === 0) {
+          const error = new Error("Cliente no encontrado");
+          error.statusCode = 404;
+          throw error;
+        }
+      } else {
+        const [clienteResult] = await connection.execute(
+          `INSERT INTO clientes (taller_id, nombre_completo, telefono, email) VALUES (?, ?, ?, ?)`,
+          [tallerId, data.nombre_completo, data.telefono, data.email || null],
+        );
+        clienteId = clienteResult.insertId;
+      }
 
       const [vehiculoResult] = await connection.execute(
         `INSERT INTO vehiculos (taller_id, cliente_id, patente, marca, modelo, anio, kilometraje, foto_url) 
