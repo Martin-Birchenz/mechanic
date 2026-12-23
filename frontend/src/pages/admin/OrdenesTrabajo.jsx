@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
-import NuevaOTModal from "../../components/NuevaOTModal";
 import EditarOTModal from "../../components/EditarOTModal";
 import MecanicoDeLaOrden from "../../components/MecanicoDeLaOrden";
 import { abrirImpresion, htmlRecibo, htmlLineasIva, dinero } from "../../lib/imprimir";
@@ -96,7 +95,6 @@ export default function OrdenesTrabajo() {
   const [ordenes, setOrdenes] = useState([]);
   const [tallerInfo, setTallerInfo] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
   const [notif, setNotif] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
 
@@ -823,10 +821,10 @@ export default function OrdenesTrabajo() {
               </button>
 
               <button
-                onClick={() => setModalOpen(true)}
+                onClick={() => navigate("/admin/mostrador")}
                 className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg transition flex items-center gap-1.5 shadow-xs cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> NUEVA O.T.
+                <Plus className="w-4 h-4" /> RECIBIR AUTO
               </button>
             </div>
           </div>
@@ -945,7 +943,7 @@ export default function OrdenesTrabajo() {
               No hay vehículos en esta vista
             </h3>
             <p className="text-xs text-stone-600 mt-1">
-              Usá "+ NUEVA O.T." para ingresar un trabajo o ajustá el filtro.
+              Tocá "Recibir auto" para ingresar uno, o cambiá el filtro.
             </p>
           </div>
         ) : vistaCompacta ? (
@@ -1696,12 +1694,6 @@ export default function OrdenesTrabajo() {
           }}
         />
       )}
-
-      <NuevaOTModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onCreated={loadOrdenes}
-      />
     </div>
   );
 }

@@ -2,8 +2,8 @@
 // Mantenerlo corto y fiel a lo que existe en las pantallas.
 module.exports = `
 GestoCar – cómo se usa (menú lateral del panel):
-- Tablero: lista de órdenes de trabajo (O.T.) por estado. Se cambia el estado con el desplegable de cada fila; al pasar a "Listo para retirar" se puede avisar al cliente por WhatsApp con el botón verde. "Nueva O.T." crea una orden.
-- Orden rápida: crea una orden en pocos pasos (patente, cliente, falla).
+- Tablero: lista de órdenes de trabajo (O.T.) por estado. Se cambia el estado con el desplegable de cada fila; al pasar a "Listo para retirar" se puede avisar al cliente por WhatsApp con el botón verde. "Recibir auto" crea una orden.
+- Recibir auto: crea una orden en una sola pantalla (patente, datos del cliente si es nuevo, falla). Repuestos y mano de obra son opcionales y se pueden agregar después con "Editar" en el detalle de la orden.
 - Venta mostrador: venta de repuestos sin orden de trabajo (contado o cuenta corriente).
 - Presupuestos: se arman, se mandan por link y el cliente acepta o rechaza desde su celular.
 - Solicitudes WhatsApp: pedidos que llegan por el bot.
