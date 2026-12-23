@@ -7,7 +7,7 @@ import { filaDesdeItemPaquete } from "../../lib/paquetes";
 import { separarMultiplicador } from "../../lib/codigos";
 import { abrirImpresion, htmlComprobanteMostrador } from "../../lib/imprimir";
 import { desglosarIva, discriminaIva, ALICUOTA_IVA } from "../../lib/iva";
-import { Zap, Search, Barcode, X, CheckCircle2, AlertCircle, UserPlus, Printer } from "lucide-react";
+import { Zap, Search, Barcode, X, CheckCircle2, AlertCircle, Printer } from "lucide-react";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 const normPatente = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -28,7 +28,8 @@ export default function MostradorRapido() {
   const [catalogo, setCatalogo] = useState([]);
   const [patente, setPatente] = useState("");
   const [vehiculo, setVehiculo] = useState(null);
-  const [nuevo, setNuevo] = useState(null);
+  const [nuevo, setNuevo] = useState(NUEVO_VACIO);
+  const [cargado, setCargado] = useState(false);
   const [km, setKm] = useState("");
   const [falla, setFalla] = useState("");
   const [filas, setFilas] = useState([]);
@@ -45,11 +46,11 @@ export default function MostradorRapido() {
   const [condicionIva, setCondicionIva] = useState("");
   const [tallerNombre, setTallerNombre] = useState("");
   const escanerRef = useRef(null);
+  const fallaRef = useRef(null);
 
   const cargarVehiculos = async () => {
     const res = await apiFetch("/gestion/vehiculos-lista");
     setVehiculos(res.data || []);
-    return res.data || [];
   };
 
   useEffect(() => {
@@ -58,6 +59,7 @@ export default function MostradorRapido() {
       .then(([v, s, t]) => {
         if (!vivo) return;
         setVehiculos(v.data || []);
+        setCargado(true);
         setCatalogo(s.data || []);
         setCondicionIva(t?.data?.condicion_iva || "");
         setTallerNombre(t?.data?.nombre || "");
@@ -85,40 +87,34 @@ export default function MostradorRapido() {
       .sort((a, b) => normPatente(a.patente).localeCompare(normPatente(b.patente)));
   }, [vehiculos, pat, patente, vehiculo]);
   const exacto = vehiculos.find((v) => normPatente(v.patente) === pat);
+  // Patente completa que no está en el taller: se piden los datos del cliente en esta misma pantalla.
+  const esNuevo = cargado && !vehiculo && !exacto && PATENTE_OK.test(pat);
 
   const elegirVehiculo = (v) => {
     setVehiculo(v);
     setPatente(v.patente);
     setKm(String(v.kilometraje || ""));
-    setNuevo(null);
-    setTimeout(() => escanerRef.current?.focus(), 50);
+    setNuevo(NUEVO_VACIO);
+    setTimeout(() => fallaRef.current?.focus(), 50);
   };
 
   const cambiarVehiculo = () => {
     setVehiculo(null);
-    setNuevo(null);
+    setNuevo(NUEVO_VACIO);
     setPatente("");
     setKm("");
   };
 
-  const crearYElegir = async (e) => {
-    e.preventDefault();
-    setError(null);
-    if (!PATENTE_OK.test(pat)) return setError("La patente debe ser como AB123CD, ABC123, A123BCD (moto) o 123ABC (moto).");
-    if (nuevo.nombre_completo.trim().length < 3) return setError("Poné el nombre del cliente.");
-    if (nuevo.telefono.trim().length < 6) return setError("Poné un teléfono del cliente.");
-    if (!nuevo.marca.trim() || !nuevo.modelo.trim()) return setError("Poné marca y modelo del vehículo.");
-    try {
-      const res = await apiFetch("/clientes-vehiculos", {
-        method: "POST",
-        body: JSON.stringify({ ...nuevo, nombre_completo: nuevo.nombre_completo.trim(), telefono: nuevo.telefono.trim(), marca: nuevo.marca.trim(), modelo: nuevo.modelo.trim(), patente: pat, kilometraje: Number(km) || 0 }),
-      });
-      const lista = await cargarVehiculos();
-      const creado = lista.find((v) => v.id === res.data?.vehiculoId) || lista.find((v) => normPatente(v.patente) === pat);
-      if (creado) elegirVehiculo(creado);
-    } catch (err) {
-      setError(err.message || "No se pudo cargar el cliente.");
-    }
+  // Guarda el cliente y el vehículo nuevos. Queda elegido: si después falla la orden, reintentar no lo duplica.
+  const guardarNuevo = async () => {
+    const datos = Object.fromEntries(Object.entries(nuevo).map(([k, v]) => [k, v.trim()]));
+    const res = await apiFetch("/clientes-vehiculos", {
+      method: "POST",
+      body: JSON.stringify({ ...datos, patente: pat, kilometraje: Number(km) || 0 }),
+    });
+    const creado = { id: res.data.vehiculoId, patente: pat, marca: datos.marca, modelo: datos.modelo, kilometraje: Number(km) || 0, cliente_nombre: datos.nombre_completo };
+    setVehiculo(creado);
+    return creado;
   };
 
   const sumarItem = (item, cantidad = 1) => {
@@ -225,19 +221,25 @@ export default function MostradorRapido() {
 
   const crearOrden = async (cobrarTodo) => {
     setError(null);
-    if (!vehiculo) return setError("Primero elegí el vehículo (patente).");
-    if (filas.length === 0) return setError("Agregá al menos un ítem o paquete.");
-    if (fallaFinal.length < 4) return setError("Contá qué hay que hacer (mínimo 4 letras) o agregá un servicio de mano de obra.");
+    if (!vehiculo && !esNuevo) return setError(exacto ? "Tocá el vehículo en la lista para elegirlo." : "Escribí la patente completa, como AB123CD o ABC123 (moto: A123BCD o 123ABC).");
+    if (esNuevo) {
+      if (nuevo.nombre_completo.trim().length < 3) return setError("Poné el nombre del cliente.");
+      if (nuevo.telefono.trim().length < 6) return setError("Poné un teléfono del cliente.");
+      if (nuevo.marca.trim().length < 2 || !nuevo.modelo.trim()) return setError("Poné marca y modelo del vehículo.");
+    }
+    if (fallaFinal.length < 4) return setError("Contá qué le pasa al auto o qué hay que hacer (mínimo 4 letras).");
     const monto = cobrarTodo ? total : montoCobro;
     if (monto > total + 0.009) return setError("Lo que cobrás no puede superar el total.");
     setEnviando(true);
     try {
+      const auto = vehiculo || (await guardarNuevo());
       const res = await apiFetch("/ordenes", {
         method: "POST",
         body: JSON.stringify({
-          vehiculo_id: Number(vehiculo.id),
+          vehiculo_id: Number(auto.id),
           falla_declarada: fallaFinal,
-          kilometraje_ingreso: Number(km) || 0,
+          // Si no se anotó, se manda el que ya tenía: el servidor pisa el del vehículo con este valor.
+          kilometraje_ingreso: Number(km) || Number(auto.kilometraje) || 0,
           total_mano_obra: 0,
           repuestos: filas.map((f) => ({
             stock_item_id: f.stock_item_id || undefined,
@@ -252,12 +254,13 @@ export default function MostradorRapido() {
       });
       setCreada({
         id: res.data?.ordenId,
-        patente: vehiculo.patente,
+        patente: auto.patente,
+        trabajo: fallaFinal,
         total,
         cobrado: monto,
         metodo: cobro.metodo,
-        vehiculo: [vehiculo.marca, vehiculo.modelo, vehiculo.patente].filter(Boolean).join(" "),
-        cliente: vehiculo.cliente_nombre || "",
+        vehiculo: [auto.marca, auto.modelo, auto.patente].filter(Boolean).join(" "),
+        cliente: auto.cliente_nombre || "",
         items: filas.map((f) => ({ descripcion: f.descripcion, cantidad: Number(f.cantidad) || 1, precio_unitario: Number(f.precio_unitario) || 0 })),
         fecha: new Date(),
       });
@@ -269,7 +272,7 @@ export default function MostradorRapido() {
   };
 
   const empezarOtra = () => {
-    setCreada(null); setVehiculo(null); setPatente(""); setKm(""); setFalla(""); setFilas([]); setEscaneo(""); setCobro({ monto: "", metodo: "EFECTIVO" }); setError(null); setAviso(null); setNuevo(null);
+    setCreada(null); setVehiculo(null); setPatente(""); setKm(""); setFalla(""); setFilas([]); setEscaneo(""); setCobro({ monto: "", metodo: "EFECTIVO" }); setError(null); setAviso(null); setNuevo(NUEVO_VACIO);
     cargarVehiculos().catch(() => {});
   };
 
@@ -287,10 +290,10 @@ export default function MostradorRapido() {
         <AdminNavbar />
         <div className="max-w-xl mx-auto px-4 pt-10 text-center space-y-4">
           <CheckCircle2 className="w-14 h-14 text-emerald-600 mx-auto" />
-          <h1 className="text-2xl font-black">Orden #{creada.id} creada</h1>
+          <h1 className="text-2xl font-black">Auto recibido: orden #{creada.id}</h1>
           <p className="text-sm font-semibold text-stone-600">
-            {creada.patente} · Total {pesos(creada.total)}
-            {creada.cobrado > 0 ? ` · Cobrado ${pesos(creada.cobrado)}` : " · Sin cobrar todavía"}
+            {creada.patente}{creada.total > 0 ? ` · Total ${pesos(creada.total)}` : " · Sin precio todavía"}
+            {creada.total <= 0 ? "" : creada.cobrado > 0 ? ` · Cobrado ${pesos(creada.cobrado)}` : " · Sin cobrar todavía"}
             {creada.total - creada.cobrado > 0.009 && creada.cobrado > 0 ? ` · Falta ${pesos(creada.total - creada.cobrado)}` : ""}
           </p>
           {error && <p className="text-xs font-bold text-red-700">{error}</p>}
@@ -301,7 +304,7 @@ export default function MostradorRapido() {
           </div>
           <div className="flex justify-center gap-3 pt-2">
             <Link to="/admin/ordenes" className="px-4 py-2.5 rounded-lg border border-stone-300 bg-white font-extrabold text-sm">Ver en el tablero</Link>
-            <button type="button" onClick={empezarOtra} className="px-4 py-2.5 rounded-lg bg-stone-900 text-amber-400 font-extrabold text-sm cursor-pointer">Atender otro cliente</button>
+            <button type="button" onClick={empezarOtra} className="px-4 py-2.5 rounded-lg bg-stone-900 text-amber-400 font-extrabold text-sm cursor-pointer">Recibir otro auto</button>
           </div>
         </div>
       </div>
@@ -313,11 +316,9 @@ export default function MostradorRapido() {
       <AdminNavbar />
       <div className="max-w-3xl mx-auto px-4 pt-6 space-y-4">
         <div>
-          <h1 className="text-xl font-black flex items-center gap-2"><Zap className="w-5 h-5" /> Orden rápida (auto en el taller)</h1>
-          <p className="text-xs text-stone-500 font-semibold">Patente, escanear o elegir un paquete, y listo. La orden se crea y el stock se descuenta solo.</p>
+          <h1 className="text-xl font-black flex items-center gap-2"><Zap className="w-5 h-5" /> Recibir auto</h1>
+          <p className="text-xs text-stone-500 font-semibold">Poné la patente, contá qué le pasa y listo. Los repuestos y el precio los podés cargar después.</p>
         </div>
-
-        {error && <div className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-3 py-2 text-xs font-bold flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}
 
         <section className="bg-white border border-stone-300 rounded-xl p-4 space-y-3" aria-label="Vehículo">
           <h2 className="text-sm font-black">1. ¿Qué vehículo es?</h2>
@@ -337,7 +338,7 @@ export default function MostradorRapido() {
                   aria-label="Patente"
                   autoFocus
                   value={patente}
-                  onChange={(e) => { setPatente(e.target.value.toUpperCase()); setNuevo(null); }}
+                  onChange={(e) => { setPatente(e.target.value.toUpperCase()); }}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (exacto) elegirVehiculo(exacto); } }}
                   placeholder="Patente (ej: AB123CD)"
                   className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg pl-9 pr-3 py-3 text-lg font-mono font-black uppercase outline-none"
@@ -354,32 +355,33 @@ export default function MostradorRapido() {
                   ))}
                 </ul>
               )}
-              {!exacto && PATENTE_OK.test(pat) && !nuevo && (
-                <button type="button" onClick={() => setNuevo({ ...NUEVO_VACIO })} className="text-sm font-extrabold inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 bg-stone-50 cursor-pointer">
-                  <UserPlus className="w-4 h-4" /> {pat} no está cargada: cargar cliente y vehículo
-                </button>
-              )}
-              {nuevo && (
-                <form onSubmit={crearYElegir} className="grid grid-cols-2 gap-2">
-                  <input aria-label="Nombre del cliente" placeholder="Nombre del cliente" value={nuevo.nombre_completo} onChange={(e) => setNuevo({ ...nuevo, nombre_completo: e.target.value })} className="col-span-2 border border-stone-300 rounded-lg px-2 py-2 text-sm font-semibold" />
-                  <input aria-label="Teléfono" placeholder="Teléfono (WhatsApp)" value={nuevo.telefono} onChange={(e) => setNuevo({ ...nuevo, telefono: e.target.value })} className="col-span-2 border border-stone-300 rounded-lg px-2 py-2 text-sm font-semibold" />
-                  <input aria-label="Marca" placeholder="Marca" value={nuevo.marca} onChange={(e) => setNuevo({ ...nuevo, marca: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-2 text-sm font-semibold" />
-                  <input aria-label="Modelo" placeholder="Modelo" value={nuevo.modelo} onChange={(e) => setNuevo({ ...nuevo, modelo: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-2 text-sm font-semibold" />
-                  <button type="submit" className="col-span-2 px-3 py-2.5 rounded-lg bg-stone-900 text-amber-400 font-extrabold text-sm cursor-pointer">Guardar y seguir</button>
-                </form>
+              {esNuevo && (
+                <div className="grid grid-cols-2 gap-2 bg-amber-50 border border-amber-300 rounded-lg p-3">
+                  <p className="col-span-2 text-sm font-extrabold">{pat} viene por primera vez. Completá estos datos:</p>
+                  {[["nombre_completo", "Nombre del cliente", "text", "col-span-2"], ["telefono", "Teléfono (WhatsApp)", "tel", "col-span-2"], ["marca", "Marca", "text", ""], ["modelo", "Modelo", "text", ""]].map(([campo, etiqueta, tipo, ancho]) => (
+                    <label key={campo} className={`text-xs font-bold text-stone-700 ${ancho}`}>
+                      {etiqueta}
+                      <input type={tipo} autoComplete="off" value={nuevo[campo]} onChange={(e) => setNuevo({ ...nuevo, [campo]: e.target.value })} className="mt-1 w-full bg-white border border-stone-300 rounded-lg px-3 py-2.5 text-base font-semibold" />
+                    </label>
+                  ))}
+                </div>
               )}
             </>
           )}
-          {vehiculo && (
+          {(vehiculo || esNuevo) && (
             <div className="flex items-center gap-2 text-xs font-bold">
-              <label htmlFor="mr-km" className="text-stone-600">Kilometraje</label>
+              <label htmlFor="mr-km" className="text-stone-600">Kilometraje (opcional)</label>
               <input id="mr-km" type="number" min="0" value={km} onChange={(e) => setKm(e.target.value)} className="w-28 border border-stone-300 rounded-lg px-2 py-1.5 font-mono" />
             </div>
           )}
         </section>
 
         <section className="bg-white border border-stone-300 rounded-xl p-4 space-y-3" aria-label="Trabajo">
-          <h2 className="text-sm font-black">2. ¿Qué hay que hacer?</h2>
+          <h2 className="text-sm font-black">2. ¿Qué le pasa o qué hay que hacer?</h2>
+          <textarea ref={fallaRef} rows={2} aria-label="Qué le pasa o qué hay que hacer" value={falla} onChange={(e) => setFalla(e.target.value)} placeholder="Ej: hace ruido al frenar" className="w-full border-2 border-stone-300 focus:border-stone-900 rounded-lg px-3 py-2.5 text-base font-semibold outline-none" />
+          <details className="border border-stone-300 rounded-lg">
+          <summary className="px-3 py-3 text-sm font-extrabold cursor-pointer">Agregar repuestos o mano de obra (opcional){filas.length > 0 ? ` · ${filas.length}` : ""}</summary>
+          <div className="px-3 pb-3 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[220px]">
               <Barcode className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
@@ -448,8 +450,8 @@ export default function MostradorRapido() {
             {filas.map((f, idx) => {
               const sinStock = f.stock_disponible !== null && Number(f.cantidad) > Number(f.stock_disponible);
               return (
-                <div key={f.stock_item_id} className="flex items-center gap-2 text-xs bg-white border border-stone-200 rounded-lg px-2 py-1.5">
-                  <div className="flex-1">
+                <div key={f.stock_item_id} className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs bg-white border border-stone-200 rounded-lg px-2 py-1.5">
+                  <div className="basis-full sm:basis-0 flex-1">
                     <div className="font-bold">{f.descripcion}{f.tipo === "MANO_DE_OBRA" && <span className="ml-1 text-[10px] font-extrabold text-amber-700">MO</span>}</div>
                     {sinStock && <div className="text-[11px] font-bold text-red-700">Hay {f.stock_disponible} en stock (se descuenta igual)</div>}
                   </div>
@@ -461,14 +463,11 @@ export default function MostradorRapido() {
               );
             })}
           </div>
-
-          <div>
-            <label htmlFor="mr-falla" className="text-[11px] font-extrabold text-stone-600">Detalle del trabajo (opcional: si lo dejás vacío se arma con los servicios)</label>
-            <input id="mr-falla" value={falla} onChange={(e) => setFalla(e.target.value)} placeholder="Ej: Service 10.000 km y ruido en frenos" className="w-full border border-stone-300 rounded-lg px-2 py-2 text-sm font-semibold" />
           </div>
+          </details>
         </section>
 
-        <section className="bg-white border border-stone-300 rounded-xl p-4 space-y-3" aria-label="Cobro">
+        {total > 0 && <section className="bg-white border border-stone-300 rounded-xl p-4 space-y-3" aria-label="Cobro">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-black">3. Total y cobro</h2>
             <span className="text-2xl font-black font-mono" aria-label="Total">{pesos(total)}</span>
@@ -493,15 +492,19 @@ export default function MostradorRapido() {
               </select>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button type="button" disabled={enviando} onClick={() => crearOrden(false)} className="px-4 py-3 rounded-lg border-2 border-stone-900 bg-white font-extrabold text-sm disabled:opacity-50 cursor-pointer">
-              {montoCobro > 0 ? `Crear orden y cobrar ${pesos(montoCobro)}` : "Crear orden sin cobrar"}
+        </section>}
+
+        {error && <div role="alert" className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-3 py-2 text-sm font-bold flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button type="button" disabled={enviando} onClick={() => crearOrden(false)} className="flex-1 px-4 py-4 rounded-lg bg-stone-900 text-amber-400 font-black text-base disabled:opacity-50 cursor-pointer">
+            {enviando ? "Guardando..." : total > 0 && montoCobro > 0 ? `Recibir auto y cobrar ${pesos(montoCobro)}` : "Recibir auto"}
+          </button>
+          {total > 0 && (
+            <button type="button" disabled={enviando} onClick={() => crearOrden(true)} className="flex-1 px-4 py-4 rounded-lg border-2 border-stone-900 bg-white font-extrabold text-sm disabled:opacity-50 cursor-pointer">
+              Recibir y cobrar todo ({pesos(total)})
             </button>
-            <button type="button" disabled={enviando || total <= 0} onClick={() => crearOrden(true)} className="px-4 py-3 rounded-lg bg-stone-900 text-amber-400 font-extrabold text-sm disabled:opacity-50 cursor-pointer">
-              Crear orden y cobrar todo ({pesos(total)})
-            </button>
-          </div>
-        </section>
+          )}
+        </div>
       </div>
     </div>
   );

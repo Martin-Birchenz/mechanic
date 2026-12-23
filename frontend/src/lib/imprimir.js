@@ -99,7 +99,7 @@ export function htmlRecibo({ taller, orden, cobro, condicionIva }) {
 
 // Comprobante de una venta de mostrador: detalle de lo que se lleva el cliente, total,
 // lo cobrado y el saldo. `items`: [{ descripcion, cantidad, precio_unitario }].
-export function htmlComprobanteMostrador({ taller, ordenId, vehiculo, cliente, items, total, cobrado, metodo, fecha, condicionIva }) {
+export function htmlComprobanteMostrador({ taller, ordenId, vehiculo, cliente, trabajo, items, total, cobrado, metodo, fecha, condicionIva }) {
   const e = escaparHtml;
   const iva = discriminaIva(condicionIva) ? desglosarIva(total) : null;
   const saldo = Math.max(0, Number(total) - Number(cobrado || 0));
@@ -116,6 +116,7 @@ export function htmlComprobanteMostrador({ taller, ordenId, vehiculo, cliente, i
     <div class="aviso"><strong>Comprobante interno.</strong> No es una factura ni tiene validez fiscal.</div>
     <div class="fila"><span>Vehículo</span><strong>${e(vehiculo)}</strong></div>
     ${cliente ? `<div class="fila"><span>Cliente</span><strong>${e(cliente)}</strong></div>` : ""}
+    ${trabajo ? `<div class="fila"><span>Trabajo pedido</span><strong>${e(trabajo)}</strong></div>` : ""}
     <h2>Detalle</h2>
     <table>
       <thead><tr><th>Descripción</th><th class="der">Cant.</th><th class="der">Precio</th><th class="der">Subtotal</th></tr></thead>

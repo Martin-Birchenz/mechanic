@@ -44,7 +44,7 @@ const GRUPOS = [
     titulo: "Atención",
     items: [
       { to: "/admin/ordenes", label: "Tablero", icon: LayoutDashboard },
-      { to: "/admin/mostrador", label: "Orden rápida", icon: Zap },
+      { to: "/admin/mostrador", label: "Recibir auto", icon: Zap },
       { to: "/admin/venta-mostrador", label: "Venta mostrador", icon: ShoppingBag, adminOnly: true },
       { to: "/admin/presupuestos", label: "Presupuestos", icon: FileText },
       { to: "/admin/solicitudes-whatsapp", label: "Solicitudes WhatsApp", icon: MessageCircle, badge: "wa" },

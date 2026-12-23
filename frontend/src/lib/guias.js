@@ -6,8 +6,8 @@ export const GUIAS = {
     titulo: "Tablero de órdenes",
     para: "Ver y mover todos los trabajos del taller, del ingreso hasta la entrega.",
     pasos: [
-      "Tocá «Nueva O.T.» (arriba a la derecha) cuando entra un auto. Si querés hacerlo más rápido, usá «Orden rápida» del menú.",
-      "Elegí el vehículo por patente (o cargá el cliente y el auto si es nuevo) y escribí la falla que cuenta el cliente.",
+      "Tocá «Recibir auto» (arriba a la derecha) cuando entra un auto.",
+      "Poné la patente (si es nuevo, completás los datos del cliente ahí mismo) y escribí la falla que cuenta el cliente.",
       "Sumá repuestos del stock y mano de obra. Si falta stock, el sistema te avisa pero guarda igual la orden.",
       "A medida que avanza el trabajo, cambiá el estado con el desplegable de la fila: Ingresado → En diagnóstico → Esperando repuesto → En reparación → Listo para retirar.",
       "Cuando queda «Listo para retirar», tocá el botón verde para avisarle al cliente por WhatsApp.",
@@ -21,13 +21,13 @@ export const GUIAS = {
     siguiente: ["/admin/caja", "/admin/clientes"],
   },
   "/admin/mostrador": {
-    titulo: "Orden rápida",
+    titulo: "Recibir auto",
     para: "Abrir una orden en pocos pasos cuando el auto está llegando.",
     pasos: [
-      "Paso 1: buscá el vehículo por patente. Si no existe, cargalo con los datos del cliente.",
+      "Paso 1: escribí la patente y tocá el vehículo. Si es nuevo, completá los datos del cliente ahí mismo.",
       "Paso 2: escribí qué falla trae o qué trabajo se pidió.",
-      "Paso 3: confirmá. Se crea la orden y vas directo a verla en el Tablero.",
-      "Después completás repuestos y mano de obra desde el Tablero.",
+      "Paso 3: tocá «Recibir auto». Se crea la orden y la ves en el Tablero.",
+      "Repuestos y mano de obra son opcionales: los agregás ahí o después, con «Editar» en el detalle de la orden.",
     ],
     tips: ["Es la forma más rápida de no olvidarte de ningún ingreso. El detalle lo completás después."],
     siguiente: ["/admin/ordenes"],
