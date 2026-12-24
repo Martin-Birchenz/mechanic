@@ -211,6 +211,10 @@ router.patch("/gastos-fijos/:id", requireAdmin, auditar("ACTUALIZAR", "gasto_fij
   detalle: (req) => ({ campos: Object.keys(req.body || {}).join(", ") }),
 }), (req, res, next) => gastosFijos.actualizar(req, res, next));
 router.delete("/gastos-fijos/:id", requireAdmin, auditar("ELIMINAR", "gasto_fijo"), (req, res, next) => gastosFijos.eliminar(req, res, next));
+const mpTaller = require("../controllers/mp-taller.controller");
+router.get("/mercadopago", requireAdmin, mpTaller.estado);
+router.post("/mercadopago/conectar", requireAdmin, auditar("CONECTAR", "mercadopago"), mpTaller.conectar);
+router.delete("/mercadopago", requireAdmin, auditar("DESCONECTAR", "mercadopago"), mpTaller.desconectar);
 router.get("/comprobantes", requireAdmin, (req, res, next) => comprobantesController.listar(req, res, next));
 router.post("/comprobantes/:id/nota-credito", requireAdmin, auditar("ANULAR", "factura", {
   detalle: (req, body) => ({ factura: body?.data?.anula, nota_credito: body?.data?.numero, total: body?.data?.importe_total }),

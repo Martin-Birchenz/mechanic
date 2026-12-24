@@ -63,7 +63,9 @@ async function webhook(req, res) {
   res.status(200).json({ ok: true }); // MP reintenta si tardamos: respondemos ya y acreditamos después
   if (tipo !== "payment" || !dataId) return;
   try {
-    await acreditar(String(dataId));
+    const cobro = String(req.query.cobro || "");
+    if (cobro) await require("../services/mp-taller.service").recibirAviso(cobro, String(dataId));
+    else await acreditar(String(dataId));
   } catch (e) {
     console.error("[MP] No se pudo acreditar el pago", dataId, e.message);
   }

@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import NovedadesTaller from "../../components/NovedadesTaller";
 import TramitesTaller from "../../components/TramitesTaller";
+import ConectarMercadoPago from "../../components/ConectarMercadoPago";
 import {
   Store,
   CheckCircle2,
@@ -518,6 +519,7 @@ export default function MiTallerConfig() {
         <div className="mt-6">
           <TramitesTaller onCambio={refrescarFiscales} />
         </div>
+        <ConectarMercadoPago />
       </main>
     </div>
   );

@@ -4,6 +4,7 @@ import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import EditarOTModal from "../../components/EditarOTModal";
+import CobrarConMercadoPago from "../../components/CobrarConMercadoPago";
 import PrimerosPasos from "../../components/PrimerosPasos";
 import ProximoServiceModal from "../../components/ProximoServiceModal";
 import MecanicoDeLaOrden from "../../components/MecanicoDeLaOrden";
@@ -1420,6 +1421,10 @@ export default function OrdenesTrabajo() {
                   </div>
                 )}
               </div>
+            )}
+
+            {esAdmin && Number(detalleOT.saldo_pendiente || 0) > 0 && (
+              <CobrarConMercadoPago key={`${detalleOT.id}-${detalleOT.saldo_pendiente}`} orden={detalleOT} tallerNombre={tallerInfo?.nombre} onAcreditado={() => abrirDetalleOT(detalleOT)} />
             )}
 
             {/* Link de seguimiento para el cliente */}
