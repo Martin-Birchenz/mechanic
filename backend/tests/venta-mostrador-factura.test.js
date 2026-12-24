@@ -21,11 +21,11 @@ const fakePool = {
     if (/FROM talleres\s+WHERE id = \?/.test(sql)) return [[{ id: params[0], nombre: "F", cuit: "20111111111", condicion_iva: "MONO", pto_vta: 1, arca_ambiente: "HOMO" }]];
     if (/COALESCE\(MAX\(cbte_nro\)/.test(sql)) return [[{ ultimo_nro: COMP.length }]];
     let m;
-    if ((m = sql.match(/FROM comprobantes_arca\s+WHERE taller_id = \? AND (orden_id|venta_mostrador_id) = \? AND estado = 'APROBADO'/))) {
+    if ((m = sql.match(/FROM comprobantes_arca\s+WHERE taller_id = \? AND (orden_id|venta_mostrador_id) = \? AND \(estado = 'APROBADO'/))) {
       const f = COMP.find((c) => c.taller_id === params[0] && c[m[1]] === params[1]);
       return [f ? [f] : []];
     }
-    if (/FROM comprobantes_arca\s+WHERE taller_id = \? AND estado = 'APROBADO' AND venta_mostrador_id IN/.test(sql)) {
+    if (/FROM comprobantes_arca\s+WHERE taller_id = \? AND \(estado = 'APROBADO'.*AND venta_mostrador_id IN/s.test(sql)) {
       return [COMP.filter((c) => c.taller_id === params[0] && params[1].includes(c.venta_mostrador_id))];
     }
     if (/INSERT INTO comprobantes_arca/.test(sql)) {

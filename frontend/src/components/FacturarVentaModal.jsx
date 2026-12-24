@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { apiFetch, descargarArchivo } from "../api/client";
 import { FileCheck2, Download, X } from "lucide-react";
 
@@ -108,6 +109,7 @@ export default function FacturarVentaModal({ venta, tallerInfo, onCerrar, onEmit
             <button type="button" onClick={bajarPdf} disabled={bajando} className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-stone-950 font-extrabold px-3.5 py-2 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer">
               <Download className="w-3.5 h-3.5" /> {bajando ? "Generando PDF..." : "Descargar factura en PDF"}
             </button>
+            <Link to="/admin/facturas" className="block text-center font-bold underline text-stone-700">¿Hay un error? Anulala en Facturas</Link>
           </div>
         )}
       </div>

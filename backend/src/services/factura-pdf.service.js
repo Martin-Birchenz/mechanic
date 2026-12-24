@@ -9,6 +9,9 @@ const TIPOS = {
   1: { letra: "A", cod: "001", nombre: "FACTURA" },
   6: { letra: "B", cod: "006", nombre: "FACTURA" },
   11: { letra: "C", cod: "011", nombre: "FACTURA" },
+  3: { letra: "A", cod: "003", nombre: "NOTA DE CRÉDITO" },
+  8: { letra: "B", cod: "008", nombre: "NOTA DE CRÉDITO" },
+  13: { letra: "C", cod: "013", nombre: "NOTA DE CRÉDITO" },
 };
 const COND_IVA_TALLER = {
   MONOTRIBUTO: "Responsable Monotributo",
@@ -74,9 +77,19 @@ async function cargarDatos(tallerId, comprobanteId) {
   if (!Array.isArray(detalle) || !detalle.length) {
     detalle = [{ codigo: "", descripcion: "Servicios y repuestos", cantidad: 1, subtotal: Number(c.importe_total) }];
   }
+  // La nota de crédito anula la factura inmediatamente anterior de la misma orden o venta.
+  let anula = null;
+  if ([3, 8, 13].includes(Number(c.cbte_tipo))) {
+    const campo = c.orden_id ? "orden_id" : "venta_mostrador_id";
+    const [[f]] = await pool.query(
+      `SELECT cbte_tipo, pto_vta, cbte_nro FROM comprobantes_arca WHERE taller_id = ? AND ${campo} = ? AND id < ? AND cbte_tipo IN (1, 6, 11) ORDER BY id DESC LIMIT 1`,
+      [tallerId, c[campo], c.id],
+    );
+    if (f) anula = `Factura ${TIPOS[f.cbte_tipo].letra} ${String(f.pto_vta).padStart(4, "0")}-${String(f.cbte_nro).padStart(8, "0")}`;
+  }
   const cae = String(c.cae || "");
   const esReal = /^\d{14}$/.test(cae);
-  const prueba = !esReal || String(t.arca_ambiente || "HOMO").toUpperCase() !== "PROD";
+  const prueba = !esReal || c.estado === "PRUEBA" || String(t.arca_ambiente || "HOMO").toUpperCase() !== "PROD";
   return {
     c: { ...c, fecha, detalle, cuit: t.cuit },
     emisor: {
@@ -90,6 +103,7 @@ async function cargarDatos(tallerId, comprobanteId) {
     },
     prueba,
     esReal,
+    anula,
   };
 }
 
@@ -152,7 +166,7 @@ function dibujar(doc, d) {
   doc.font("Helvetica-Bold").text("Domicilio: ", L + 8, 239, { continued: true }).font("Helvetica").text(c.receptor_domicilio || "-", { width: W - 24 });
 
   // Detalle
-  const discr = emisor.discrimina && Number(c.cbte_tipo) === 1;
+  const discr = emisor.discrimina && [1, 3].includes(Number(c.cbte_tipo));
   const cols = discr
     ? [["Código", 28, 52], ["Producto / Servicio", 80, 190], ["Cant.", 270, 36], ["U. Medida", 306, 50], ["Precio Unit.", 356, 62], ["% IVA", 418, 34], ["Subtotal", 452, 52], ["Subt. c/IVA", 504, 63]]
     : [["Código", 28, 52], ["Producto / Servicio", 80, 200], ["Cant.", 280, 36], ["U. Medida", 316, 56], ["Precio Unit.", 372, 64], ["% Bonif", 436, 36], ["Imp. Bonif.", 472, 46], ["Subtotal", 518, 49]];
@@ -203,7 +217,8 @@ function dibujar(doc, d) {
     doc.font("Helvetica-Bold").fontSize(ultimo ? 10 : 9).text(n, 336, yT + 6 + i * 15, { width: 140, align: "right", lineBreak: false });
     doc.font(ultimo ? "Helvetica-Bold" : "Helvetica").text(dinero(v), 480, yT + 6 + i * 15, { width: R - 486, align: "right", lineBreak: false });
   });
-  if (Number(c.cbte_tipo) === 6) {
+  if (d.anula) doc.font("Helvetica-Bold").fontSize(9).text(`Comprobante asociado: ${d.anula}`, L, yT + 34, { width: 290 });
+  if ([6, 8].includes(Number(c.cbte_tipo))) {
     doc.font("Helvetica").fontSize(7.5).text(`Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) - IVA Contenido: $ ${dinero(iva)} - Otros Impuestos Nacionales Indirectos: $ 0,00`, L, yT + 4, { width: 290 });
   }
   return { yT, alto, numero, tipo };
@@ -214,7 +229,7 @@ async function generarPdf(tallerId, comprobanteId, { comprimir = true } = {}) {
   const d = await cargarDatos(tallerId, comprobanteId);
   const qrUrl = construirQrUrl({ ...d.c, cuit: d.emisor.cuit });
   const qrPng = await QRCode.toBuffer(qrUrl, { errorCorrectionLevel: "M", margin: 1, width: 300 });
-  const doc = new PDFDocument({ size: "A4", margin: 0, bufferPages: true, compress: comprimir, info: { Title: `Factura ${String(d.c.pto_vta).padStart(4, "0")}-${String(d.c.cbte_nro).padStart(8, "0")}`, Author: d.emisor.razon } });
+  const doc = new PDFDocument({ size: "A4", margin: 0, bufferPages: true, compress: comprimir, info: { Title: `${(TIPOS[d.c.cbte_tipo] || {}).nombre || "Comprobante"} ${String(d.c.pto_vta).padStart(4, "0")}-${String(d.c.cbte_nro).padStart(8, "0")}`, Author: d.emisor.razon } });
   const trozos = [];
   doc.on("data", (t) => trozos.push(t));
   const fin = new Promise((ok) => doc.on("end", ok));
@@ -239,7 +254,7 @@ async function generarPdf(tallerId, comprobanteId, { comprimir = true } = {}) {
   }
   doc.end();
   await fin;
-  return { buffer: Buffer.concat(trozos), nombre: `Factura ${(TIPOS[d.c.cbte_tipo] || {}).letra || ""} ${numero}.pdf`.replace(/\s+/g, " "), prueba: d.prueba };
+  return { buffer: Buffer.concat(trozos), nombre: `${[3, 8, 13].includes(Number(d.c.cbte_tipo)) ? "Nota de credito" : "Factura"} ${(TIPOS[d.c.cbte_tipo] || {}).letra || ""} ${numero}.pdf`.replace(/\s+/g, " "), prueba: d.prueba };
 }
 
 module.exports = { generarPdf, construirQrUrl, cuitFmt };

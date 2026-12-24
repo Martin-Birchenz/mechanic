@@ -28,6 +28,10 @@ const fakePool = {
     if (/INSERT INTO auditoria/.test(sql)) return [{ insertId: 1 }];
     if (/SELECT nombre FROM talleres/.test(sql)) return [[{ nombre: "Taller Prueba" }]];
     if (/FROM ordenes_trabajo WHERE taller_id = \? AND deleted_at IS NULL AND DATE_FORMAT/.test(sql)) return [[{ ordenes: 3, vendido: "150000", mano_obra: "50000", repuestos: "100000" }]];
+    if (/AS debe.*FROM ordenes_trabajo/.test(sql)) return [[{ nombre: "Ana", debe: "1500.50" }, { nombre: "Beto", debe: "300.00" }]];
+    if (/AS debe FROM cuenta_corriente_mov/.test(sql)) return [[{ nombre: "Ana", debe: "700.00" }]];
+    if (/DATE\(fecha_ingreso\) BETWEEN/.test(sql)) return [[{ cantidad: 2, total: "5000" }]];
+    if (/FROM ventas_mostrador/.test(sql)) return [[{ cantidad: 1, total: "200" }]];
     if (/FROM egresos_caja/.test(sql)) return [[{ total: "20000" }]];
     if (/FROM repuestos_stock/.test(sql)) return [[{ nombre: "Gas R134a", codigo: "G", stock_actual: "2", stock_minimo: "3", unidad: "KG", precio_venta: "30000" }]];
     return [[]];
@@ -60,6 +64,18 @@ test("asistente: usa herramientas con el taller del token y responde", async () 
     assert.equal(llamadasIA[0].contents.length, 3, "historial + pregunta");
     const respHerr = llamadasIA[1].contents.at(-1).parts.map((p) => p.functionResponse.name);
     assert.deepEqual(respHerr, ["consultar_stock", "resumen_mes"]);
+
+    // Deudas de clientes y ventas de un período: siempre del taller del token
+    consultas.length = 0;
+    guion = [{ functionCalls: [{ name: "deudas_clientes", args: {} }, { name: "ventas_periodo", args: { desde: "2026-12-14", hasta: "2026-12-20" } }, { name: "ventas_periodo", args: { desde: "ayer", hasta: "x" } }], candidates: [] }, { functionCalls: [], text: "Ana te debe $1.500." }];
+    r = await call({ mensaje: "¿quién me debe más?" });
+    assert.equal(r.status, 200);
+    const [deudas, ventas, mal] = llamadasIA.at(-1).contents.at(-1).parts.map((p) => p.functionResponse.response);
+    assert.deepEqual(deudas.por_ordenes_terminadas, { clientes: 2, total: 1800.5, mayores: [{ nombre: "Ana", debe: 1500.5 }, { nombre: "Beto", debe: 300 }] });
+    assert.equal(deudas.por_cuenta_corriente.total, 700);
+    assert.equal(ventas.total, 5200); assert.ok(mal.error);
+    const negocio = consultas.filter(([s]) => /FROM (ordenes_trabajo|cuenta_corriente_mov|ventas_mostrador)/.test(s));
+    assert.ok(negocio.length === 4 && negocio.every(([, p]) => p[0] === 5));
 
     // La IA no puede pedir otro taller: los argumentos nunca incluyen taller y una herramienta inventada no hace nada
     guion = [{ functionCalls: [{ name: "borrar_todo", args: { taller: 9 } }], candidates: [] }, { functionCalls: [], text: "No puedo." }];

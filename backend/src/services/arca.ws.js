@@ -158,19 +158,41 @@ async function ultimoAutorizado({ ambiente, cuit, ptoVta, cbteTipo, credPropia }
 const f2 = (n) => Number(n).toFixed(2);
 
 // Pide el CAE. Devuelve { aprobado, cae, caeVto, observaciones[], errores[] }.
-async function solicitarCAE({ ambiente, cuit, ptoVta, cbteTipo, docTipo, docNro, cbteNro, fecha, total, neto, iva, condIvaReceptor, credPropia }) {
+async function solicitarCAE({ ambiente, cuit, ptoVta, cbteTipo, docTipo, docNro, cbteNro, fecha, total, neto, iva, condIvaReceptor, asociado = null, credPropia }) {
   const auth = await sesion(ambiente, cuit, credPropia);
   const fch = fecha.replace(/-/g, "");
   const alic = Number(iva) > 0
     ? `<Iva><AlicIva><Id>5</Id><BaseImp>${f2(neto)}</BaseImp><Importe>${f2(iva)}</Importe></AlicIva></Iva>`
     : "";
-  const det = `<FECAEDetRequest><Concepto>3</Concepto><DocTipo>${Number(docTipo)}</DocTipo><DocNro>${esc(docNro)}</DocNro><CbteDesde>${cbteNro}</CbteDesde><CbteHasta>${cbteNro}</CbteHasta><CbteFch>${fch}</CbteFch><ImpTotal>${f2(total)}</ImpTotal><ImpTotConc>0.00</ImpTotConc><ImpNeto>${f2(neto)}</ImpNeto><ImpOpEx>0.00</ImpOpEx><ImpTrib>0.00</ImpTrib><ImpIVA>${f2(iva)}</ImpIVA><FchServDesde>${fch}</FchServDesde><FchServHasta>${fch}</FchServHasta><FchVtoPago>${fch}</FchVtoPago><MonId>PES</MonId><MonCotiz>1</MonCotiz><CondicionIVAReceptorId>${Number(condIvaReceptor)}</CondicionIVAReceptorId>${alic}</FECAEDetRequest>`;
+  // Las notas de crédito informan qué factura anulan: { tipo, ptoVta, nro, fecha AAAAMMDD }.
+  const asoc = asociado
+    ? `<CbtesAsoc><CbteAsoc><Tipo>${Number(asociado.tipo)}</Tipo><PtoVta>${Number(asociado.ptoVta)}</PtoVta><Nro>${Number(asociado.nro)}</Nro><Cuit>${String(cuit).replace(/\D/g, "")}</Cuit><CbteFch>${esc(asociado.fecha)}</CbteFch></CbteAsoc></CbtesAsoc>`
+    : "";
+  const det = `<FECAEDetRequest><Concepto>3</Concepto><DocTipo>${Number(docTipo)}</DocTipo><DocNro>${esc(docNro)}</DocNro><CbteDesde>${cbteNro}</CbteDesde><CbteHasta>${cbteNro}</CbteHasta><CbteFch>${fch}</CbteFch><ImpTotal>${f2(total)}</ImpTotal><ImpTotConc>0.00</ImpTotConc><ImpNeto>${f2(neto)}</ImpNeto><ImpOpEx>0.00</ImpOpEx><ImpTrib>0.00</ImpTrib><ImpIVA>${f2(iva)}</ImpIVA><FchServDesde>${fch}</FchServDesde><FchServHasta>${fch}</FchServHasta><FchVtoPago>${fch}</FchVtoPago><MonId>PES</MonId><MonCotiz>1</MonCotiz><CondicionIVAReceptorId>${Number(condIvaReceptor)}</CondicionIVAReceptorId>${asoc}${alic}</FECAEDetRequest>`;
   const r = await llamarFE(ambiente, "FECAESolicitar", `${auth}<FeCAEReq><FeCabReq><CantReg>1</CantReg><PtoVta>${Number(ptoVta)}</PtoVta><CbteTipo>${Number(cbteTipo)}</CbteTipo></FeCabReq><FeDetReq>${det}</FeDetReq></FeCAEReq>`);
   const d = lista(r?.FeDetResp?.FECAEDetResponse)[0] || {};
   const obs = lista(d?.Observaciones?.Obs).map((o) => `${o.Code}: ${o.Msg}`);
   const errs = errores(r);
   const aprobado = d.Resultado === "A" && /^\d{14}$/.test(String(d.CAE || ""));
   return { aprobado, cae: aprobado ? String(d.CAE) : null, caeVto: d.CAEFchVto || null, observaciones: obs, errores: errs };
+}
+
+// Trae un comprobante ya autorizado, tal como lo tiene ARCA. null si no existe para ese CUIT.
+async function consultarComprobante({ ambiente, cuit, ptoVta, cbteTipo, cbteNro, credPropia }) {
+  const auth = await sesion(ambiente, cuit, credPropia);
+  const r = await llamarFE(ambiente, "FECompConsultar", `${auth}<FeCompConsReq><CbteTipo>${Number(cbteTipo)}</CbteTipo><CbteNro>${Number(cbteNro)}</CbteNro><PtoVta>${Number(ptoVta)}</PtoVta></FeCompConsReq>`);
+  const e = lista(r?.Errors?.Err);
+  if (e.some((x) => Number(x.Code) === 602)) return null; // 602: no existen datos
+  if (e.length) throw httpError(`ARCA: ${errores(r).join(" | ")}`, 422);
+  const c = r?.ResultGet;
+  if (!c) return null;
+  return {
+    cae: String(c.CodAutorizacion || ""),
+    caeVto: String(c.FchVto || ""),
+    fecha: String(c.CbteFch || ""),
+    total: Number(c.ImpTotal),
+    asociados: lista(c.CbtesAsoc?.CbteAsoc).map((a) => ({ tipo: Number(a.Tipo), ptoVta: Number(a.PtoVta), nro: Number(a.Nro) })),
+  };
 }
 
 // Diagnóstico paso a paso, sin emitir nada.
@@ -189,4 +211,4 @@ async function diagnosticar({ ambiente, cuit, ptoVta, cbteTipo, credPropia }) {
   return pasos;
 }
 
-module.exports = { URLS, credenciales, firmarTRA, armarTRA, obtenerTicket, ultimoAutorizado, solicitarCAE, diagnosticar, usarTransporte, limpiarTickets, ambienteNorm };
+module.exports = { URLS, credenciales, firmarTRA, armarTRA, obtenerTicket, ultimoAutorizado, solicitarCAE, consultarComprobante, diagnosticar, usarTransporte, limpiarTickets, ambienteNorm };

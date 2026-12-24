@@ -44,9 +44,9 @@ const fakePool = {
       const nros = comprobantes.filter((c) => c.taller_id === tallerId && c.pto_vta === pto && c.cbte_tipo === tipo).map((c) => c.cbte_nro);
       return [[{ ultimo_nro: nros.length ? Math.max(...nros) : 0 }]];
     }
-    if ((m = sql.match(/FROM comprobantes_arca\s+WHERE taller_id = \? AND (orden_id|venta_mostrador_id) = \? AND estado = 'APROBADO'/))) {
+    if ((m = sql.match(/FROM comprobantes_arca\s+WHERE taller_id = \? AND (orden_id|venta_mostrador_id) = \? AND \(estado = 'APROBADO'/))) {
       if (params[1] === 777) throw new Error("fallo simulado de la consulta de comprobantes");
-      const fila = [...comprobantes].reverse().find((c) => c.taller_id === params[0] && c[m[1]] === params[1] && c.estado === "APROBADO");
+      const fila = [...comprobantes].reverse().find((c) => c.taller_id === params[0] && c[m[1]] === params[1] && ["APROBADO", "PRUEBA"].includes(c.estado));
       return [fila ? [fila] : []];
     }
     if (/INSERT INTO comprobantes_arca/.test(sql)) {

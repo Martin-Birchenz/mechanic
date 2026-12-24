@@ -4,7 +4,8 @@ import { apiFetch } from "../api/client";
 
 const CLAVE = "asistente_historial";
 const SUGERENCIAS = [
-  "¿Cuánto vendí este mes?",
+  "¿Quién me debe más plata?",
+  "¿Cuánto vendí esta semana?",
   "¿Qué repuestos se están acabando?",
   "¿Qué órdenes están listas para retirar?",
   "¿A qué proveedores les debo plata?",

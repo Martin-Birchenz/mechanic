@@ -80,6 +80,7 @@ app.get("/api/health", (req, res) => {
 
 app.post("/api/webhooks/mercadopago", (req, res) => require("./controllers/abono-mp.controller").webhook(req, res));
 app.use("/api", apiLimiter);
+app.get("/api/webhooks/mercadopago/conexion", (req, res) => require("./controllers/mp-taller.controller").volver(req, res));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/clientes-vehiculos", clienteVehiculoRoutes);

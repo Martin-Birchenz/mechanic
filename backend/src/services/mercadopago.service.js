@@ -1,4 +1,5 @@
-// Mercado Pago (Checkout Pro) solo para cobrar el abono del sistema.
+// Mercado Pago (Checkout Pro). Sin `token` usa la cuenta de MB Software (abono del sistema);
+// con `token`, la del taller (ver mp-taller.service.js).
 // Variables de entorno (Render):
 //   MP_ACCESS_TOKEN     token de producción de la cuenta de MB Software
 //   MP_WEBHOOK_SECRET   "clave secreta" de Webhooks de la aplicación (para validar que el aviso es de MP)
@@ -9,10 +10,11 @@ const API = "https://api.mercadopago.com";
 
 const configurado = () => Boolean(process.env.MP_ACCESS_TOKEN);
 
-async function pedir(path, opciones = {}) {
+// token null: pedido sin autorización (solo /oauth/token).
+async function pedir(path, opciones = {}, token = process.env.MP_ACCESS_TOKEN) {
   const r = await fetch(`${API}${path}`, {
     ...opciones,
-    headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}`, "Content-Type": "application/json", ...(opciones.headers || {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json", ...(opciones.headers || {}) },
   });
   const cuerpo = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -24,7 +26,7 @@ async function pedir(path, opciones = {}) {
 }
 
 // Crea el link de pago. Devuelve { url, id }.
-async function crearPreferencia({ titulo, monto, referencia, notificationUrl, volverUrl }) {
+async function crearPreferencia({ titulo, monto, referencia, notificationUrl, volverUrl, token, vence, resumen = "GESTOCAR" }) {
   const pref = await pedir("/checkout/preferences", {
     method: "POST",
     body: JSON.stringify({
@@ -33,13 +35,14 @@ async function crearPreferencia({ titulo, monto, referencia, notificationUrl, vo
       notification_url: notificationUrl,
       back_urls: { success: volverUrl, pending: volverUrl, failure: volverUrl },
       auto_return: "approved",
-      statement_descriptor: "GESTOCAR",
+      statement_descriptor: resumen,
+      ...(vence ? { expires: true, expiration_date_to: new Date(vence).toISOString() } : {}),
     }),
-  });
+  }, token);
   return { url: pref.init_point, id: pref.id };
 }
 
-const obtenerPago = (id) => pedir(`/v1/payments/${encodeURIComponent(id)}`);
+const obtenerPago = (id, token) => pedir(`/v1/payments/${encodeURIComponent(id)}`, {}, token);
 
 // Valida la firma del aviso (x-signature): HMAC-SHA256 de "id:<data.id en minúsculas>;request-id:<x-request-id>;ts:<ts>;"
 function firmaValida({ xSignature, xRequestId, dataId, secreto = process.env.MP_WEBHOOK_SECRET }) {
@@ -58,4 +61,4 @@ function firmaValida({ xSignature, xRequestId, dataId, secreto = process.env.MP_
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { configurado, crearPreferencia, obtenerPago, firmaValida };
+module.exports = { pedir, configurado, crearPreferencia, obtenerPago, firmaValida };

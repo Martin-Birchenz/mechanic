@@ -20,6 +20,22 @@ export const GUIAS = {
     ],
     siguiente: ["/admin/caja", "/admin/clientes"],
   },
+  "/admin/facturas": {
+    titulo: "Facturas",
+    para: "Ver lo que facturaste con ARCA en el mes, corregir errores y pasarle todo al contador.",
+    pasos: [
+      "Elegí el mes. Aparecen las facturas y las notas de crédito, con los totales arriba.",
+      "Tocá «PDF» para bajar cualquiera y mandársela al cliente.",
+      "Si una factura salió mal, tocá «Anular»: se emite la nota de crédito por el total.",
+      "Después corregí la orden o la venta y facturala de nuevo.",
+      "A fin de mes tocá «Planilla para el contador» y mandale el archivo.",
+    ],
+    tips: [
+      "Las notas de crédito restan en los totales y en la planilla.",
+      "Las facturas de prueba no entran en la planilla.",
+    ],
+    siguiente: ["/admin/caja", "/admin/estadisticas"],
+  },
   "/admin/mostrador": {
     titulo: "Recibir auto",
     para: "Abrir una orden en pocos pasos cuando el auto está llegando.",

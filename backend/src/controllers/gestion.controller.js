@@ -848,14 +848,16 @@ class GestionController {
           [comprobantes] = await pool.query(
             `SELECT id, venta_mostrador_id, cbte_tipo, pto_vta, cbte_nro, importe_total, cae, cae_vto, estado
                FROM comprobantes_arca
-              WHERE taller_id = ? AND estado = 'APROBADO' AND venta_mostrador_id IN (?)`,
+              WHERE taller_id = ? AND ${arcaService.VIGENTE} AND venta_mostrador_id IN (?)
+              ORDER BY id`,
             [req.tallerId, rows.map((r) => r.id)],
           );
         } catch (e) {
           if (e?.code !== "ER_NO_SUCH_TABLE" && e?.code !== "ER_BAD_FIELD_ERROR") throw e;
         }
       }
-      const porVenta = new Map(comprobantes.map((c) => [Number(c.venta_mostrador_id), arcaService.formatearComprobante(c)]));
+      // Queda el último de cada venta; si es una nota de crédito, la venta está sin facturar.
+      const porVenta = new Map(comprobantes.map((c) => [Number(c.venta_mostrador_id), arcaService.NOTAS.includes(Number(c.cbte_tipo)) ? null : arcaService.formatearComprobante(c)]));
       return res.status(200).json({
         status: "success",
         data: rows.map((r) => ({ ...r, comprobante_arca: porVenta.get(Number(r.id)) || null })),

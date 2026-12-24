@@ -1,4 +1,22 @@
 const facturaPdf = require("../services/factura-pdf.service");
+const arcaService = require("../services/arca.service");
+
+async function listar(req, res, next) {
+  try {
+    res.json({ status: "success", data: await arcaService.listarMes(req.tallerId, req.query.mes) });
+  } catch (e) {
+    next(e);
+  }
+}
+
+async function notaCredito(req, res, next) {
+  try {
+    const data = await arcaService.emitirNotaCredito(req.tallerId, Number(req.params.id) || 0);
+    res.status(201).json({ status: "success", message: `Nota de crédito ${data.numero} emitida.`, data });
+  } catch (e) {
+    next(e);
+  }
+}
 
 // Descarga el PDF de una factura (solo del taller que la emitió).
 async function descargarPdf(req, res, next) {
@@ -23,4 +41,4 @@ async function descargarPdf(req, res, next) {
   }
 }
 
-module.exports = { descargarPdf };
+module.exports = { listar, notaCredito, descargarPdf };

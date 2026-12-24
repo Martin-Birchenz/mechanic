@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import EditarOTModal from "../../components/EditarOTModal";
+import CobrarConMercadoPago from "../../components/CobrarConMercadoPago";
 import PrimerosPasos from "../../components/PrimerosPasos";
 import ProximoServiceModal from "../../components/ProximoServiceModal";
 import MecanicoDeLaOrden from "../../components/MecanicoDeLaOrden";
@@ -1272,7 +1273,7 @@ export default function OrdenesTrabajo() {
                 {detalleOT.falla_declarada || "Sin falla declarada"}
               </p>
               {comprobanteArca ? (
-                <p className="mt-1.5 text-[11px] font-bold text-stone-500">Orden facturada: no se puede editar (para corregirla, nota de crédito).</p>
+                <p className="mt-1.5 text-[11px] font-bold text-stone-500">Orden facturada: no se puede editar. {esAdmin && <Link to="/admin/facturas" className="underline text-stone-900">Anular la factura para corregirla</Link>}</p>
               ) : (
                 <button type="button" onClick={() => setEditandoOT(true)} className="mt-2 text-[11px] font-black border border-stone-300 hover:border-stone-900 rounded-lg px-3 py-1.5 cursor-pointer">
                   Editar orden
@@ -1420,6 +1421,10 @@ export default function OrdenesTrabajo() {
                   </div>
                 )}
               </div>
+            )}
+
+            {esAdmin && Number(detalleOT.saldo_pendiente || 0) > 0 && (
+              <CobrarConMercadoPago key={`${detalleOT.id}-${detalleOT.saldo_pendiente}`} orden={detalleOT} tallerNombre={tallerInfo?.nombre} onAcreditado={() => abrirDetalleOT(detalleOT)} />
             )}
 
             {/* Link de seguimiento para el cliente */}

@@ -14,6 +14,8 @@ GestoCar – cómo se usa. Menú: a la vista están Tablero, Recibir auto, Presu
 - Mano de obra: lista de trabajos con su precio.
 - Caja: ingresos y egresos del día; cobros de órdenes.
 - Gastos fijos: alquiler, servicios, etc. (los sueldos van en Empleados).
+- Cobrar con Mercado Pago: se conecta una vez en Mi taller > Mercado Pago. Después, en el detalle de una orden con saldo, «Crear link de pago» genera un link para mandar por WhatsApp; cuando el cliente paga, el cobro se anota solo.
+- Facturas (en Dinero): facturas de ARCA de cada mes, PDF, planilla para el contador y botón «Anular», que emite la nota de crédito para poder corregir y facturar de nuevo.
 - Estadísticas: ventas del mes, ganancias, métodos de pago, mejores clientes.
 - Proveedores: ficha con compras, vencimientos, cuenta corriente y pagos; listas de precios importadas; "Comparar precios entre proveedores".
 - Cuentas de clientes: lo que cada cliente debe (cuenta corriente) y cobranzas.

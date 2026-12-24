@@ -13,6 +13,7 @@ const {
 } = require("../schemas/ot.schema");
 const { uploadImagen } = require("../middlewares/upload.middleware");
 const { auditar } = require("../middlewares/audit.middleware");
+const mpTaller = require("../controllers/mp-taller.controller");
 
 const router = Router();
 
@@ -79,6 +80,10 @@ router.post("/:id/fotos", uploadImagen.array("fotos", 10), auditar("AGREGAR_FOTO
   controller.agregarFotos(req, res, next),
 );
 
+router.get("/:id/cobro-mp", requireAdmin, mpTaller.estadoOrden);
+router.post("/:id/cobro-mp", requireAdmin, auditar("CREAR_LINK_COBRO", "orden", {
+  detalle: (req, body) => ({ monto: body?.data?.monto }),
+}), mpTaller.crearLink);
 router.post("/:id/facturar-arca", requireAdmin, auditar("EMITIR_COMPROBANTE", "orden"), (req, res, next) =>
   controller.facturarArca(req, res, next),
 );
