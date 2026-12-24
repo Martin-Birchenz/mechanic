@@ -23,6 +23,20 @@ const HERRAMIENTAS = [
     parameters: { type: Type.OBJECT, properties: { mes: { type: Type.STRING, description: "Formato AAAA-MM. Si falta, el mes actual." } } },
   },
   {
+    name: "ventas_periodo",
+    description: "Ventas entre dos fechas (una semana, un día, etc.): órdenes y ventas de mostrador. Para comparar períodos, usala una vez por cada uno.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: { desde: { type: Type.STRING, description: "AAAA-MM-DD" }, hasta: { type: Type.STRING, description: "AAAA-MM-DD, incluido" } },
+      required: ["desde", "hasta"],
+    },
+  },
+  {
+    name: "deudas_clientes",
+    description: "Clientes que le deben plata al taller, de mayor a menor. Separa lo que deben por órdenes de trabajo y lo anotado en la cuenta corriente.",
+    parameters: { type: Type.OBJECT, properties: {} },
+  },
+  {
     name: "buscar_ordenes",
     description: "Busca órdenes de trabajo por estado, patente, cliente o texto de la falla. Devuelve hasta 10, las más recientes.",
     parameters: {
@@ -117,6 +131,41 @@ async function ejecutar(nombre, args, t) {
       );
       return { cantidad: rows.length, clientes: rows.map((r) => ({ ...r, ordenes: num(r.ordenes), gastado: num(r.gastado) })) };
     }
+    case "ventas_periodo": {
+      const f = /^\d{4}-\d{2}-\d{2}$/;
+      if (!f.test(args?.desde) || !f.test(args?.hasta)) return { error: "Fechas inválidas: usá AAAA-MM-DD." };
+      const [[o]] = await pool.query(
+        "SELECT COUNT(*) AS cantidad, COALESCE(SUM(total_final),0) AS total FROM ordenes_trabajo WHERE taller_id = ? AND deleted_at IS NULL AND DATE(fecha_ingreso) BETWEEN ? AND ?",
+        [t, args.desde, args.hasta],
+      );
+      const [[v]] = await pool.query(
+        "SELECT COUNT(*) AS cantidad, COALESCE(SUM(total),0) AS total FROM ventas_mostrador WHERE taller_id = ? AND DATE(fecha) BETWEEN ? AND ?",
+        [t, args.desde, args.hasta],
+      );
+      return {
+        desde: args.desde, hasta: args.hasta,
+        ordenes: { cantidad: num(o?.cantidad), total: num(o?.total) }, mostrador: { cantidad: num(v?.cantidad), total: num(v?.total) },
+        total: num(o?.total) + num(v?.total),
+      };
+    }
+    case "deudas_clientes": {
+      const [ordenes] = await pool.query(
+        `SELECT c.nombre_completo AS nombre, c.telefono, ROUND(SUM(o.total_final - COALESCE(p.pagado, 0)), 2) AS debe, COUNT(*) AS ordenes
+           FROM ordenes_trabajo o JOIN vehiculos v ON v.id = o.vehiculo_id JOIN clientes c ON c.id = v.cliente_id
+           LEFT JOIN (SELECT orden_id, SUM(monto) AS pagado FROM pagos WHERE taller_id = ? AND deleted_at IS NULL GROUP BY orden_id) p ON p.orden_id = o.id
+          WHERE o.taller_id = ? AND o.deleted_at IS NULL AND o.estado IN ('LISTO','ENTREGADO') AND o.total_final - COALESCE(p.pagado, 0) > 0.009
+          GROUP BY c.id, c.nombre_completo, c.telefono ORDER BY debe DESC`,
+        [t, t],
+      );
+      const [cuenta] = await pool.query(
+        `SELECT entidad AS nombre, SUM(CASE tipo WHEN 'CARGO_CLIENTE' THEN monto ELSE -monto END) AS debe
+           FROM cuenta_corriente_mov WHERE taller_id = ? AND tipo IN ('CARGO_CLIENTE','COBRO_CLIENTE')
+          GROUP BY entidad HAVING debe > 0.009 ORDER BY debe DESC`,
+        [t],
+      );
+      const armar = (l) => ({ clientes: l.length, total: l.reduce((a, r) => a + num(r.debe), 0), mayores: l.slice(0, 10).map((r) => ({ ...r, debe: num(r.debe) })) });
+      return { por_ordenes_terminadas: armar(ordenes), por_cuenta_corriente: armar(cuenta) };
+    }
     case "deudas_proveedores": {
       const [rows] = await pool.query("SELECT nombre, saldo FROM proveedores WHERE taller_id = ? AND saldo > 0 ORDER BY saldo DESC LIMIT 20", [t]);
       return { cantidad: rows.length, total: rows.reduce((a, r) => a + num(r.saldo), 0), proveedores: rows.map((r) => ({ nombre: r.nombre, saldo: num(r.saldo) })) };
@@ -126,7 +175,8 @@ async function ejecutar(nombre, args, t) {
   }
 }
 
-const instruccion = (taller) => `Sos el asistente del panel de administración de GestoCar para el taller "${taller}".
+const instruccion = (taller) => `Hoy es ${new Date(Date.now() - 3 * 3600 * 1000).toLocaleDateString("es-AR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
+Sos el asistente del panel de administración de GestoCar para el taller "${taller}".
 Hablás en español rioplatense (voseo), claro, breve y amable, para un dueño de taller que no es técnico.
 - Para datos del taller (ventas, órdenes, stock, clientes, deudas) USÁ las herramientas; nunca inventes números. Si no hay datos, decilo.
 - Para dudas de cómo usar el sistema, explicá el paso a paso usando el manual de abajo, nombrando la sección del menú.

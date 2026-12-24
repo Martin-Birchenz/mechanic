@@ -9,6 +9,19 @@ const arcaWs = require("./arca.ws");
 const CAE_REAL = /^\d{14}$/;
 const esCaeSimulado = (cae) => !CAE_REAL.test(String(cae || ""));
 
+// Nota de crédito que corresponde a cada factura: A, B y C.
+const NOTA_DE = { 1: 3, 6: 8, 11: 13 };
+const NOTAS = Object.values(NOTA_DE);
+
+// Los comprobantes hechos en el ambiente de pruebas se guardan como PRUEBA: dejan de contar cuando
+// el taller pasa a producción, así la orden se puede facturar de verdad.
+const VIGENTE = `(estado = 'APROBADO' OR (estado = 'PRUEBA' AND NOT EXISTS (
+  SELECT 1 FROM talleres tp WHERE tp.id = comprobantes_arca.taller_id AND tp.arca_ambiente = 'PROD')))`;
+
+const notasEnCurso = new Set();
+
+const hoyAR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+
 function httpError(message, statusCode) {
   const err = new Error(message);
   err.statusCode = statusCode;
@@ -83,7 +96,8 @@ class ArcaService {
     return Number(row?.ultimo_nro || 0) + 1;
   }
 
-  // Último comprobante aprobado de una orden o de una venta de mostrador (o null).
+  // Factura vigente de una orden o de una venta de mostrador. null si no tiene o si la última la anuló
+  // una nota de crédito.
   async _buscarComprobante(tallerId, campo, id) {
     // `campo` es siempre uno de estos dos valores fijos, nunca texto del usuario.
     if (campo !== "orden_id" && campo !== "venta_mostrador_id") {
@@ -92,12 +106,12 @@ class ArcaService {
     const [[row]] = await pool.query(
       `SELECT id, cbte_tipo, pto_vta, cbte_nro, importe_total, cae, cae_vto, estado
        FROM comprobantes_arca
-       WHERE taller_id = ? AND ${campo} = ? AND estado = 'APROBADO'
+       WHERE taller_id = ? AND ${campo} = ? AND ${VIGENTE}
        ORDER BY id DESC
        LIMIT 1`,
       [tallerId, id],
     );
-    return mapearComprobante(row);
+    return row && NOTAS.includes(Number(row.cbte_tipo)) ? null : mapearComprobante(row);
   }
 
   // Mismo formato de comprobante que usan las órdenes (para mostrarlo junto a cada venta).
@@ -190,7 +204,7 @@ class ArcaService {
     }
     const caeVto = String(r.caeVto || "");
     const result = await this._guardarComprobante(
-      { taller_id: tallerId, orden_id: payload.orden_id || null, venta_mostrador_id: payload.venta_mostrador_id || null, cbte_tipo: cbteTipo, pto_vta: ptoVta, cbte_nro: cbteNro, doc_tipo: docTipo, doc_nro: docNro, importe_total: importeTotal, importe_neto: importeNeto, importe_iva: importeIva, cae: r.cae, cae_vto: caeVto, estado: "APROBADO" },
+      { taller_id: tallerId, orden_id: payload.orden_id || null, venta_mostrador_id: payload.venta_mostrador_id || null, cbte_tipo: cbteTipo, pto_vta: ptoVta, cbte_nro: cbteNro, doc_tipo: docTipo, doc_nro: docNro, importe_total: importeTotal, importe_neto: importeNeto, importe_iva: importeIva, cae: r.cae, cae_vto: caeVto, estado: arcaWs.ambienteNorm(ambiente) === "PROD" ? "APROBADO" : "PRUEBA" },
       {
         fecha_emision: hoy,
         receptor_nombre: docTipo === 99 ? null : String(payload.receptor_nombre || "").trim().slice(0, 150) || null,
@@ -205,6 +219,110 @@ class ArcaService {
       importe_total: importeTotal, importe_neto: importeNeto, importe_iva: importeIva,
       cae: r.cae, cae_vto: caeVto, estado: "APROBADO", observaciones: r.observaciones,
     };
+  }
+
+  // Anula una factura completa con su nota de crédito. La orden o venta queda libre para facturarse de nuevo.
+  async emitirNotaCredito(tallerId, comprobanteId) {
+    const clave = `${tallerId}-${comprobanteId}`;
+    // shortcut: bloqueo en memoria, alcanza con un solo servidor; con varios, usar GET_LOCK de MySQL.
+    if (notasEnCurso.has(clave)) throw httpError("Ya se está emitiendo esa nota de crédito.", 409);
+    notasEnCurso.add(clave);
+    try {
+      return await this._emitirNotaCredito(tallerId, comprobanteId);
+    } finally {
+      notasEnCurso.delete(clave);
+    }
+  }
+
+  async _emitirNotaCredito(tallerId, comprobanteId) {
+    const taller = await this.obtenerConfigTaller(tallerId);
+    const ambiente = arcaWs.ambienteNorm(taller.arca_ambiente);
+    const [[f]] = await pool.query("SELECT * FROM comprobantes_arca WHERE id = ? AND taller_id = ? LIMIT 1", [comprobanteId, tallerId]);
+    if (!f) throw httpError("Comprobante no encontrado.", 404);
+    const cbteTipo = NOTA_DE[f.cbte_tipo];
+    if (!cbteTipo) throw httpError("Solo se puede hacer una nota de crédito de una factura.", 400);
+    if (f.estado === "PRUEBA" && ambiente === "PROD") throw httpError("Esa factura es de prueba: no hace falta anularla.", 409);
+    const vigente = f.orden_id
+      ? await this._buscarComprobante(tallerId, "orden_id", f.orden_id)
+      : await this._buscarComprobante(tallerId, "venta_mostrador_id", f.venta_mostrador_id);
+    if (Number(vigente?.id) !== Number(f.id)) throw httpError("Esa factura ya está anulada.", 409);
+
+    const cuit = String(taller.cuit || "").replace(/\D/g, "");
+    const ptoVta = Number(f.pto_vta);
+    let nota;
+    if (ARCA_SIMULAR) {
+      if (ambiente === "PROD") throw httpError("El servidor está en modo de prueba: no se puede anular una factura real.", 409);
+      nota = {
+        nro: await this.obtenerSiguienteNumero(tallerId, ptoVta, cbteTipo),
+        cae: `SIM${crypto.randomBytes(6).toString("hex").toUpperCase().slice(0, 11)}`,
+        caeVto: hoyAR().replace(/-/g, ""),
+      };
+    } else {
+      // Se compara contra lo que tiene ARCA: evita anular con otro CUIT u otro ambiente que el de la factura.
+      const original = await arcaWs.consultarComprobante({ ambiente, cuit, ptoVta, cbteTipo: f.cbte_tipo, cbteNro: f.cbte_nro });
+      if (!original || original.cae !== String(f.cae)) {
+        throw httpError("ARCA no tiene esa factura con el CUIT actual del taller, así que no se puede anular desde acá.", 409);
+      }
+      const ultimo = await arcaWs.ultimoAutorizado({ ambiente, cuit, ptoVta, cbteTipo });
+      // Si un intento anterior se cortó después de que ARCA la autorizó, se recupera en vez de emitir otra.
+      const previa = ultimo > 0 ? await arcaWs.consultarComprobante({ ambiente, cuit, ptoVta, cbteTipo, cbteNro: ultimo }) : null;
+      const yaEmitida = previa?.asociados.some((a) => a.tipo === Number(f.cbte_tipo) && a.ptoVta === ptoVta && a.nro === Number(f.cbte_nro));
+      if (yaEmitida) {
+        nota = { nro: ultimo, cae: previa.cae, caeVto: previa.caeVto, fecha: previa.fecha.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3") };
+      } else {
+        const r = await arcaWs.solicitarCAE({
+          ambiente, cuit, ptoVta, cbteTipo, docTipo: f.doc_tipo, docNro: f.doc_nro, cbteNro: ultimo + 1, fecha: hoyAR(),
+          total: f.importe_total, neto: f.importe_neto, iva: f.importe_iva,
+          condIvaReceptor: f.receptor_cond_iva || (Number(f.cbte_tipo) === 1 ? 1 : 5),
+          asociado: { tipo: f.cbte_tipo, ptoVta, nro: f.cbte_nro, fecha: original.fecha },
+        });
+        if (!r.aprobado) {
+          throw httpError(`ARCA rechazó la nota de crédito: ${[...r.errores, ...r.observaciones].join(" | ") || "sin detalle"}`, 422);
+        }
+        nota = { nro: ultimo + 1, cae: r.cae, caeVto: String(r.caeVto || "") };
+      }
+    }
+
+    let detalle = f.detalle;
+    if (typeof detalle === "string") { try { detalle = JSON.parse(detalle); } catch { detalle = null; } }
+    const fila = {
+      taller_id: tallerId, orden_id: f.orden_id, venta_mostrador_id: f.venta_mostrador_id, cbte_tipo: cbteTipo, pto_vta: ptoVta, cbte_nro: nota.nro,
+      doc_tipo: f.doc_tipo, doc_nro: f.doc_nro, importe_total: f.importe_total, importe_neto: f.importe_neto, importe_iva: f.importe_iva,
+      cae: nota.cae, cae_vto: nota.caeVto, estado: ambiente === "PROD" ? "APROBADO" : "PRUEBA",
+    };
+    const result = await this._guardarComprobante(fila, {
+      fecha_emision: nota.fecha || hoyAR(), receptor_nombre: f.receptor_nombre, receptor_domicilio: f.receptor_domicilio,
+      receptor_cond_iva: f.receptor_cond_iva, detalle: normalizarDetalle(detalle, f.importe_total),
+    });
+    return { ...mapearComprobante({ ...fila, id: result.insertId }), anula: formatoNumero(ptoVta, f.cbte_nro) };
+  }
+
+  // Comprobantes de un mes (AAAA-MM), para verlos y pasárselos al contador.
+  async listarMes(tallerId, mes) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(mes || ""))) throw httpError("Mes inválido (usá AAAA-MM).", 400);
+    const taller = await this.obtenerConfigTaller(tallerId);
+    const [rows] = await pool.query(
+      `SELECT c.*, DATE_FORMAT(COALESCE(c.fecha_emision, c.created_at), '%Y-%m-%d') AS fecha,
+              EXISTS (SELECT 1 FROM comprobantes_arca n
+                       WHERE n.taller_id = c.taller_id AND n.id > c.id AND n.cbte_tipo IN (3, 8, 13)
+                         AND (n.orden_id = c.orden_id OR n.venta_mostrador_id = c.venta_mostrador_id)) AS con_nota
+         FROM comprobantes_arca c
+        WHERE c.taller_id = ? AND DATE_FORMAT(COALESCE(c.fecha_emision, c.created_at), '%Y-%m') = ?
+        ORDER BY c.id DESC`,
+      [tallerId, mes],
+    );
+    const prod = arcaWs.ambienteNorm(taller.arca_ambiente) === "PROD";
+    return rows.map((r) => {
+      const esNota = NOTAS.includes(Number(r.cbte_tipo));
+      const prueba = r.estado === "PRUEBA" || !prod || esCaeSimulado(r.cae);
+      const anulada = !esNota && Boolean(Number(r.con_nota));
+      return {
+        ...mapearComprobante(r), fecha: r.fecha, orden_id: r.orden_id, venta_mostrador_id: r.venta_mostrador_id,
+        doc_tipo: r.doc_tipo, doc_nro: r.doc_nro, cliente: r.receptor_nombre || null,
+        importe_neto: Number(r.importe_neto), importe_iva: Number(r.importe_iva),
+        es_nota: esNota, prueba, anulada, puede_anular: !esNota && !anulada && !(r.estado === "PRUEBA" && prod),
+      };
+    });
   }
 
   async emitirComprobante(tallerId, payload = {}) {
@@ -284,7 +402,7 @@ class ArcaService {
     const estado = "APROBADO";
 
     const result = await this._guardarComprobante(
-      { taller_id: tallerId, orden_id: payload.orden_id || null, venta_mostrador_id: payload.venta_mostrador_id || null, cbte_tipo: cbteTipo, pto_vta: ptoVta, cbte_nro: cbteNro, doc_tipo: docTipo, doc_nro: docNro, importe_total: importeTotal, importe_neto: importeNeto, importe_iva: importeIva, cae, cae_vto: caeVto, estado },
+      { taller_id: tallerId, orden_id: payload.orden_id || null, venta_mostrador_id: payload.venta_mostrador_id || null, cbte_tipo: cbteTipo, pto_vta: ptoVta, cbte_nro: cbteNro, doc_tipo: docTipo, doc_nro: docNro, importe_total: importeTotal, importe_neto: importeNeto, importe_iva: importeIva, cae, cae_vto: caeVto, estado: "PRUEBA" },
       {
         fecha_emision: new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10),
         receptor_nombre: docTipo === 99 ? null : String(payload.receptor_nombre || "").trim().slice(0, 150) || null,
@@ -314,3 +432,5 @@ class ArcaService {
 }
 
 module.exports = new ArcaService();
+module.exports.NOTAS = NOTAS;
+module.exports.VIGENTE = VIGENTE;

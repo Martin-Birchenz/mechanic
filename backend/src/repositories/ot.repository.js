@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { NOTAS, VIGENTE } = require("../services/arca.service");
 
 function parseJsonArray(val) {
   if (!val) return [];
@@ -229,14 +230,14 @@ class OTRepository {
       let facturada = [];
       try {
         [facturada] = await connection.query(
-          "SELECT id FROM comprobantes_arca WHERE taller_id = ? AND orden_id = ? AND estado = 'APROBADO' LIMIT 1",
+          `SELECT id, cbte_tipo FROM comprobantes_arca WHERE taller_id = ? AND orden_id = ? AND ${VIGENTE} ORDER BY id DESC LIMIT 1`,
           [tallerId, ordenId],
         );
       } catch (e) {
         if (e?.code !== "ER_NO_SUCH_TABLE") throw e;
       }
-      if (facturada.length > 0) {
-        throw errorHttp("Esta orden ya tiene una factura emitida y no se puede editar. Para corregirla, hacé una nota de crédito.", 409);
+      if (facturada.length > 0 && !NOTAS.includes(Number(facturada[0].cbte_tipo))) {
+        throw errorHttp("Esta orden ya tiene una factura emitida y no se puede editar. Para corregirla, hacé una nota de crédito en Dinero > Facturas.", 409);
       }
 
       let totalRepuestos = Number(orden.total_repuestos || 0);

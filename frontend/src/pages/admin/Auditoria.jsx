@@ -19,6 +19,7 @@ const ENTIDADES = [
   { value: "usuario", label: "Usuarios" },
   { value: "tramite", label: "Trámites" },
   { value: "facturacion", label: "Activación de facturación" },
+  { value: "factura", label: "Facturas anuladas" },
 ];
 
 const ENTIDADES_CENTRAL = [
@@ -51,6 +52,7 @@ const ACCIONES = {
   ACTIVAR_DESACTIVAR: "Activó o desactivó",
   LOGIN: "Inició sesión",
   EDITAR: "Modificó",
+  ANULAR: "Anuló con nota de crédito",
   ACTIVAR: "Activó",
   INICIAR_PAGO: "Inició el pago de",
   LIQUIDAR: "Liquidó",
@@ -71,6 +73,7 @@ const ENTIDAD_TEXTO = {
   usuario: "",
   tramite: "el trámite",
   facturacion: "la facturación con ARCA",
+  factura: "la factura",
   abono: "el abono",
   pago_abono: "el pago de abono",
   demo_taller: "los datos de demostración",
@@ -94,6 +97,8 @@ const ETIQUETAS_DETALLE = {
   descripcion: "Descripción",
   vehiculo_id: "Vehículo N°",
   proveedor_id: "Proveedor N°",
+  factura: "Factura",
+  nota_credito: "Nota de crédito",
   tallerId: "Taller N°",
   tipo: "Trámite",
   activo: "Activo",

@@ -35,6 +35,7 @@ import Presupuestos from "./pages/admin/Presupuestos";
 import CalendarioOperativo from "./pages/admin/CalendarioOperativo";
 import ComprasVentasCtaCte from "./pages/admin/ComprasVentasCtaCte";
 import Auditoria from "./pages/admin/Auditoria";
+import Facturas from "./pages/admin/Facturas";
 
 const ADMIN_ROLES = ["ADMIN", "SUPERADMIN"];
 
@@ -138,6 +139,7 @@ export default function App() {
               />
               <Route path="/admin/mi-taller" element={<MiTallerConfig />} />
               <Route path="/admin/auditoria" element={<Auditoria />} />
+              <Route path="/admin/facturas" element={<Facturas />} />
             </Route>
             <Route
               path="/admin/tablero"

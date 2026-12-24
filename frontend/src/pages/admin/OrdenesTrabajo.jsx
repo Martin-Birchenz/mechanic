@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { descargarArchivo, apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
@@ -1272,7 +1272,7 @@ export default function OrdenesTrabajo() {
                 {detalleOT.falla_declarada || "Sin falla declarada"}
               </p>
               {comprobanteArca ? (
-                <p className="mt-1.5 text-[11px] font-bold text-stone-500">Orden facturada: no se puede editar (para corregirla, nota de crédito).</p>
+                <p className="mt-1.5 text-[11px] font-bold text-stone-500">Orden facturada: no se puede editar. {esAdmin && <Link to="/admin/facturas" className="underline text-stone-900">Anular la factura para corregirla</Link>}</p>
               ) : (
                 <button type="button" onClick={() => setEditandoOT(true)} className="mt-2 text-[11px] font-black border border-stone-300 hover:border-stone-900 rounded-lg px-3 py-1.5 cursor-pointer">
                   Editar orden

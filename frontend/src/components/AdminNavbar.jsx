@@ -27,6 +27,7 @@ import {
   History,
   ShoppingCart,
   FileSpreadsheet,
+  FileCheck2,
   Contact,
   ChevronDown,
   MessageCircle,
@@ -70,6 +71,7 @@ const GRUPOS = [
     titulo: "Dinero",
     items: [
       { to: "/admin/estadisticas", label: "Estadísticas", icon: BarChart3, adminOnly: true },
+      { to: "/admin/facturas", label: "Facturas", icon: FileCheck2, adminOnly: true },
       { to: "/admin/compras-ventas", label: "Cuentas de clientes", icon: ShoppingCart, adminOnly: true },
       { to: "/admin/proveedores", label: "Proveedores", icon: Truck, adminOnly: true },
       { to: "/admin/gastos-fijos", label: "Gastos fijos", icon: Receipt, adminOnly: true },

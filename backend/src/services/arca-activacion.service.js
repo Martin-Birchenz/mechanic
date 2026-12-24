@@ -66,6 +66,10 @@ async function activar(tallerId, rol) {
   // Con el CUIT en el WHERE: si lo cambiaron mientras se probaba, no se activa uno sin probar.
   const [r] = await pool.query("UPDATE talleres SET arca_ambiente = 'PROD' WHERE id = ? AND cuit = ? AND pto_vta = ?", [tallerId, t.cuit, t.pto_vta]);
   if (!r.affectedRows) throw error(409, "Los datos cambiaron mientras probábamos. Intentá de nuevo.");
+  // Los comprobantes viejos sin fecha de emisión son de cuando solo había pruebas: que no traben la orden.
+  await pool
+    .query("UPDATE comprobantes_arca SET estado = 'PRUEBA' WHERE taller_id = ? AND estado = 'APROBADO' AND fecha_emision IS NULL", [tallerId])
+    .catch((e) => console.error("[arca] no se marcaron los comprobantes de prueba:", e.message));
   await pool.query("UPDATE taller_tramites SET estado = 'ACTIVO' WHERE taller_id = ? AND tipo = 'FACTURACION'", [tallerId]);
   return { ok: true, mensaje: "¡Listo! Ya podés emitir facturas reales desde GestoCar." };
 }
