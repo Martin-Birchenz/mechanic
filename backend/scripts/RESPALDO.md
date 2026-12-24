@@ -24,6 +24,10 @@ Crea un archivo como `backups/gestocar-2026-12-15_1130.sql.gz` con **todas** las
 
 La computadora tiene que estar prendida a esa hora. Si no, la tarea corre cuando vuelva a encenderse (activá "ejecutar lo antes posible si se pasó una programación").
 
+## Hacerlo solo cada semana (Mac)
+
+La Mac de MB Software lo hace los lunes a las 10:30 con un LaunchAgent (`~/Library/LaunchAgents/com.mbsoftware.gestocar.respaldo.plist`). Usa los datos de `backend/.env.produccion` y guarda 12 copias en `~/Respaldos/GestoCar`. Si la Mac está dormida, corre al despertar. Para ver cómo salió: `~/Respaldos/GestoCar/respaldo.log`.
+
 ## Además: los respaldos de Aiven
 
 Aiven hace copias propias (depende del plan). En la consola de Aiven → tu servicio MySQL → *Backups* podés ver cuántas hay y de qué fecha. Conviene tener **las dos cosas**: la de Aiven y esta, que queda en tu poder.

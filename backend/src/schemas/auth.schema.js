@@ -10,6 +10,15 @@ const loginSchema = z.object({
     .min(1, "La contraseña no puede estar vacía"),
 });
 
+const olvideSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Formato de email inválido"),
+});
+
+const restablecerSchema = z.object({
+  token: z.string().min(1).max(1000),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").max(72, "La contraseña es demasiado larga"),
+});
+
 const registerUsuarioSchema = z.object({
   // Opcional: un ADMIN siempre crea usuarios en su propio taller (sale del token).
   // Solo un SUPERADMIN puede apuntar a otro taller con este campo.
@@ -22,5 +31,7 @@ const registerUsuarioSchema = z.object({
 
 module.exports = {
   loginSchema,
+  olvideSchema,
+  restablecerSchema,
   registerUsuarioSchema,
 };

@@ -25,6 +25,7 @@ import {
   Upload,
   Pencil,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 function limpiarKilometros(valor) {
   if (typeof valor === "number") {
@@ -433,7 +434,7 @@ export default function ClientesVehiculos() {
     <html lang="es">
       <head>
         <meta charset="utf-8" />
-        <title>Historial ${vehiculo.patente} - GestorCar</title>
+        <title>Historial ${vehiculo.patente} - GestoCar</title>
         <style>
           @page { size: A4; margin: 16mm; }
           * { box-sizing: border-box; }
@@ -521,7 +522,7 @@ export default function ClientesVehiculos() {
         <div class="header">
           <div>
             <h1 class="title">Historial de Mantenimiento del Vehículo</h1>
-            <p class="subtitle">Emitido el ${fechaEmision} · GestorCar</p>
+            <p class="subtitle">Emitido el ${fechaEmision} · GestoCar</p>
           </div>
           <div>
             <div class="patente-box">${vehiculo.patente}</div>
@@ -722,7 +723,7 @@ export default function ClientesVehiculos() {
 
           {loadingLista ? (
             <p className="text-stone-500 py-4 font-bold">
-              Cargando clientes...
+              <Cargando texto="Cargando clientes..." />
             </p>
           ) : vehiculosFiltrados.length === 0 ? (
             <div className="text-center py-6 text-stone-500">

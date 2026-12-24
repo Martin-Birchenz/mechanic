@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Trash2, UserRound, AlertCircle, CheckCircle2 } from "lucide-react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import Cargando from "../../components/Cargando";
 
 const plata = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
 const fechaCorta = (f) => (f ? String(f).slice(0, 10).split("-").reverse().join("/") : "");
@@ -125,7 +126,7 @@ function TabSueldo({ emp, onCambio, onAviso, onError }) {
         {emp.modalidad === "DIA" && <Campo etiqueta="Días trabajados"><input inputMode="decimal" value={dias} onChange={(e) => setDias(e.target.value)} className={`${claseInput} w-32 font-mono`} /></Campo>}
       </div>
       {!liq ? (
-        <p className="text-xs font-semibold text-stone-500">Calculando…</p>
+        <p className="text-xs font-semibold text-stone-500"><Cargando texto="Calculando…" /></p>
       ) : (
         <div className="border border-stone-300 rounded-xl p-3 bg-stone-50 divide-y divide-stone-200">
           {fila(emp.modalidad === "HORA" ? "Horas trabajadas" : emp.modalidad === "DIA" ? "Días trabajados" : emp.modalidad === "COMISION" ? "Sueldo base" : "Sueldo base", liq.base)}
@@ -307,7 +308,7 @@ export default function Empleados() {
         <div className="grid gap-4 lg:grid-cols-[18rem_1fr] items-start">
           <aside className="bg-white border border-stone-300 rounded-xl p-3 space-y-2">
             <button type="button" onClick={() => { setNuevo(true); setElegidoId(null); }} className={`${claseBoton} w-full justify-center`}><Plus className="w-3.5 h-3.5" /> Nuevo empleado</button>
-            {empleados === null ? <p className="text-xs text-stone-500 font-semibold">Cargando…</p> : empleados.length === 0 ? (
+            {empleados === null ? <p className="text-xs text-stone-500 font-semibold"><Cargando /></p> : empleados.length === 0 ? (
               <p className="text-xs font-semibold text-stone-600">Todavía no cargaste a nadie. Empezá por «Nuevo empleado».</p>
             ) : (
               <ul className="divide-y divide-stone-100">

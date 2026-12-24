@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import { History, AlertCircle, RefreshCw, ArrowLeft } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const ENTIDADES = [
   { value: "", label: "Todo" },
@@ -339,7 +340,7 @@ export default function Auditoria({ central = false }) {
                     colSpan={central ? 5 : 4}
                     className="px-3 py-6 text-center text-stone-500 font-semibold"
                   >
-                    Cargando…
+                    <Cargando />
                   </td>
                 </tr>
               )}

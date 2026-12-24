@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import { Package, Plus, Search, Trash2, X, Pencil, AlertCircle } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 
@@ -168,7 +169,7 @@ export default function PaquetesServicio() {
         )}
 
         {cargando ? (
-          <p className="text-xs font-bold text-stone-500">Cargando...</p>
+          <p className="text-xs font-bold text-stone-500"><Cargando /></p>
         ) : paquetes.length === 0 ? (
           <div className="bg-white border border-stone-300 rounded-xl p-6 text-center text-xs font-bold text-stone-500">
             Todavía no hay paquetes. Armá el primero, por ejemplo «Service completo» con el cambio de aceite, el filtro de aceite y el filtro de aire.

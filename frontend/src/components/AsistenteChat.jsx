@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageCircleQuestion, X, Send, Sparkles } from "lucide-react";
 import { apiFetch } from "../api/client";
+import Cargando from "./Cargando";
+import { useAuth } from "../context/AuthContext";
 
-const CLAVE = "asistente_historial";
+// Una charla por usuario y por taller: al cambiar de taller desde la consola no se ve la del anterior.
+const claveDe = (user) => `asistente_historial:${user?.id}:${localStorage.getItem("superadmin_taller_id") || user?.taller_id}`;
 const SUGERENCIAS = [
   "¿Quién me debe más plata?",
   "¿Cuánto vendí esta semana?",
@@ -12,22 +15,24 @@ const SUGERENCIAS = [
   "¿Cómo cargo una orden de trabajo?",
 ];
 
-const leer = () => {
-  try { return JSON.parse(sessionStorage.getItem(CLAVE)) || []; } catch { return []; }
+const leer = (clave) => {
+  try { return JSON.parse(sessionStorage.getItem(clave)) || []; } catch { return []; }
 };
 
 // Asistente del panel: el administrador pregunta lo que quiera sobre su taller o sobre cómo usar el sistema.
 export default function AsistenteChat() {
+  const { user } = useAuth();
+  const [clave] = useState(() => claveDe(user));
   const [abierto, setAbierto] = useState(false);
-  const [mensajes, setMensajes] = useState(leer);
+  const [mensajes, setMensajes] = useState(() => leer(clave));
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const fin = useRef(null);
 
   useEffect(() => {
-    try { sessionStorage.setItem(CLAVE, JSON.stringify(mensajes.slice(-30))); } catch { /* sin almacenamiento */ }
+    try { sessionStorage.setItem(clave, JSON.stringify(mensajes.slice(-30))); } catch { /* sin almacenamiento */ }
     fin.current?.scrollIntoView({ block: "end" });
-  }, [mensajes, abierto, enviando]);
+  }, [clave, mensajes, abierto, enviando]);
 
   useEffect(() => {
     if (!abierto) return undefined;
@@ -106,7 +111,7 @@ export default function AsistenteChat() {
                 }`}>{m.texto}</p>
               </div>
             ))}
-            {enviando && <p className="text-xs font-bold text-stone-500 animate-pulse">Pensando…</p>}
+            {enviando && <p className="text-xs font-bold text-stone-500"><Cargando texto="Pensando…" /></p>}
             <div ref={fin} />
           </div>
 

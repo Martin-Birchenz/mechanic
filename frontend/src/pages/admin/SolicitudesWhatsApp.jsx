@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, MessageCircle, CheckCircle2, XCircle, CalendarClock, FileText } from "lucide-react";
+import { MessageCircle, CheckCircle2, XCircle, CalendarClock, FileText } from "lucide-react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import Cargando from "../../components/Cargando";
 
 const FILTROS = [
   { clave: "PENDIENTE", texto: "Pendientes" },
@@ -86,7 +87,7 @@ export default function SolicitudesWhatsApp() {
         {error && <div className="bg-red-50 border border-red-300 text-red-800 rounded-lg p-3 text-sm font-bold">{error}</div>}
 
         {items === null ? (
-          <div className="flex items-center gap-2 text-stone-500 font-bold"><Loader2 className="w-4 h-4 animate-spin" /> Cargando...</div>
+          <div className="flex items-center gap-2 text-stone-500 font-bold"><Cargando /></div>
         ) : items.length === 0 ? (
           <div className="bg-white border-2 border-dashed border-stone-300 rounded-2xl p-8 text-center text-stone-500 font-bold">
             {estado === "PENDIENTE" ? "No hay solicitudes pendientes." : "No hay solicitudes en esta lista."}

@@ -38,6 +38,8 @@ async function escribirRespaldo(conn, salida, { baseDatos = "", ahora = new Date
   await conn.query("SET SESSION sql_mode = ''");
   salida.write(`-- Respaldo de ${baseDatos || "la base"} - ${ahora.toISOString()}\n`);
   salida.write("SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET UNIQUE_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
+  // Una sola foto de toda la base, aunque alguien esté cargando datos mientras tanto.
+  await conn.query("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY");
   const [lista] = await conn.query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
   const tablas = lista.map((r) => Object.values(r)[0]).sort();
   for (const tabla of tablas) {
@@ -79,7 +81,8 @@ async function main() {
   fs.mkdirSync(carpeta, { recursive: true });
 
   const conn = await mysql.createConnection({
-    host: process.env.DB_HOST,
+    // Aiven da la dirección completa (mysql://usuario:clave@servidor:puerto/base): sirve también pegada así
+    host: process.env.DB_HOST.replace(/^mysql:\/\/(?:.*@)?([^:/]+).*$/, "$1"),
     port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,

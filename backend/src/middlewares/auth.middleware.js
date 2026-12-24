@@ -1,10 +1,12 @@
 const jwt = require("jsonwebtoken");
 const { JWT_SECRET, JWT_ALGORITHM } = require("../config/env");
 
-// Usuarios desactivados mientras el servidor está encendido: su sesión deja de valer enseguida.
-// (Si el servidor se reinicia, la sesión vieja vence sola a las 12 h y ya no puede volver a entrar.)
-const sesionesRevocadas = new Set();
-const revocarSesiones = (userId) => sesionesRevocadas.add(Number(userId));
+// Usuario -> hasta qué momento (en segundos) no valen sus sesiones. Al cambiar la clave o el rol caen las
+// anteriores y puede volver a entrar; al desactivarlo (`baja`) no vale ninguna.
+// (Si el servidor se reinicia, la sesión vieja vence sola a las 12 h.)
+const sesionesRevocadas = new Map();
+const revocarSesiones = (userId, baja = false) =>
+  sesionesRevocadas.set(Number(userId), baja ? Infinity : Math.floor(Date.now() / 1000));
 const permitirSesiones = (userId) => sesionesRevocadas.delete(Number(userId));
 
 const authenticate = (req, res, next) => {
@@ -22,7 +24,7 @@ const authenticate = (req, res, next) => {
     const decoded = jwt.verify(token, JWT_SECRET, {
       algorithms: [JWT_ALGORITHM],
     });
-    if (sesionesRevocadas.has(Number(decoded.userId))) throw new Error("sesión revocada");
+    if (decoded.iat <= sesionesRevocadas.get(Number(decoded.userId))) throw new Error("sesión revocada");
     req.user = decoded;
 
     const overrideTallerId = req.headers["x-taller-id"];

@@ -20,6 +20,7 @@ import {
   Calculator,
   Printer,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 function limpiarNumero(valor) {
   if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
@@ -721,7 +722,7 @@ export default function CajaDiaria() {
 
             {loading ? (
               <div className="p-6 text-center font-bold text-stone-500">
-                Cargando...
+                <Cargando />
               </div>
             ) : ingresos.length === 0 ? (
               <div className="p-6 text-center text-stone-500">
@@ -771,7 +772,7 @@ export default function CajaDiaria() {
 
             {loading ? (
               <div className="p-6 text-center font-bold text-stone-500">
-                Cargando...
+                <Cargando />
               </div>
             ) : egresos.length === 0 ? (
               <div className="p-6 text-center text-stone-500">

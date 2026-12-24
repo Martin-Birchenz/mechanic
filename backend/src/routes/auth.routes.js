@@ -8,9 +8,13 @@ const {
 const {
   loginFailureLimiter,
   loginIpLimiter,
+  olvideLimiter,
+  restablecerLimiter,
 } = require("../middlewares/rateLimit.middleware");
 const {
   loginSchema,
+  olvideSchema,
+  restablecerSchema,
   registerUsuarioSchema,
 } = require("../schemas/auth.schema");
 const { auditar } = require("../middlewares/audit.middleware");
@@ -25,6 +29,13 @@ router.post(
   loginFailureLimiter,
   validate(loginSchema),
   (req, res, next) => authController.login(req, res, next),
+);
+
+router.post("/olvide", olvideLimiter, validate(olvideSchema), (req, res, next) =>
+  authController.olvide(req, res, next),
+);
+router.post("/restablecer", restablecerLimiter, validate(restablecerSchema), (req, res, next) =>
+  authController.restablecer(req, res, next),
 );
 
 // Crear usuarios requiere sesión de ADMIN (de su taller) o SUPERADMIN.

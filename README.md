@@ -1,4 +1,4 @@
-# GestorCar
+# GestoCar
 
 Sistema de gestión para talleres mecánicos, pensado como SaaS: un mismo sistema atiende a varios talleres, y cada uno ve únicamente sus propios datos.
 

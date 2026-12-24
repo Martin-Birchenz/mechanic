@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { apiFetch } from "../api/client";
 import EtiquetaEstado from "./EtiquetaEstadoTramite";
+import Cargando from "./Cargando";
 
 const SIGUIENTES = { COMPLETO: ["EN_PROCESO"], EN_PROCESO: ["ACTIVO", "COMPLETO"], ACTIVO: ["EN_PROCESO"] };
 const TEXTO_BOTON = { EN_PROCESO: "Marcar en proceso", ACTIVO: "Marcar activo", COMPLETO: "Volver a revisión" };
@@ -111,7 +111,7 @@ export default function TramitesConsola({ onEsperando }) {
       </div>
       {error && <div className="m-4 bg-red-50 border border-red-300 text-red-800 rounded-lg p-3 text-sm font-bold">{error}</div>}
       {talleres === null ? (
-        <div className="p-6 flex items-center gap-2 text-stone-500 font-bold"><Loader2 className="w-4 h-4 animate-spin" /> Cargando...</div>
+        <div className="p-6 flex items-center gap-2 text-stone-500 font-bold"><Cargando /></div>
       ) : (
         <div className="divide-y divide-stone-200">
           {talleres.map((tl) => (

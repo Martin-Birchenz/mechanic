@@ -13,6 +13,7 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 function toDateKey(valor) {
   if (!valor) return "";
@@ -332,7 +333,7 @@ export default function CalendarioOperativo() {
 
             {loading ? (
               <div className="py-12 text-center font-bold text-stone-500">
-                Cargando calendario...
+                <Cargando texto="Cargando calendario..." />
               </div>
             ) : (
               <div className="grid grid-cols-7 gap-1">

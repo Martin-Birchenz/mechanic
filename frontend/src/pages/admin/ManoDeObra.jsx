@@ -3,6 +3,7 @@ import { apiFetch } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import { Hammer, Plus, Search, Trash2, X, AlertCircle, Percent, Pencil } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const FORM_VACIO = { id: null, codigo: "", nombre: "", precio_venta: "" };
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
@@ -248,7 +249,7 @@ export default function ManoDeObra() {
 
         <div className="bg-white border border-stone-300 rounded-xl overflow-hidden">
           {cargando ? (
-            <p className="p-4 text-xs font-bold text-stone-500">Cargando...</p>
+            <p className="p-4 text-xs font-bold text-stone-500"><Cargando /></p>
           ) : filtrados.length === 0 ? (
             <p className="p-6 text-xs font-bold text-stone-500 text-center">
               {items.length === 0

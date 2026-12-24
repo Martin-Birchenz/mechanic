@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import { UserPlus } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const ROLES = { ADMIN: "Administrador", MECANICO: "Mecánico" };
 const inp = "w-full border border-stone-300 rounded-lg px-2.5 py-2 text-sm font-semibold bg-white";
@@ -106,7 +107,7 @@ export default function Usuarios() {
           </form>
         )}
         <div className="bg-white border border-stone-300 rounded-xl overflow-hidden">
-          {lista === null ? <p className="p-6 text-sm font-semibold text-stone-500">Cargando…</p>
+          {lista === null ? <p className="p-6 text-sm font-semibold text-stone-500"><Cargando /></p>
             : <ul>{lista.map((u) => <Fila key={u.id} u={u} onCambio={cargar} onAviso={(m) => { setAviso(m); setError(""); }} onError={setError} />)}</ul>}
         </div>
       </main>

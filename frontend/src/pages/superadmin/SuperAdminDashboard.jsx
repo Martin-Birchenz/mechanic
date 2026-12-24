@@ -20,6 +20,7 @@ import {
   FlaskConical,
   History,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const INITIAL_FORM = {
   nombreTaller: "",
@@ -45,6 +46,29 @@ function obtenerPaginaActiva(taller) {
   };
 }
 
+const SALUD = {
+  activo: { t: "Activo", c: "bg-emerald-100 text-emerald-800" },
+  en_riesgo: { t: "En riesgo", c: "bg-amber-100 text-amber-900" },
+  inactivo: { t: "Sin uso", c: "bg-red-100 text-red-800" },
+  nuevo: { t: "Nuevo", c: "bg-sky-100 text-sky-900" },
+  pausado: { t: "Pausado", c: "bg-stone-200 text-stone-700" },
+};
+const FILTROS = [
+  ["", "Todos"],
+  ["activo", "Activos"],
+  ["en_riesgo", "En riesgo"],
+  ["nuevo", "Nuevos"],
+  ["pausado", "Pausados"],
+];
+// "En riesgo" junta a los que aflojaron y a los que ya dejaron de usarlo: a los dos hay que llamarlos.
+const enFiltro = (t, f) => !f || t.salud === f || (f === "en_riesgo" && t.salud === "inactivo");
+
+function ultimaOrden(dias) {
+  if (dias === null) return "Sin órdenes todavía";
+  if (dias === 0) return "Última orden: hoy";
+  return `Última orden: hace ${dias} ${dias === 1 ? "día" : "días"}`;
+}
+
 export default function SuperAdminDashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -57,6 +81,9 @@ export default function SuperAdminDashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState(INITIAL_FORM);
   const [esperando, setEsperando] = useState([]);
+  const [filtro, setFiltro] = useState("");
+  const visibles = talleres.filter((t) => enFiltro(t, filtro));
+  const cuantos = (f) => talleres.filter((t) => enFiltro(t, f)).length;
 
   const cargarTalleres = async () => {
     try {
@@ -188,7 +215,7 @@ export default function SuperAdminDashboard() {
           </div>
           <div>
             <h1 className="font-black text-lg leading-tight text-stone-900">
-              GestorCar — Consola Central
+              GestoCar — Consola Central
             </h1>
             <p className="text-xs font-semibold text-stone-600">
               Operador: {user?.nombre || "SuperAdmin"}
@@ -231,6 +258,23 @@ export default function SuperAdminDashboard() {
           </div>
         )}
 
+        {!loading && talleres.length > 0 && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              ["Talleres habilitados", talleres.length - cuantos("pausado"), `pausados: ${cuantos("pausado")}`],
+              ["Altas del mes", talleres.filter((t) => t.antiguedad_dias <= 30).length, "últimos 30 días"],
+              ["En riesgo", cuantos("en_riesgo"), "más de 7 días sin órdenes"],
+              ["Órdenes", talleres.reduce((a, t) => a + t.ordenes_30d, 0).toLocaleString("es-AR"), "últimos 30 días, sin las demo"],
+            ].map(([titulo, valor, detalle]) => (
+              <div key={titulo} className="bg-white border-2 border-stone-300 rounded-2xl p-4">
+                <p className="text-xs font-bold text-stone-600">{titulo}</p>
+                <p className="text-2xl font-black text-stone-900">{valor}</p>
+                <p className="text-xs font-semibold text-stone-500">{detalle}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-black text-stone-900 tracking-tight">
@@ -253,16 +297,34 @@ export default function SuperAdminDashboard() {
           </div>
         </div>
 
+        <div role="group" aria-label="Filtrar talleres" className="flex flex-wrap gap-2">
+          {FILTROS.map(([valor, etiqueta]) => (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={filtro === valor}
+              onClick={() => setFiltro(valor)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                filtro === valor ? "bg-stone-900 text-white border-stone-900" : "bg-white text-stone-700 border-stone-300 hover:bg-stone-100"
+              }`}
+            >
+              {etiqueta} ({cuantos(valor)})
+            </button>
+          ))}
+        </div>
+
         <div className="bg-white border-2 border-stone-300 rounded-2xl shadow-sm overflow-hidden">
           {loading ? (
             <div className="p-10 text-center text-stone-600 font-bold">
-              Cargando talleres...
+              <Cargando texto="Cargando talleres..." />
             </div>
           ) : talleres.length === 0 ? (
             <div className="p-10 text-center text-stone-500 font-semibold">
               Todavía no hay talleres registrados. Tocá &ldquo;Nuevo
               Taller&rdquo; para crear el primero.
             </div>
+          ) : visibles.length === 0 ? (
+            <div className="p-10 text-center text-stone-500 font-semibold">Ningún taller en este filtro.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -270,14 +332,14 @@ export default function SuperAdminDashboard() {
                   <tr className="bg-stone-100 text-stone-700 text-xs font-black uppercase tracking-wider border-b-2 border-stone-300">
                     <th className="p-4">Taller</th>
                     <th className="p-4">Página Activa</th>
-                    <th className="p-4">Órdenes</th>
+                    <th className="p-4">Uso</th>
                     <th className="p-4">Plan Web</th>
                     <th className="p-4">Estado</th>
                     <th className="p-4 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-200 text-sm">
-                  {talleres.map((t) => {
+                  {visibles.map((t) => {
                     const paginaActiva = obtenerPaginaActiva(t);
                     return (
                       <tr key={t.id} className="hover:bg-stone-50">
@@ -330,8 +392,19 @@ export default function SuperAdminDashboard() {
                           )}
                         </td>
 
-                        <td className="p-4 font-mono font-extrabold text-stone-800">
-                          {t.total_ordenes || 0}
+                        <td className="p-4 whitespace-nowrap">
+                          <span className={`text-xs font-black px-2 py-1 rounded-full ${SALUD[t.salud]?.c}`}>{SALUD[t.salud]?.t}</span>
+                          <div className="mt-1.5 text-xs font-semibold text-stone-600">{ultimaOrden(t.dias_sin_ordenes)}</div>
+                          <div className="text-xs font-semibold text-stone-600">
+                            {t.ordenes_30d} en 30 días
+                            {t.ordenes_30d !== t.ordenes_30d_ant && (
+                              <span className={t.ordenes_30d > t.ordenes_30d_ant ? "text-emerald-700" : "text-red-700"}>
+                                {" "}
+                                {t.ordenes_30d > t.ordenes_30d_ant ? "▲" : "▼"} antes {t.ordenes_30d_ant}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-semibold text-stone-500">{t.total_ordenes || 0} en total</div>
                         </td>
 
                         <td className="p-4">

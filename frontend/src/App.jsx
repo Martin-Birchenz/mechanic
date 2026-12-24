@@ -6,6 +6,8 @@ import TallerLitoral from "./pages/clientes/TallerLitoral";
 import TallerFischer from "./pages/clientes/TallerFischer";
 import MecanicaFischer from "./pages/clientes/MecanicaFischer";
 import SPTallerMecanico from "./pages/clientes/SPTallerMecanico";
+import Legal from "./pages/public/Legal";
+import Contrasena from "./pages/admin/Contrasena";
 import Login from "./pages/admin/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import OrdenesTrabajo from "./pages/admin/OrdenesTrabajo";
@@ -81,8 +83,12 @@ export default function App() {
 
           {/* Login unificado */}
           <Route path="/login" element={<Login />} />
+          <Route path="/olvide" element={<Contrasena key="olvide" />} />
+          <Route path="/restablecer" element={<Contrasena key="restablecer" conEnlace />} />
+          <Route path="/terminos" element={<Legal tipo="terminos" />} />
+          <Route path="/privacidad" element={<Legal tipo="privacidad" />} />
 
-          {/* Consola SuperAdmin (GestorCar) */}
+          {/* Consola SuperAdmin (GestoCar) */}
           <Route
             path="/superadmin"
             element={

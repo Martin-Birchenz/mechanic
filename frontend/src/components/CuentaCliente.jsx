@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { Wallet, MessageCircle, CalendarClock } from "lucide-react";
+import Cargando from "./Cargando";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 const fecha = (f) => {
@@ -40,7 +41,7 @@ export default function CuentaCliente({ clienteId }) {
   }, [clienteId]);
 
   if (!clienteId || estado.clienteId !== clienteId) {
-    return clienteId ? <p className="text-xs font-bold text-stone-500">Cargando cuenta del cliente...</p> : null;
+    return clienteId ? <p className="text-xs font-bold text-stone-500"><Cargando texto="Cargando cuenta del cliente..." /></p> : null;
   }
   if (estado.error) return <p className="text-xs font-bold text-red-700">{estado.error}</p>;
 

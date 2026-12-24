@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { CheckCircle2, Clock, Loader2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Clock, ShieldCheck } from "lucide-react";
 import { apiFetch } from "../api/client";
 import EtiquetaEstado from "./EtiquetaEstadoTramite";
+import Cargando from "./Cargando";
 
 const base = "w-full bg-white border border-stone-300 rounded-lg px-2.5 py-2 font-semibold text-stone-800 focus:outline-none focus:border-amber-600";
 
@@ -256,7 +257,7 @@ export default function TramitesTaller({ onCambio }) {
       </div>
       {error && <div className="bg-red-50 border border-red-300 text-red-800 rounded-lg p-3 text-sm font-bold">{error}</div>}
       {items === null ? (
-        <div className="flex items-center gap-2 text-stone-500 font-bold"><Loader2 className="w-4 h-4 animate-spin" /> Cargando...</div>
+        <div className="flex items-center gap-2 text-stone-500 font-bold"><Cargando /></div>
       ) : (
         items.map((t) => <Tramite key={t.tipo} t={t} onGuardado={actualizar} />)
       )}

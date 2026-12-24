@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Receipt, Trash2, Pause, Play } from "lucide-react";
+import { Receipt, Trash2, Pause, Play } from "lucide-react";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import Cargando from "../../components/Cargando";
 
 const plata = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
 const NOMBRES = { SUELDOS: "Sueldos", ALQUILER: "Alquiler", LUZ: "Luz", AGUA: "Agua", INTERNET: "Internet", IMPUESTOS: "Impuestos", SEGUROS: "Seguros", OTROS: "Otros" };
@@ -102,7 +103,7 @@ export default function GastosFijos() {
         </form>
 
         {!datos ? (
-          <p className="flex items-center gap-2 text-sm font-bold text-stone-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando...</p>
+          <p className="flex items-center gap-2 text-sm font-bold text-stone-500"><Cargando /></p>
         ) : datos.gastos.length === 0 ? (
           <p className="text-sm font-semibold text-stone-500 bg-white border-2 border-dashed border-stone-300 rounded-2xl p-6 text-center">Todavía no cargaste ningún gasto fijo. Empezá por los sueldos y el alquiler.</p>
         ) : (

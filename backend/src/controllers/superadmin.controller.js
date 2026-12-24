@@ -16,25 +16,50 @@ function normalizarSlug(valor) {
     .slice(0, 60);
 }
 
+// Cómo viene usando el sistema un taller, según hace cuánto cargó su última orden.
+function calcularSalud({ activo, dias_sin_ordenes: dias, antiguedad_dias: antiguedad }) {
+  if (!Number(activo)) return "pausado";
+  if (dias === null) return antiguedad > 14 ? "en_riesgo" : "nuevo";
+  if (dias <= 7) return "activo";
+  return dias <= 21 ? "en_riesgo" : "inactivo";
+}
+
 class SuperAdminController {
   async listarTalleres(req, res, next) {
     try {
+      const conDemo = await demoTaller.talleresConDemo(); // crea demo_registros si falta: va antes de usarla
+      // Las órdenes de la demo no cuentan como uso del taller
       const [rows] = await pool.query(`
         SELECT 
           t.*,
+          TIMESTAMPDIFF(DAY, t.created_at, NOW()) AS antiguedad_dias,
+          TIMESTAMPDIFF(DAY, uso.ultima, NOW()) AS dias_sin_ordenes,
+          COALESCE(uso.d30, 0) AS ordenes_30d,
+          COALESCE(uso.d60, 0) AS ordenes_30d_ant,
           (SELECT COUNT(*) FROM usuarios u WHERE u.taller_id = t.id) AS total_usuarios,
           (SELECT COUNT(*) FROM ordenes_trabajo o WHERE o.taller_id = t.id) AS total_ordenes
         FROM talleres t
+        LEFT JOIN (
+          SELECT o.taller_id, MAX(o.created_at) AS ultima,
+                 SUM(o.created_at >= NOW() - INTERVAL 30 DAY) AS d30,
+                 SUM(o.created_at < NOW() - INTERVAL 30 DAY AND o.created_at >= NOW() - INTERVAL 60 DAY) AS d60
+          FROM ordenes_trabajo o
+          LEFT JOIN demo_registros d ON d.taller_id = o.taller_id AND d.tabla = 'ordenes_trabajo' AND d.registro_id = o.id
+          WHERE o.deleted_at IS NULL AND d.id IS NULL
+          GROUP BY o.taller_id
+        ) uso ON uso.taller_id = t.id
         ORDER BY t.id DESC
       `);
       // El certificado y la clave privada de ARCA no salen del servidor.
       const paginas = await paginaTaller.mapa();
-      const conDemo = await demoTaller.talleresConDemo();
       const data = rows.map(
         // eslint-disable-next-line no-unused-vars
         ({ arca_cert_pem, arca_key_pem, ...resto }) => ({
           ...resto,
           pagina: paginas[Number(resto.id)] || null,
+          ordenes_30d: Number(resto.ordenes_30d),
+          ordenes_30d_ant: Number(resto.ordenes_30d_ant),
+          salud: calcularSalud(resto),
           tiene_demo: conDemo.has(Number(resto.id)),
           arca_configurado: Boolean(arca_cert_pem && arca_key_pem),
         }),
@@ -298,3 +323,4 @@ class SuperAdminController {
 }
 
 module.exports = new SuperAdminController();
+module.exports.calcularSalud = calcularSalud;

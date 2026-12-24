@@ -11,6 +11,7 @@ import {
   Phone,
   XCircle,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 
@@ -92,7 +93,7 @@ export default function PublicPresupuesto() {
   if (cargando) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-100 text-sm font-bold text-stone-700">
-        Cargando presupuesto...
+        <Cargando texto="Cargando presupuesto..." />
       </div>
     );
   }
