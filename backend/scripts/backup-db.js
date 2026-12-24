@@ -34,6 +34,8 @@ const nombreSeguro = (t) => `\`${String(t).replace(/`/g, "``")}\``;
 // Escribe el respaldo en `salida` (algo con .write). `conn` es una conexión mysql2/promise.
 async function escribirRespaldo(conn, salida, { baseDatos = "", ahora = new Date() } = {}) {
   const resumen = { tablas: 0, filas: 0 };
+  // Aiven usa el modo ANSI: sin esto las tablas salen con comillas dobles y el respaldo no se puede restaurar.
+  await conn.query("SET SESSION sql_mode = ''");
   salida.write(`-- Respaldo de ${baseDatos || "la base"} - ${ahora.toISOString()}\n`);
   salida.write("SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET UNIQUE_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
   const [lista] = await conn.query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");

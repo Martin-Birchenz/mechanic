@@ -16,12 +16,14 @@ test("escapar valores", () => {
 });
 
 test("el respaldo trae estructura y datos de todas las tablas, en lotes", async () => {
+  let comillas = '"'; // como responde Aiven, que usa el modo ANSI
   const filasClientes = Array.from({ length: 450 }, (_, i) => ({ id: i + 1, nombre: i === 0 ? "Pérez 'el Grande'" : `Cliente ${i + 1}`, notas: i === 1 ? null : "ok" }));
   const conn = {
     async query(sql) {
+      if (/^SET SESSION sql_mode = ''/.test(sql)) { comillas = "`"; return [{}]; }
       if (/^SHOW FULL TABLES/.test(sql)) return [[{ Tables_in_x: "talleres", Table_type: "BASE TABLE" }, { Tables_in_x: "clientes", Table_type: "BASE TABLE" }]];
       let m;
-      if ((m = /^SHOW CREATE TABLE `(\w+)`/.exec(sql))) return [[{ Table: m[1], "Create Table": `CREATE TABLE \`${m[1]}\` (id INT)` }]];
+      if ((m = /^SHOW CREATE TABLE `(\w+)`/.exec(sql))) return [[{ Table: m[1], "Create Table": `CREATE TABLE ${comillas}${m[1]}${comillas} (id INT)` }]];
       if ((m = /^SELECT \* FROM `(\w+)` LIMIT (\d+) OFFSET (\d+)/.exec(sql))) {
         const todas = m[1] === "clientes" ? filasClientes : [];
         return [todas.slice(Number(m[3]), Number(m[3]) + Number(m[2]))];
