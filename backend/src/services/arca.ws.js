@@ -185,12 +185,14 @@ async function consultarComprobante({ ambiente, cuit, ptoVta, cbteTipo, cbteNro,
   if (e.some((x) => Number(x.Code) === 602)) return null; // 602: no existen datos
   if (e.length) throw httpError(`ARCA: ${errores(r).join(" | ")}`, 422);
   const c = r?.ResultGet;
-  if (!c) return null;
+  // Sin una respuesta clara no se puede suponer que no existe
+  if (!c?.CodAutorizacion) throw httpError("ARCA no devolvió el comprobante consultado.", 502);
   return {
     cae: String(c.CodAutorizacion || ""),
     caeVto: String(c.FchVto || ""),
     fecha: String(c.CbteFch || ""),
     total: Number(c.ImpTotal),
+    docNro: String(c.DocNro || "0"),
     asociados: lista(c.CbtesAsoc?.CbteAsoc).map((a) => ({ tipo: Number(a.Tipo), ptoVta: Number(a.PtoVta), nro: Number(a.Nro) })),
   };
 }
