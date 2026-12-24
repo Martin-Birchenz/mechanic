@@ -26,10 +26,14 @@ const TALLERES = {
   4: { id: 4, nombre: "Prod sin cert", cuit: "20123456786", condicion_iva: "MONOTRIBUTO", pto_vta: 3, arca_ambiente: "PROD" },
 };
 let COMP = [];
+let intento = null; // fila de arca_intentos
+let enArca = null; // respuesta de ARCA al consultar un comprobante; null = no existe
 let sinColumnasPdf = false, ultimaInsertSql = "";
 const fakePool = {
   async execute(sql) { if (/FROM talleres/.test(sql)) return [[{ id: 1, nombre: "x", slug: "x" }]]; return [[]]; },
   async query(sql, p = []) {
+    if (/FROM arca_intentos/.test(sql)) { const era = intento; if (/^DELETE/.test(sql)) intento = null; return [era ? [{ emision: era }] : []]; }
+    if (/INTO arca_intentos/.test(sql)) { intento = p[1]; return [{}]; }
     if (/INSERT INTO auditoria/.test(sql)) return [{ insertId: 1 }];
     if (/SELECT id, nombre, cuit, condicion_iva, pto_vta, arca_ambiente, arca_cert_pem/.test(sql)) return [[TALLERES[p[0]]].filter(Boolean)];
     if (/SELECT id, nombre, cuit, condicion_iva, pto_vta, arca_ambiente FROM talleres/.test(sql)) return [[TALLERES[p[0]]].filter(Boolean)];
@@ -54,11 +58,13 @@ ws.usarTransporte(async (url, { body, headers }) => {
   if (/LoginCms/.test(url)) return { status: 200, texto: sobreLogin(12 * 3600 * 1000) };
   if (/FEDummy/.test(body)) return { status: 200, texto: envFE("FEDummy", "<AppServer>OK</AppServer><DbServer>OK</DbServer><AuthServer>OK</AuthServer>") };
   if (/FECompUltimoAutorizado/.test(body)) return { status: 200, texto: envFE("FECompUltimoAutorizado", `<PtoVta>3</PtoVta><CbteTipo>11</CbteTipo><CbteNro>${ultimo}</CbteNro>`) };
+  if (/FECompConsultar/.test(body)) return { status: 200, texto: envFE("FECompConsultar", enArca || "<Errors><Err><Code>602</Code><Msg>No existen datos</Msg></Err></Errors>") };
+  if (!respuestaFE) throw new Error("socket hang up");
   return { status: 200, texto: respuestaFE };
 });
 const APROBADA = `<FeCabResp><Resultado>A</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><Resultado>A</Resultado><CAE>74123456789012</CAE><CAEFchVto>20261224</CAEFchVto></FECAEDetResponse></FeDetResp>`;
 const RECHAZADA = `<FeCabResp><Resultado>R</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><Resultado>R</Resultado><Observaciones><Obs><Code>10016</Code><Msg>Numero de comprobante invalido</Msg></Obs></Observaciones></FECAEDetResponse></FeDetResp><Errors><Err><Code>600</Code><Msg>CUIT sin permiso</Msg></Err></Errors>`;
-const reset = () => { llamadas = []; ultimo = 41; respuestaFE = envFE("FECAESolicitar", APROBADA); ws.limpiarTickets(); COMP = []; };
+const reset = () => { llamadas = []; ultimo = 41; respuestaFE = envFE("FECAESolicitar", APROBADA); ws.limpiarTickets(); COMP = []; intento = enArca = null; };
 
 test("WSAA: el pedido va firmado de verdad y pide el servicio wsfe", async () => {
   reset();
@@ -126,6 +132,46 @@ test("emitir real: faltan datos o certificado -> mensajes claros, sin llamar a A
   await assert.rejects(arca.emitirComprobante(1, { orden_id: 43, importe_total: 100, doc_tipo: 96 }), (e) => e.statusCode === 400 && /documento/.test(e.message));
   COMP.push({ taller_id: 1, orden_id: 44, cbte_nro: 1, pto_vta: 3, cae: "74123456789012", estado: "APROBADO" });
   await assert.rejects(arca.emitirComprobante(1, { orden_id: 44, importe_total: 100 }), (e) => e.statusCode === 409 && /ya tiene emitido/.test(e.message));
+});
+
+test("si se corta la respuesta de ARCA, no se factura dos veces", async () => {
+  const pedidas = () => llamadas.filter((l) => /FECAESolicitar/.test(l.body)).length;
+  const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10).replace(/-/g, "");
+  const autorizada = (total, fecha = hoy) => `<ResultGet><DocNro>0</DocNro><CbteFch>${fecha}</CbteFch><ImpTotal>${total}</ImpTotal><CodAutorizacion>75999999999999</CodAutorizacion><FchVto>20270101</FchVto></ResultGet>`;
+  const cortar = async () => {
+    reset();
+    respuestaFE = null;
+    await assert.rejects(arca.emitirComprobante(1, { orden_id: 70, importe_total: 5000 }), (e) => e.statusCode === 504 && /así no sale dos veces/.test(e.message));
+    assert.equal(COMP.length, 0);
+    respuestaFE = envFE("FECAESolicitar", APROBADA);
+  };
+  // ARCA la había autorizado: se recupera
+  await cortar();
+  enArca = autorizada("5000");
+  const r = await arca.emitirComprobante(1, { orden_id: 70, importe_total: 5000 });
+  assert.deepEqual([r.cae, r.cbte_nro, r.simulado, pedidas(), COMP.length, intento], ["75999999999999", 42, false, 1, 1, null]);
+
+  // Lo mismo si lo siguiente que se factura es otra orden: quedan las dos
+  await cortar();
+  enArca = autorizada("5000");
+  await arca.emitirComprobante(1, { orden_id: 71, importe_total: 100 });
+  assert.deepEqual(COMP.map((c) => c.orden_id), [70, 71]);
+  await assert.rejects(arca.emitirComprobante(1, { orden_id: 70, importe_total: 5000 }), /ya tiene emitido/);
+
+  // No llegó a autorizarla, o ese número es de otro comprobante: se emite normalmente
+  for (const arcaTiene of [null, autorizada("77"), autorizada("5000", "20260101")]) {
+    await cortar();
+    enArca = arcaTiene;
+    assert.equal((await arca.emitirComprobante(1, { orden_id: 70, importe_total: 5000 })).cae, "74123456789012");
+    assert.deepEqual([COMP.length, intento], [1, null]);
+  }
+});
+
+test("dos toques seguidos en la misma orden emiten una sola factura", async () => {
+  reset();
+  const r = await Promise.allSettled([1, 2, 3].map(() => arca.emitirComprobante(1, { orden_id: 80, importe_total: 100 })));
+  assert.deepEqual(r.map((x) => x.status), ["fulfilled", "rejected", "rejected"]);
+  assert.equal(COMP.length, 1);
 });
 
 test("diagnóstico: cada paso informa y nunca muestra claves", async () => {
