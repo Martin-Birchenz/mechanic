@@ -49,8 +49,11 @@ async function actualizar(req, res, next) {
       if (!Number(c?.n)) throw err(400, "El taller tiene que tener al menos un administrador activo.");
     }
     await pool.query(`UPDATE usuarios SET ${sets.join(", ")} WHERE id = ? AND taller_id = ?`, [...vals, id, req.tallerId]);
-    if (activo === false || (rol !== undefined && rol !== u.rol) || (password !== undefined && password !== "")) revocarSesiones(id);
     if (activo === true) permitirSesiones(id);
+    if (activo === false) revocarSesiones(id, true);
+    else if (!u.deleted_at || activo === true) {
+      if ((rol !== undefined && rol !== u.rol) || (password !== undefined && password !== "")) revocarSesiones(id);
+    }
     res.json({ status: "success", message: "Usuario actualizado." });
   } catch (e) { next(e); }
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { Wrench, Lock, Mail, AlertCircle } from "lucide-react";
 
@@ -40,7 +40,7 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-stone-200 flex flex-col justify-center items-center p-4">
       <div className="max-w-md w-full bg-white border-2 border-stone-300 rounded-2xl p-8 shadow-xl">
-        {/* Cabecera GestorCar */}
+        {/* Cabecera GestoCar */}
         <div className="flex flex-col items-center mb-7">
           <div className="w-14 h-14 bg-amber-500 border-2 border-stone-900 rounded-2xl flex items-center justify-center mb-3 shadow">
             <Wrench className="w-7 h-7 text-stone-950" />
@@ -106,9 +106,19 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="mt-7 text-center border-t border-stone-200 pt-4">
+        <p className="mt-4 text-center text-sm font-bold">
+          <Link to="/olvide" className="text-amber-800 hover:underline">
+            Olvidé mi contraseña
+          </Link>
+        </p>
+
+        <div className="mt-6 text-center border-t border-stone-200 pt-4">
           <p className="text-xs font-semibold text-stone-500">
             GestoCar • Administración de Talleres Mecánicos
+          </p>
+          <p className="mt-1.5 text-xs font-semibold text-stone-600 space-x-3">
+            <Link to="/terminos" className="hover:underline">Términos</Link>
+            <Link to="/privacidad" className="hover:underline">Privacidad</Link>
           </p>
         </div>
       </div>

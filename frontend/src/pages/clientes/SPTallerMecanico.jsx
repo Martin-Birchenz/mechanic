@@ -14,7 +14,7 @@ import fotoFox from "../../assets/sp/fox.webp";
 import fotoRcz from "../../assets/sp/rcz.webp";
 
 // ---------------------------------------------------------------------------
-// Propuesta de GestorCar preparada para SP Taller Mecánico (Alem 170, Paraná).
+// Propuesta de GestoCar preparada para SP Taller Mecánico (Alem 170, Paraná).
 // Página 100% autónoma: no llama al servidor ni carga nada externo, así funciona
 // igual aunque el internet del lugar esté lento. Los vehículos y patentes son los
 // de las fotos del taller; los importes y mensajes son ejemplos inventados.
@@ -341,7 +341,7 @@ export default function SPTallerMecanico() {
 
   const linkContacto = useMemo(() => {
     if (!CONTACTO.whatsapp) return null;
-    const texto = `Hola ${CONTACTO.nombre}, vi la propuesta de GestorCar para ${TALLER} y quiero seguir hablando.`;
+    const texto = `Hola ${CONTACTO.nombre}, vi la propuesta de GestoCar para ${TALLER} y quiero seguir hablando.`;
     return `https://wa.me/${CONTACTO.whatsapp}?text=${encodeURIComponent(texto)}`;
   }, []);
 
@@ -367,7 +367,7 @@ export default function SPTallerMecanico() {
             <div>
               <h1 className="sp-titulo text-[56px] font-black leading-[0.92] sm:text-[84px]">Diagnóstico preciso, y el cliente siempre informado.</h1>
               <p className="mt-6 max-w-lg text-lg leading-relaxed text-[#c6d2e8]">
-                {TALLER} promete soluciones confiables. GestorCar le suma lo que falta para mostrarlo: cada vehículo con su orden, su presupuesto, su historial y un link de seguimiento que el cliente abre desde el celular.
+                {TALLER} promete soluciones confiables. GestoCar le suma lo que falta para mostrarlo: cada vehículo con su orden, su presupuesto, su historial y un link de seguimiento que el cliente abre desde el celular.
               </p>
               <a href="#probar" className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#1F6FFF] px-6 py-3 text-base font-bold text-white transition-colors hover:bg-[#3b82ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                 Pruebe una orden <ArrowDown className="h-4 w-4" aria-hidden="true" />
@@ -468,7 +468,7 @@ export default function SPTallerMecanico() {
       </main>
 
       <footer className="border-t border-[#cfd8ea] px-4 py-8 text-center text-sm text-[#55627a]">
-        Propuesta de GestorCar preparada para {TALLER}, Alem 170, Paraná. Las fotos son de su taller (con las patentes tapadas); las patentes, importes y mensajes de los ejemplos son inventados.
+        Propuesta de GestoCar preparada para {TALLER}, Alem 170, Paraná. Las fotos son de su taller (con las patentes tapadas); las patentes, importes y mensajes de los ejemplos son inventados.
       </footer>
     </div>
   );

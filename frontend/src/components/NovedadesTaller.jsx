@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ImagePlus, Trash2, Loader2 } from "lucide-react";
 import { apiFetch } from "../api/client";
+import Cargando from "./Cargando";
 
 const MAX = 8;
 
@@ -96,7 +97,7 @@ export default function NovedadesTaller() {
       {lleno && <p className="font-bold text-amber-800">Ya tenés {MAX}. Borrá alguna para subir otra.</p>}
 
       {items === null ? (
-        <p className="font-semibold text-stone-500">Cargando...</p>
+        <p className="font-semibold text-stone-500"><Cargando /></p>
       ) : items.length === 0 ? (
         <p className="font-semibold text-stone-500">Todavía no subiste ninguna.</p>
       ) : (

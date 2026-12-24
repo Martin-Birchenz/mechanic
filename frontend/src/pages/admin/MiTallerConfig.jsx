@@ -16,6 +16,7 @@ import {
   MessageCircle,
   FileCheck2,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 export default function MiTallerConfig() {
   const { user } = useAuth();
@@ -208,7 +209,7 @@ export default function MiTallerConfig() {
         <div className="bg-white border border-stone-300 rounded-xl p-5 shadow-xs">
           {loading ? (
             <p className="text-xs font-bold text-stone-500">
-              Cargando configuración...
+              <Cargando texto="Cargando configuración..." />
             </p>
           ) : (
             <form onSubmit={handleGuardar} className="space-y-5 text-xs">

@@ -3,6 +3,7 @@ import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import PagarConMercadoPago from "../../components/PagarConMercadoPago";
 import { dinero, fechaCorta } from "../../lib/imprimir";
+import Cargando from "../../components/Cargando";
 
 const ESTADOS = {
   AL_DIA: { t: "Al día", c: "bg-emerald-100 text-emerald-800" },
@@ -62,7 +63,7 @@ export default function MiAbono() {
 
         <section aria-label="Pagos registrados" className="bg-white border border-stone-300 rounded-xl overflow-hidden">
           <h2 className="px-4 py-3 border-b border-stone-200 font-black text-sm">Pagos registrados</h2>
-          {pagos === null ? <p className="p-5 text-sm font-semibold text-stone-500">Cargando…</p>
+          {pagos === null ? <p className="p-5 text-sm font-semibold text-stone-500"><Cargando /></p>
             : pagos.length === 0 ? <p className="p-5 text-sm font-semibold text-stone-500">Todavía no hay pagos registrados.</p>
             : (
               <ul>

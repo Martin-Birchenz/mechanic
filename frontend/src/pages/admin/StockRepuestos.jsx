@@ -27,6 +27,7 @@ import {
 import BarraCodigo from "../../components/BarraCodigo";
 import ImprimirEtiquetas from "../../components/ImprimirEtiquetas";
 import { codigoParaEtiqueta } from "../../lib/etiquetas";
+import Cargando from "../../components/Cargando";
 
 const TIPOS_CATALOGO = [
   { value: "REPUESTO", label: "Repuesto" },
@@ -955,7 +956,7 @@ export default function StockRepuestos() {
         <div className="bg-white border border-stone-300 rounded-xl shadow-xs overflow-hidden">
           {loading ? (
             <div className="p-8 text-center text-xs font-bold text-stone-500">
-              Cargando catálogo...
+              <Cargando texto="Cargando catálogo..." />
             </div>
           ) : itemsFiltrados.length === 0 ? (
             <div className="p-10 text-center">

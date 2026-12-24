@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import AdminNavbar from "../../components/AdminNavbar";
 import { apiFetch, descargarArchivo } from "../../api/client";
+import Cargando from "../../components/Cargando";
 
 const LETRA = { 1: "A", 6: "B", 11: "C", 3: "A", 8: "B", 13: "C" };
 const DOC = { 80: "CUIT", 86: "CUIL", 96: "DNI", 99: "" };
@@ -91,7 +92,7 @@ export default function Facturas() {
         {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-lg border p-3 text-sm font-bold ${msg.ok ? "bg-emerald-50 border-emerald-300 text-emerald-900" : "bg-red-50 border-red-300 text-red-800"}`}>{msg.texto}</p>}
 
         {filas === null ? (
-          <p className="p-6 text-center font-bold text-stone-500">Cargando...</p>
+          <p className="p-6 text-center font-bold text-stone-500"><Cargando /></p>
         ) : filas.length === 0 ? (
           <div className="border-2 border-dashed border-stone-300 rounded-xl p-8 text-center">
             <FileText className="w-8 h-8 mx-auto text-stone-400" />

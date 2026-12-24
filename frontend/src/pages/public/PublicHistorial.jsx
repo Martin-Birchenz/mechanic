@@ -9,6 +9,7 @@ import {
   Printer,
   AlertCircle,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 export default function PublicHistorial() {
   const { slug, token } = useParams();
@@ -34,7 +35,7 @@ export default function PublicHistorial() {
   if (loading) {
     return (
       <div className="min-h-screen bg-stone-200 flex items-center justify-center font-bold text-stone-700 text-xs">
-        Cargando libreta de mantenimiento...
+        <Cargando texto="Cargando libreta de mantenimiento..." />
       </div>
     );
   }

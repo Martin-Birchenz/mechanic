@@ -21,6 +21,7 @@ import {
   AlertCircle,
   Barcode,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const ITEM_PRESUPUESTO_VACIO = {
   stock_item_id: null,
@@ -488,7 +489,7 @@ export default function Presupuestos() {
 
   const imprimirPresupuestoPDF = (p) => {
     const taller =
-      tallerInfo?.nombre || user?.taller_nombre || "GestorCar Taller Mecánico";
+      tallerInfo?.nombre || user?.taller_nombre || "GestoCar Taller Mecánico";
     const cuit = tallerInfo?.cuit ? `CUIT: ${tallerInfo.cuit}` : "";
     const condicionIva = tallerInfo?.condicion_iva
       ? String(tallerInfo.condicion_iva).replace(/_/g, " ")
@@ -702,7 +703,7 @@ export default function Presupuestos() {
 
         {loading ? (
           <p className="font-bold text-stone-600 py-8 text-center text-xs">
-            Cargando presupuestos...
+            <Cargando texto="Cargando presupuestos..." />
           </p>
         ) : presupuestosFiltrados.length === 0 ? (
           <div className="bg-white border-2 border-dashed border-stone-300 rounded-xl p-10 text-center">

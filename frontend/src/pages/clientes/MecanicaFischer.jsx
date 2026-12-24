@@ -12,7 +12,7 @@ import "@fontsource/ibm-plex-mono/latin-500";
 import "@fontsource/ibm-plex-mono/latin-700";
 
 // ---------------------------------------------------------------------------
-// Propuesta de GestorCar preparada para Mecánica Fischer (Maciá, Entre Ríos).
+// Propuesta de GestoCar preparada para Mecánica Fischer (Maciá, Entre Ríos).
 // Es una página 100% autónoma: no llama al servidor ni carga imágenes externas,
 // así funciona igual aunque el internet del lugar esté lento. Todos los datos de
 // los ejemplos (clientes, patentes, importes) son inventados.
@@ -376,7 +376,7 @@ export default function MecanicaFischer() {
 
   const linkContacto = useMemo(() => {
     if (!CONTACTO.whatsapp) return null;
-    const texto = `Hola ${CONTACTO.nombre}, vi la propuesta de GestorCar para ${TALLER} y quiero seguir hablando.`;
+    const texto = `Hola ${CONTACTO.nombre}, vi la propuesta de GestoCar para ${TALLER} y quiero seguir hablando.`;
     return `https://wa.me/${CONTACTO.whatsapp}?text=${encodeURIComponent(texto)}`;
   }, []);
 
@@ -410,7 +410,7 @@ export default function MecanicaFischer() {
                 Que su cliente sepa cómo va el auto sin tener que llamar.
               </h1>
               <p className="mt-6 max-w-lg text-lg leading-relaxed text-[#d3ddd5]">
-                {TALLER} ya trabaja ordenado. GestorCar le suma lo que falta: cada vehículo con su
+                {TALLER} ya trabaja ordenado. GestoCar le suma lo que falta: cada vehículo con su
                 orden, su historial y su link de seguimiento, y el stock del mostrador al día.
               </p>
               <a
@@ -551,7 +551,7 @@ export default function MecanicaFischer() {
       </main>
 
       <footer className="border-t border-[#c9d0c5] px-4 py-8 text-center text-sm text-[#5B665F]">
-        Propuesta de GestorCar preparada para {TALLER}, Maciá, Entre Ríos. Los datos de los ejemplos
+        Propuesta de GestoCar preparada para {TALLER}, Maciá, Entre Ríos. Los datos de los ejemplos
         son inventados.
       </footer>
     </div>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, BarChart3 } from "lucide-react";
+import { BarChart3 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
+import Cargando from "../../components/Cargando";
 
 const plata = (n) => `${Number(n) < 0 ? "-" : ""}$${Math.abs(Number(n || 0)).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
 const METODOS = { EFECTIVO: "Efectivo", TRANSFERENCIA: "Transferencia", TARJETA: "Tarjeta", MERCADO_PAGO: "Mercado Pago", OTRO: "Otro" };
@@ -72,7 +73,7 @@ export default function Estadisticas() {
         </div>
 
         {error && <p role="alert" className="text-sm font-bold text-red-700 bg-red-50 border border-red-300 rounded-lg px-3 py-2">{error}</p>}
-        {!d && !error && <p className="flex items-center gap-2 text-sm font-bold text-stone-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando...</p>}
+        {!d && !error && <p className="flex items-center gap-2 text-sm font-bold text-stone-500"><Cargando /></p>}
 
         {d && (
           <>

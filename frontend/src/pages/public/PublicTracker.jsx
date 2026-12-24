@@ -29,6 +29,7 @@ import {
   HelpCircle,
   History,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const ESTADOS_ORDEN = [
   { key: "INGRESADO", label: "Recibido" },
@@ -234,7 +235,7 @@ function PortalGenerico() {
             <Wrench className="w-5 h-5" />
           </div>
           <p className="text-xs font-extrabold text-stone-700">
-            Cargando portal del taller...
+            <Cargando texto="Cargando portal del taller..." />
           </p>
         </div>
       </div>
@@ -730,7 +731,7 @@ function PortalGenerico() {
         </p>
         <p className="mt-1 text-stone-400">
           Gestión y seguimiento digital impulsado por{" "}
-          <span className="text-amber-400 font-extrabold">GestorCar</span>
+          <span className="text-amber-400 font-extrabold">GestoCar</span>
         </p>
       </footer>
 

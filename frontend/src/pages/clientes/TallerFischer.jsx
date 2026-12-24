@@ -718,7 +718,7 @@ export default function TallerFischer({ demo = false }) {
             {NOMBRE}
             {taller?.direccion ? `, ${taller.direccion}` : ", Maciá, Entre Ríos"}
           </span>
-          <span>Seguimiento con GestorCar</span>
+          <span>Seguimiento con GestoCar</span>
         </div>
       </footer>
     </div>

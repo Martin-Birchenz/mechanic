@@ -62,6 +62,22 @@ const loginFailureLimiter = rateLimit({
   ),
 });
 
+// "Olvidé mi contraseña": 3 correos por hora a la misma cuenta desde el mismo lugar.
+const olvideLimiter = rateLimit({
+  ...comunes,
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${String(req.body?.email || "").trim().toLowerCase()}`,
+  message: respuesta429("Ya pediste varios enlaces. Revisá tu correo o probá de nuevo en una hora."),
+});
+
+const restablecerLimiter = rateLimit({
+  ...comunes,
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  message: respuesta429("Demasiados intentos. Probá de nuevo en 15 minutos."),
+});
+
 // Detalle por patente + 4 dígitos. Hay solo 10.000 combinaciones posibles, así que el
 // bloqueo es POR PATENTE (sin importar la IP): 5 fallos y esa patente queda bloqueada
 // 15 minutos para este método. Rotar de IP no sirve para saltearlo.
@@ -155,4 +171,6 @@ module.exports = {
   publicLimiter,
   loginIpLimiter,
   loginFailureLimiter,
+  olvideLimiter,
+  restablecerLimiter,
 };

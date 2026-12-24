@@ -29,6 +29,7 @@ import {
   Download,
   Link2,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const ESTADOS = [
   { value: "INGRESADO", label: "1. Ingresado" },
@@ -574,7 +575,7 @@ export default function OrdenesTrabajo() {
     }
 
     const tallerNombre =
-      tallerInfo?.nombre || user?.taller_nombre || "GestorCar Taller Mecánico";
+      tallerInfo?.nombre || user?.taller_nombre || "GestoCar Taller Mecánico";
     const cuit = tallerInfo?.cuit ? `CUIT: ${tallerInfo.cuit}` : "";
     const direccion = tallerInfo?.direccion || "";
     const telefono = tallerInfo?.telefono || "";
@@ -730,7 +731,7 @@ export default function OrdenesTrabajo() {
           </div>
 
           <p style="font-size:10px; color:#6b7280; text-align:center; margin-top:16px;">
-            Emitido por GestorCar · Conserve este comprobante para el retiro de su unidad.
+            Emitido por GestoCar · Conserve este comprobante para el retiro de su unidad.
           </p>
 
           ${hojaFotosHtml}
@@ -954,7 +955,7 @@ export default function OrdenesTrabajo() {
 
         {loading ? (
           <div className="text-center py-10 text-xs font-bold text-stone-600">
-            Cargando órdenes en taller...
+            <Cargando texto="Cargando órdenes en taller..." />
           </div>
         ) : ordenesFiltradas.length === 0 ? (
           <div className="text-center py-12 bg-white rounded-xl border-2 border-dashed border-stone-300 p-6">

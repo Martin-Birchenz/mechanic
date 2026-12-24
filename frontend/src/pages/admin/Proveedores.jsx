@@ -8,6 +8,7 @@ import FormularioCompra from "../../components/FormularioCompra";
 import { fechaCorta, nombreMetodo } from "../../lib/imprimir";
 import { comprasPendientes, estadoVencimiento, hoyISO } from "../../lib/vencimientos";
 import { Truck, Plus, Search, AlertCircle, CheckCircle2, ChevronLeft, ClipboardList, ShoppingCart, Wallet, IdCard } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const pesos = (n) => `$${Number(n || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`;
 const mismo = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -146,7 +147,7 @@ export default function Proveedores() {
         {aviso && <div role="status" className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs font-bold flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {aviso}</div>}
 
         {cargando ? (
-          <p className="text-xs font-bold text-stone-500">Cargando...</p>
+          <p className="text-xs font-bold text-stone-500"><Cargando /></p>
         ) : (
           <>
             {lineasSinProveedor > 0 && (
@@ -481,7 +482,7 @@ function TabLista({ proveedor, lineas, resumen, sinCosto, onCambio }) {
           </div>
           {fallo && <p role="alert" className="text-xs font-bold text-red-700">{fallo}</p>}
           {cargando ? (
-            <p className="text-xs font-bold text-stone-500">Cargando la lista...</p>
+            <p className="text-xs font-bold text-stone-500"><Cargando texto="Cargando la lista..." /></p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">

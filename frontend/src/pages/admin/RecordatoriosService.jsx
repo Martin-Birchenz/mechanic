@@ -16,6 +16,7 @@ import {
   Trash2,
   Barcode,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 function parsearNumero(valor) {
   if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
@@ -440,7 +441,7 @@ export default function RecordatoriosService() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
           {loading ? (
             <p className="text-stone-600 font-bold">
-              Cargando recordatorios...
+              <Cargando texto="Cargando recordatorios..." />
             </p>
           ) : listaFiltrada.length === 0 ? (
             <div className="col-span-full bg-white border-2 border-dashed border-stone-300 rounded-xl p-8 text-center">

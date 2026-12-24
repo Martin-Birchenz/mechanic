@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import ImportarLista from "../../components/ImportarLista";
 import { ClipboardList, Link2, Unlink, Search, AlertCircle, X, Wand2, AlertTriangle } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const pesos = (n) => `$${Math.round(Number(n || 0)).toLocaleString("es-AR")}`;
 const IVA = 1.21;
@@ -188,7 +189,7 @@ export default function ListaProveedores() {
         {aviso && <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs font-bold">{aviso}</div>}
 
         {cargando ? (
-          <p className="text-xs font-bold text-stone-500">Cargando...</p>
+          <p className="text-xs font-bold text-stone-500"><Cargando /></p>
         ) : (
           <>
             <ImportarLista onListo={cargar} />

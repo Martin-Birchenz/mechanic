@@ -20,9 +20,10 @@ import {
   ScanSearch,
 } from "lucide-react";
 
+import { EMAIL_CONTACTO } from "../../lib/contacto";
+
 const WHATSAPP_NUM = "5491176850348";
 const WHATSAPP_DISPLAY = "+54 9 11 7685-0348";
-const EMAIL_CONTACTO = "birchenzmartin@gmail.com";
 const IG_USUARIO = "@birchenz_martin_";
 const MARCA_DEV = "MB Software";
 
@@ -145,7 +146,7 @@ export default function LandingComercial() {
       `Hola Martín, soy ${form.nombre.trim()} del taller "${form.taller.trim()}"${
         form.ciudad.trim() ? ` (${form.ciudad.trim()})` : ""
       }.`,
-      "Quisiera solicitar una demostración de GestorCar.",
+      "Quisiera solicitar una demostración de GestoCar.",
       form.mensaje.trim() ? `Consulta: ${form.mensaje.trim()}` : "",
     ]
       .filter(Boolean)
@@ -350,7 +351,7 @@ export default function LandingComercial() {
               </div>
               <a
                 href={buildWaLink(
-                  "Hola Martín, quiero ver una demostración en vivo de GestorCar para mi taller.",
+                  "Hola Martín, quiero ver una demostración en vivo de GestoCar para mi taller.",
                 )}
                 target="_blank"
                 rel="noreferrer"
@@ -555,7 +556,7 @@ export default function LandingComercial() {
           {/* Beneficios clave */}
           <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 sm:p-8 shadow-sm">
             <h3 className="text-lg font-black text-stone-900 mb-4">
-              Lo que ganás usando GestorCar
+              Lo que ganás usando GestoCar
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs sm:text-sm font-bold text-stone-800">
               {[
@@ -653,7 +654,7 @@ export default function LandingComercial() {
                 <ShieldCheck className="w-6 h-6 text-stone-950" />
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
-                Probá GestorCar con una demostración práctica
+                Probá GestoCar con una demostración práctica
               </h2>
               <p className="text-sm sm:text-base font-semibold text-stone-600 leading-relaxed">
                 Coordinamos una muestra rápida para revisar cómo se adapta a tu
@@ -663,7 +664,7 @@ export default function LandingComercial() {
               <div className="pt-2 flex flex-wrap gap-3">
                 <a
                   href={buildWaLink(
-                    "Hola Martín, quiero solicitar una demostración de GestorCar.",
+                    "Hola Martín, quiero solicitar una demostración de GestoCar.",
                   )}
                   target="_blank"
                   rel="noreferrer"
@@ -773,7 +774,7 @@ export default function LandingComercial() {
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
           <div className="space-y-1">
             <p className="font-black text-white text-sm">
-              {MARCA_DEV} · GestorCar
+              {MARCA_DEV} · GestoCar
             </p>
             <p className="text-stone-400">
               {EMAIL_CONTACTO} · WhatsApp: {WHATSAPP_DISPLAY} · Instagram:{" "}
@@ -792,6 +793,12 @@ export default function LandingComercial() {
             </a>
             <Link to="/login" className="hover:text-amber-400 transition">
               Acceso al sistema
+            </Link>
+            <Link to="/terminos" className="hover:text-amber-400 transition">
+              Términos
+            </Link>
+            <Link to="/privacidad" className="hover:text-amber-400 transition">
+              Privacidad
             </Link>
           </div>
         </div>

@@ -18,6 +18,7 @@ import {
   Barcode,
   Trash2,
 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 const CTA_CTE_STORAGE_KEY = "gestorcar_ctacte_movimientos_v1";
 
@@ -626,7 +627,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
 
         {loading ? (
           <p className="text-center font-bold text-stone-500 py-8 text-xs">
-            Cargando información...
+            <Cargando texto="Cargando información..." />
           </p>
         ) : tab === "COMPRAS" ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">

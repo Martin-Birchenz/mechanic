@@ -3,6 +3,7 @@ import { apiFetch } from "../../api/client";
 import AdminNavbar from "../../components/AdminNavbar";
 import { fechaCorta } from "../../lib/imprimir";
 import { RotateCcw, Trash2 } from "lucide-react";
+import Cargando from "../../components/Cargando";
 
 export default function Papelera() {
   const [items, setItems] = useState(null);
@@ -37,7 +38,7 @@ export default function Papelera() {
         {aviso && <p role="status" className="bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold text-sm rounded-lg px-3 py-2">{aviso}</p>}
         {error && <p role="alert" className="bg-red-50 border border-red-300 text-red-900 font-bold text-sm rounded-lg px-3 py-2">{error}</p>}
         <div className="bg-white border border-stone-300 rounded-xl overflow-hidden">
-          {items === null ? <p className="p-6 text-sm font-semibold text-stone-500">Cargando…</p>
+          {items === null ? <p className="p-6 text-sm font-semibold text-stone-500"><Cargando /></p>
             : items.length === 0 ? <p className="p-6 text-sm font-semibold text-stone-500">La papelera está vacía.</p>
             : (
               <ul>
