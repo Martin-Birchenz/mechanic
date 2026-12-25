@@ -1,23 +1,20 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Wrench,
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
   ClipboardList,
   FileText,
-  DollarSign,
-  Package,
-  CalendarClock,
-  Globe,
-  Bot,
   MessageCircle,
-  CheckCircle2,
-  ArrowRight,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
+  Package,
+  Receipt,
   Send,
-  LayoutGrid,
-  ScanSearch,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  Wallet,
+  Wrench,
 } from "lucide-react";
 
 import { EMAIL_CONTACTO } from "../../lib/contacto";
@@ -32,94 +29,96 @@ const buildWaLink = (texto) =>
 
 const PROBLEMAS = [
   {
-    titulo: "Llamadas constantes para saber cómo viene el auto",
+    titulo: "“¿Ya está mi auto?” diez veces por día",
     detalle:
-      "Cada cliente tiene un portal por patente y aviso por WhatsApp al pasar a Listo, reduciendo interrupciones en el taller.",
+      "Cada cliente mira el estado de su auto desde el celular con un enlace. Y cuando está listo, el mensaje de WhatsApp ya sale escrito.",
   },
   {
-    titulo: "Presupuestos que quedan en el aire o se cobran tarde",
+    titulo: "Presupuestos que quedan en el aire",
     detalle:
-      "Cotizá mano de obra y repuestos estimados sin tocar el stock y pasalos a Orden de Trabajo en un clic cuando aprueben.",
+      "Se lo mandás por WhatsApp, el cliente lo acepta desde el celular y con un toque lo pasás a trabajo. Sin escribir nada dos veces.",
   },
   {
-    titulo: "Señas, gastos y vencimientos anotados en papeles sueltos",
+    titulo: "Trabajás todo el mes y no sabés cuánto quedó",
     detalle:
-      "Registrá señas, cobros y egresos en la caja diaria y agendá próximos services con recordatorio listo para enviar.",
+      "Caja del día, gastos, lo que te deben y la ganancia del mes después de repuestos y gastos fijos.",
   },
+];
+
+const PASOS = [
+  ["Recibís el auto", "Ponés la patente y qué le pasa. Si ya vino antes, aparecen el dueño y su historial."],
+  ["Presupuestás", "Mano de obra y repuestos con tus precios. El cliente responde desde su celular."],
+  ["Lo trabajás", "Cargás repuestos y fotos, y el stock se descuenta solo."],
+  ["Cobrás", "Efectivo, transferencia, tarjeta o Mercado Pago, con seña y saldo a la vista."],
+  ["Facturás", "Factura electrónica de ARCA desde la misma orden."],
+  ["Vuelve", "Queda agendado el próximo service para avisarle a tiempo."],
+];
+
+const PANTALLAS = [
+  { id: "tablero", titulo: "Autos del taller", texto: "Qué auto está en cada etapa, cuáles están listos y quién te debe." },
+  { id: "presupuestos", titulo: "Presupuestos", texto: "Los que esperan respuesta y los que el cliente ya aceptó." },
+  { id: "stock", titulo: "Stock", texto: "Qué falta reponer, códigos de barras y el aceite del tambor en litros." },
+  { id: "caja", titulo: "Caja", texto: "Lo que entró y salió hoy, separado en efectivo, banco y Mercado Pago." },
+  { id: "estadisticas", titulo: "Ganancias", texto: "Lo vendido, lo gastado y lo que quedó en el mes." },
 ];
 
 const FUNCIONALIDADES = [
   {
     icon: ClipboardList,
-    nombre: "Tablero de Órdenes de Trabajo",
-    desc: "Seguimiento por estados desde el ingreso hasta la entrega, con mano de obra, repuestos, señas y saldo pendiente.",
-    beneficio:
-      "Sabés al instante qué auto está en cada etapa y cuánto falta cobrar.",
+    nombre: "Trabajos y fichas",
+    items: ["Órdenes por estado, con fotos", "Historial completo por patente", "Comprobante en PDF", "Mecánico a cargo de cada trabajo"],
   },
   {
     icon: FileText,
-    nombre: "Presupuestos Previos en 1 Clic",
-    desc: "Armá presupuestos con validez en días, imprimilos o mandalos por WhatsApp y convertilos a O.T. al aprobarse.",
-    beneficio:
-      "Cero reescritura de datos cuando el cliente confirma el arreglo.",
+    nombre: "Presupuestos",
+    items: ["Aceptados desde el celular del cliente", "Paquetes de trabajos frecuentes", "Pasan a orden con un toque"],
   },
   {
-    icon: DollarSign,
-    nombre: "Caja Diaria, Señas y Métricas",
-    desc: "Control de ingresos del día, efectivo en caja, egresos operativos y balance neto mensual del taller.",
-    beneficio:
-      "Claridad real entre lo que entra, lo que se gasta y lo que queda.",
+    icon: Receipt,
+    nombre: "Facturación ARCA",
+    items: ["Factura electrónica con CAE", "Notas de crédito", "Planilla del mes para el contador"],
+  },
+  {
+    icon: Wallet,
+    nombre: "Caja y cobros",
+    items: ["Caja diaria con arqueo", "Cobro con tu Mercado Pago", "Cuentas corrientes de clientes", "Gastos fijos y ganancia real"],
   },
   {
     icon: Package,
-    nombre: "Stock de Repuestos y Fichas de Autos",
-    desc: "Inventario con alertas de stock mínimo, historial clínico por patente, PDF limpio y enlace público de historial.",
-    beneficio:
-      "Evitá quedarte sin insumos clave y entregá historial ordenado al cliente.",
+    nombre: "Stock y proveedores",
+    items: ["Código de barras y etiquetas", "Aviso de lo que falta reponer", "Comparación de precios entre proveedores", "Aceites y gases por litro o kilo"],
   },
   {
-    icon: CalendarClock,
-    nombre: "Próximo Service y Portal Público",
-    desc: "Agenda de mantenimientos futuros con aviso por WhatsApp y página pública configurada por el taller.",
-    beneficio:
-      "Fidelizá clientes y mostrá horarios, ubicación y servicios en un link.",
-  },
-  {
-    icon: Bot,
-    nombre: "Chatbot IA en WhatsApp (Opcional)",
-    desc: "Asistente conversacional conectado al WhatsApp del taller para responder consultas frecuentes y estados por patente.",
-    beneficio: "Atención continua sin frenar el trabajo de los mecánicos.",
+    icon: Users,
+    nombre: "Tu equipo",
+    items: ["Usuarios para administración y mecánicos", "Adelantos, premios y comisiones", "Registro de quién hizo cada cambio"],
   },
 ];
 
 const FAQS = [
   {
-    q: "¿Cómo funciona?",
-    a: "Cada taller opera en su propio espacio en la nube desde navegador en PC o celular, con tablero de órdenes, presupuestos, caja, stock, recordatorios y portal público por patente.",
+    q: "¿Tengo que instalar algo?",
+    a: "No. Se usa desde el navegador en la computadora, la tablet o el celular. En el teléfono lo podés agregar a la pantalla de inicio como una app.",
   },
   {
-    q: "¿Qué necesito para comenzar?",
-    a: "Solo conexión a internet, un dispositivo (celular, tablet o computadora) y los datos básicos de tu taller para configurar el panel y el portal.",
+    q: "No me llevo bien con la computadora, ¿es difícil?",
+    a: "Para empezar alcanza con la patente y qué le pasa al auto. Cada pantalla tiene un botón “Paso a paso” que explica qué hacer, y hay un asistente para preguntarle.",
   },
   {
-    q: "¿Puedo acceder desde el celular?",
-    a: "Sí. Las vistas de administración, caja, presupuestos, órdenes y portal público están adaptadas para usarse desde el teléfono en el día a día.",
+    q: "Tengo mis datos en Excel, ¿los puedo pasar?",
+    a: "Sí. Clientes, proveedores, stock y listas de precios se importan desde una planilla. Te acompañamos en la primera carga.",
   },
   {
-    q: "¿Cómo se implementa?",
-    a: "Creamos el entorno de tu taller, configuramos datos y servicios iniciales, y te acompañamos en la puesta en marcha para que empieces a cargar autos sin fricciones.",
+    q: "¿Qué necesito para facturar con ARCA?",
+    a: "Tu CUIT con clave fiscal, un punto de venta para factura electrónica y autorizar a MB Software desde la página de ARCA. El sistema te guía paso a paso.",
   },
   {
-    q: "¿Qué soporte ofrecen?",
-    a: "Soporte directo por WhatsApp y correo con MB Software para resolver dudas, incidencias de uso y ajustes de configuración del taller.",
+    q: "¿Otros talleres pueden ver mis datos?",
+    a: "No. Cada taller tiene su propio espacio y sus propios usuarios. Los mecánicos no entran a la caja ni a la facturación.",
   },
   {
     q: "¿Cuánto cuesta?",
-    a: "Varía según el tamaño del taller, la implementación inicial y si sumás adicionales como Chatbot IA en WhatsApp, dominio propio o módulos a medida. Se cotiza de forma clara antes de arrancar.",
-  },
-  {
-    q: "¿Puedo solicitar una demostración?",
-    a: "Sí. Podés pedir una demo guiada por WhatsApp o desde el formulario de esta página para ver el sistema en funcionamiento.",
+    a: "Depende del tamaño del taller y de lo que quieras sumar. Te pasamos el precio claro antes de empezar.",
   },
 ];
 
@@ -131,6 +130,7 @@ export default function LandingComercial() {
     mensaje: "",
   });
   const [enviadoMsg, setEnviadoMsg] = useState(null);
+  const [pantalla, setPantalla] = useState(PANTALLAS[0]);
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
@@ -165,13 +165,13 @@ export default function LandingComercial() {
       {/* Navbar superior comercial */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b-2 border-stone-300">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <Link to="/promo" className="flex items-center gap-2.5 min-w-0">
+          <Link to="/" className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center shadow-xs shrink-0">
               <Wrench className="w-5 h-5 text-stone-950" />
             </div>
             <div className="truncate">
               <span className="font-black text-stone-900 tracking-tight text-base block leading-none">
-                Gestor<span className="text-amber-600">Car</span>
+                Gesto<span className="text-amber-600">Car</span>
               </span>
               <span className="text-[11px] font-bold text-stone-500 block">
                 {MARCA_DEV}
@@ -184,10 +184,7 @@ export default function LandingComercial() {
               Funciones
             </a>
             <a href="#demo" className="hover:text-amber-700 transition">
-              Vista previa
-            </a>
-            <a href="#modalidades" className="hover:text-amber-700 transition">
-              Modalidades
+              Cómo se ve
             </a>
             <a href="#faq" className="hover:text-amber-700 transition">
               Preguntas
@@ -197,15 +194,15 @@ export default function LandingComercial() {
           <div className="flex items-center gap-2">
             <Link
               to="/login"
-              className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-xl border-2 border-stone-300 bg-stone-100 hover:bg-stone-200 text-xs font-extrabold text-stone-900 transition"
+              className="inline-flex items-center px-3 sm:px-3.5 py-2 rounded-xl border-2 border-stone-300 bg-stone-100 hover:bg-stone-200 text-xs font-extrabold text-stone-900 transition"
             >
               Ingresar
             </Link>
             <a
               href="#contacto-demo"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-extrabold transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-extrabold transition shadow-xs"
             >
-              Solicitar una demostración
+              Pedir demo
             </a>
           </div>
         </div>
@@ -218,17 +215,17 @@ export default function LandingComercial() {
             <div className="lg:col-span-7 space-y-5">
               <div className="inline-flex items-center gap-2 bg-amber-100 border border-amber-400 text-stone-900 px-3 py-1 rounded-full text-xs font-extrabold">
                 <Sparkles className="w-3.5 h-3.5 text-amber-700" />
-                Software de gestión para talleres mecánicos
+                Para talleres mecánicos
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-black text-stone-900 tracking-tight leading-[1.08]">
-                Ordená tu taller, presupuestos y caja desde un solo lugar
+                Tu taller ordenado, desde que entra el auto hasta que cobrás
               </h1>
 
               <p className="text-base sm:text-lg font-semibold text-stone-600 leading-relaxed">
-                Dejá atrás los papeles sueltos y las consultas repetidas por
-                teléfono: controlá órdenes de trabajo, señas, stock y próximos
-                services, y dale a cada cliente seguimiento por patente.
+                Trabajos, presupuestos, stock, caja y factura electrónica en un
+                solo lugar. Desde la oficina o desde el celular, al lado del
+                auto.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -236,69 +233,33 @@ export default function LandingComercial() {
                   href="#contacto-demo"
                   className="inline-flex items-center gap-2 bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-sm px-6 py-3.5 rounded-xl transition shadow-md"
                 >
-                  Solicitar una demostración
+                  Pedir una demostración
                   <ArrowRight className="w-4 h-4" />
                 </a>
                 <a
                   href="#demo"
                   className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 border-2 border-stone-900 text-stone-950 font-extrabold text-sm px-5 py-3 rounded-xl transition"
                 >
-                  Ver cómo funciona
+                  Ver cómo es
                 </a>
               </div>
             </div>
 
-            {/* Mockup realista del panel */}
-            <div className="lg:col-span-5">
-              <div className="bg-stone-100 border-2 border-stone-300 rounded-2xl p-4 shadow-inner space-y-3">
-                <div className="flex items-center justify-between border-b border-stone-300 pb-2.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-stone-700">
-                    Tablero del Taller · Hoy
-                  </span>
-                  <span className="text-[11px] font-extrabold bg-amber-500 border border-stone-900 text-stone-950 px-2.5 py-0.5 rounded-md">
-                    Multi-taller
-                  </span>
-                </div>
-
-                <div className="bg-white border-2 border-stone-300 rounded-xl p-3.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-black bg-stone-900 text-white px-2.5 py-0.5 rounded">
-                      AB318CD
-                    </span>
-                    <span className="text-[11px] font-extrabold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
-                      En reparación
-                    </span>
-                  </div>
-                  <p className="text-xs font-extrabold text-stone-900">
-                    Service completo + pastillas delanteras
-                  </p>
-                  <div className="flex justify-between text-[11px] font-bold text-stone-600 pt-1 border-t border-stone-100">
-                    <span>Seña cobrada</span>
-                    <span className="font-mono text-stone-900">
-                      Saldo al día
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="bg-white border-2 border-stone-300 rounded-xl p-3">
-                    <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                      Presupuestos
-                    </span>
-                    <span className="text-xs font-black text-stone-900">
-                      1 clic a Orden
-                    </span>
-                  </div>
-                  <div className="bg-white border-2 border-stone-300 rounded-xl p-3">
-                    <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                      Portal Cliente
-                    </span>
-                    <span className="text-xs font-black text-stone-900">
-                      Estado por patente
-                    </span>
-                  </div>
-                </div>
-              </div>
+            <div className="lg:col-span-5 relative">
+              <img
+                src="/landing/tablero.webp"
+                alt="Pantalla de GestoCar con los autos del taller, su estado y el saldo de cada uno"
+                width="1360"
+                height="850"
+                className="w-full rounded-xl border-2 border-stone-300 shadow-lg"
+              />
+              <img
+                src="/landing/recibir-celular.webp"
+                alt="Pantalla para recibir un auto desde el celular"
+                width="390"
+                height="844"
+                className="hidden sm:block absolute -bottom-6 -left-4 w-28 rounded-xl border-4 border-stone-900 shadow-xl"
+              />
             </div>
           </div>
         </section>
@@ -307,10 +268,10 @@ export default function LandingComercial() {
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-14">
           <div className="mb-6">
             <h2 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
-              Problemas reales del taller, resueltos en el día a día
+              Lo que se termina
             </h2>
             <p className="text-sm sm:text-base font-semibold text-stone-600 mt-1">
-              Pensado para el ritmo de trabajo de un taller mecánico.
+              Los tres problemas de todos los días en un taller.
             </p>
           </div>
 
@@ -336,287 +297,112 @@ export default function LandingComercial() {
           </div>
         </section>
 
-        {/* C. Vista previa del sistema (Tablero de trabajos y Detalle de un trabajo) */}
-        <section id="demo" className="max-w-6xl mx-auto px-4 sm:px-6 pb-14">
-          <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-2xl font-black text-stone-900 tracking-tight">
-                  Así se ve el trabajo diario en el sistema
-                </h2>
-                <p className="text-sm font-semibold text-stone-600 mt-1">
-                  Tablero operativo de órdenes en curso y ficha detallada de un
-                  trabajo con cobros y seguimiento.
-                </p>
-              </div>
-              <a
-                href={buildWaLink(
-                  "Hola Martín, quiero ver una demostración en vivo de GestoCar para mi taller.",
-                )}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl self-start sm:self-auto"
+        {/* C. Recorrido de un auto */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-14">
+          <h2 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight mb-6">
+            Un auto, de punta a punta
+          </h2>
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {PASOS.map(([titulo, detalle], i) => (
+              <li
+                key={titulo}
+                className="bg-white border-2 border-stone-300 rounded-2xl p-5 flex gap-4"
               >
-                <MessageCircle className="w-4 h-4 text-amber-400" />
-                Pedir demo por WhatsApp
-              </a>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Vista 1: Tablero de trabajos */}
-              <div className="bg-stone-100 border-2 border-stone-300 rounded-2xl overflow-hidden flex flex-col">
-                <div className="bg-stone-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
-                  <span className="font-black flex items-center gap-1.5">
-                    <LayoutGrid className="w-4 h-4 text-amber-400" />
-                    Tablero de trabajos
-                  </span>
-                  <span className="bg-amber-500 text-stone-950 font-black px-2 py-0.5 rounded text-[10px]">
-                    VISTA OPERATIVA
-                  </span>
-                </div>
-
-                <div className="p-4 space-y-2.5 text-xs">
-                  <div className="bg-white border border-stone-300 rounded-xl p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded">
-                          AE412KL
-                        </span>
-                        <span className="font-extrabold text-stone-900">
-                          Cronos 1.3
-                        </span>
-                      </div>
-                      <p className="text-stone-600 font-medium mt-1">
-                        Cambio correa + bomba de agua
-                      </p>
-                    </div>
-                    <span className="bg-blue-100 text-blue-900 border border-blue-300 font-extrabold px-2.5 py-1 rounded-lg whitespace-nowrap">
-                      En reparación
-                    </span>
-                  </div>
-
-                  <div className="bg-white border border-stone-300 rounded-xl p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded">
-                          AD809MP
-                        </span>
-                        <span className="font-extrabold text-stone-900">
-                          Hilux SRV
-                        </span>
-                      </div>
-                      <p className="text-stone-600 font-medium mt-1">
-                        Service 10.000 km + filtros
-                      </p>
-                    </div>
-                    <span className="bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold px-2.5 py-1 rounded-lg whitespace-nowrap">
-                      Listo
-                    </span>
-                  </div>
-
-                  <div className="bg-white border border-stone-300 rounded-xl p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-black bg-stone-900 text-white px-2 py-0.5 rounded">
-                          AC551RT
-                        </span>
-                        <span className="font-extrabold text-stone-900">
-                          Gol Trend
-                        </span>
-                      </div>
-                      <p className="text-stone-600 font-medium mt-1">
-                        Tren delantero y pastillas
-                      </p>
-                    </div>
-                    <span className="bg-amber-100 text-amber-950 border border-amber-300 font-extrabold px-2.5 py-1 rounded-lg whitespace-nowrap">
-                      Presupuesto
-                    </span>
-                  </div>
-                </div>
-
-                <div className="px-4 pb-4 mt-auto">
-                  <p className="text-xs font-medium text-stone-600">
-                    Estados claros, patente visible y control rápido de cada
-                    unidad en el taller.
+                <span className="w-9 h-9 shrink-0 rounded-full bg-amber-500 border-2 border-stone-900 text-stone-950 font-black flex items-center justify-center">
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="text-base font-black text-stone-900">
+                    {titulo}
+                  </h3>
+                  <p className="text-sm font-medium text-stone-600 leading-relaxed mt-1">
+                    {detalle}
                   </p>
                 </div>
-              </div>
-
-              {/* Vista 2: Detalle de un trabajo */}
-              <div className="bg-stone-100 border-2 border-stone-300 rounded-2xl overflow-hidden flex flex-col">
-                <div className="bg-stone-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
-                  <span className="font-black flex items-center gap-1.5">
-                    <ScanSearch className="w-4 h-4 text-amber-400" />
-                    Detalle de un trabajo · O.T. #104
-                  </span>
-                  <span className="font-mono bg-white text-stone-900 font-black px-2 py-0.5 rounded text-[11px]">
-                    AE412KL
-                  </span>
-                </div>
-
-                <div className="p-4 space-y-3 text-xs">
-                  <div className="bg-white border border-stone-300 rounded-xl p-3 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-black text-stone-900">
-                        Cliente: Diego Albornoz
-                      </span>
-                      <span className="font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
-                        En reparación
-                      </span>
-                    </div>
-                    <p className="text-stone-600 font-medium">
-                      Falla / pedido: Ruido en distribución y control general.
-                    </p>
-                  </div>
-
-                  <div className="bg-white border border-stone-300 rounded-xl p-3 divide-y divide-stone-100">
-                    <div className="pb-2 flex justify-between font-bold text-stone-800">
-                      <span>1x Kit distribución + 1x Bomba agua</span>
-                      <span className="font-mono">$145.000</span>
-                    </div>
-                    <div className="pt-2 flex justify-between font-bold text-stone-800">
-                      <span>Mano de obra mecánica</span>
-                      <span className="font-mono">$85.000</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="bg-white border border-stone-300 rounded-xl p-2.5">
-                      <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                        Seña / Pagado
-                      </span>
-                      <span className="font-mono font-black text-sm text-stone-900">
-                        $100.000
-                      </span>
-                    </div>
-                    <div className="bg-stone-900 text-white rounded-xl p-2.5">
-                      <span className="text-[10px] font-extrabold uppercase text-amber-400 block">
-                        Saldo pendiente
-                      </span>
-                      <span className="font-mono font-black text-sm">
-                        $130.000
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="px-4 pb-4 mt-auto">
-                  <p className="text-xs font-medium text-stone-600">
-                    Detalle de repuestos y mano de obra, pagos registrados,
-                    comprobante y seguimiento por patente.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* D y E. Funcionalidades principales y beneficios */}
-        <section
-          id="funciones"
-          className="max-w-6xl mx-auto px-4 sm:px-6 pb-14 space-y-8"
-        >
-          <div>
+        {/* D. Pantallas reales */}
+        <section id="demo" className="max-w-6xl mx-auto px-4 sm:px-6 pb-14">
+          <div className="bg-white border-2 border-stone-300 rounded-2xl p-5 sm:p-8 shadow-sm">
             <h2 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
-              Funcionalidades principales
+              Así se ve
             </h2>
-            <p className="text-sm sm:text-base font-semibold text-stone-600 mt-1">
-              Herramientas concretas para el trabajo diario y el control del
-              negocio.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {FUNCIONALIDADES.map((f) => {
-              const Icon = f.icon;
-              return (
-                <div
-                  key={f.nombre}
-                  className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm flex flex-col justify-between space-y-4"
+            <div className="flex flex-wrap gap-2 mt-4">
+              {PANTALLAS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={pantalla.id === p.id}
+                  onClick={() => setPantalla(p)}
+                  className={`px-3.5 py-2 rounded-xl border-2 text-sm font-extrabold cursor-pointer transition ${
+                    pantalla.id === p.id
+                      ? "bg-stone-900 border-stone-900 text-white"
+                      : "bg-stone-100 border-stone-300 text-stone-800 hover:bg-stone-200"
+                  }`}
                 >
-                  <div className="space-y-2.5">
-                    <div className="w-11 h-11 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center">
-                      <Icon className="w-5 h-5 text-stone-950" />
-                    </div>
-                    <h3 className="text-base font-black text-stone-900">
-                      {f.nombre}
-                    </h3>
-                    <p className="text-sm font-medium text-stone-600 leading-relaxed">
-                      {f.desc}
-                    </p>
-                  </div>
-                  <div className="bg-stone-100 border border-stone-300 rounded-xl p-3 text-xs font-extrabold text-stone-800">
-                    Beneficio: {f.beneficio}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Beneficios clave */}
-          <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 sm:p-8 shadow-sm">
-            <h3 className="text-lg font-black text-stone-900 mb-4">
-              Lo que ganás usando GestoCar
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs sm:text-sm font-bold text-stone-800">
-              {[
-                "Ahorro de tiempo en consultas",
-                "Mayor organización del taller",
-                "Control de operaciones y caja",
-                "Reducción de errores de cobro",
-                "Información centralizada en la nube",
-              ].map((b) => (
-                <div
-                  key={b}
-                  className="bg-stone-100 border border-stone-300 rounded-xl p-3.5 flex items-start gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <span>{b}</span>
-                </div>
+                  {p.titulo}
+                </button>
               ))}
             </div>
+            <p className="text-sm sm:text-base font-semibold text-stone-600 mt-4">
+              {pantalla.texto}
+            </p>
+            <img
+              key={pantalla.id}
+              src={`/landing/${pantalla.id}.webp`}
+              alt={`Pantalla ${pantalla.titulo} de GestoCar`}
+              width="1360"
+              height="850"
+              loading="lazy"
+              className="mt-4 w-full rounded-xl border-2 border-stone-300"
+            />
+            <p className="text-xs font-semibold text-stone-500 mt-2">
+              Pantallas reales del sistema con datos de ejemplo.
+            </p>
           </div>
         </section>
 
-        {/* F y G. Experiencia visual, multi-tenant y personalización */}
+        {/* E. Qué incluye */}
         <section
-          id="modalidades"
-          className="max-w-6xl mx-auto px-4 sm:px-6 pb-14 space-y-6"
+          id="funciones"
+          className="max-w-6xl mx-auto px-4 sm:px-6 pb-14"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm space-y-3">
-              <div className="flex items-center gap-2.5">
-                <Smartphone className="w-5 h-5 text-amber-600" />
-                <h3 className="text-lg font-black text-stone-900">
-                  Experiencia en escritorio y celular
-                </h3>
+          <h2 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight mb-6">
+            Qué incluye
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {FUNCIONALIDADES.map(({ icon: Icon, nombre, items }) => (
+              <div
+                key={nombre}
+                className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-amber-500 border-2 border-stone-900 rounded-xl flex items-center justify-center shrink-0">
+                    <Icon className="w-5 h-5 text-stone-950" />
+                  </div>
+                  <h3 className="text-base font-black text-stone-900">
+                    {nombre}
+                  </h3>
+                </div>
+                <ul className="mt-4 space-y-2 text-sm font-semibold text-stone-700">
+                  {items.map((it) => (
+                    <li key={it} className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      {it}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <p className="text-sm font-medium text-stone-600 leading-relaxed">
-                Accedé al panel administrativo, presupuestos, caja y fichas de
-                vehículos desde la oficina o desde el celular al lado del auto.
-                Cada taller tiene su espacio independiente y su propio portal
-                público configurable con sus datos, horarios y servicios.
-              </p>
-            </div>
-
-            <div className="bg-white border-2 border-stone-300 rounded-2xl p-6 shadow-sm space-y-3">
-              <div className="flex items-center gap-2.5">
-                <Globe className="w-5 h-5 text-amber-600" />
-                <h3 className="text-lg font-black text-stone-900">
-                  Modalidades y adicionales a medida
-                </h3>
-              </div>
-              <p className="text-sm font-medium text-stone-600 leading-relaxed">
-                Además de la plataforma base multi-taller, podés sumar
-                <strong>
-                  {" "}
-                  Chatbot con Inteligencia Artificial en WhatsApp
-                </strong>
-                , dominio web propio, ajustes de flujos o módulos personalizados
-                según cómo trabaje tu negocio.
-              </p>
-            </div>
+            ))}
           </div>
+          <p className="mt-5 flex items-start gap-2 text-sm font-semibold text-stone-700">
+            <CalendarClock className="w-5 h-5 text-amber-600 shrink-0" />
+            También: recordatorios de service, calendario y una página web de tu
+            taller con horarios y servicios.
+          </p>
         </section>
 
         {/* H. Preguntas frecuentes */}
@@ -752,7 +538,7 @@ export default function LandingComercial() {
                   onChange={(e) =>
                     setForm({ ...form, mensaje: e.target.value })
                   }
-                  placeholder="Presupuestos, caja diaria, portal por patente, chatbot IA en WhatsApp..."
+                  placeholder="Presupuestos, caja, factura electrónica..."
                   className="w-full bg-white border-2 border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-amber-600"
                 />
               </div>
