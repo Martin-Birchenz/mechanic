@@ -21,7 +21,7 @@ import { EMAIL_CONTACTO } from "../../lib/contacto";
 
 const WHATSAPP_NUM = "5491176850348";
 const WHATSAPP_DISPLAY = "+54 9 11 7685-0348";
-const IG_USUARIO = "@birchenz_martin_";
+const IG_USUARIO = "mb_software_";
 const MARCA_DEV = "MB Software";
 
 const buildWaLink = (texto) =>
@@ -564,7 +564,14 @@ export default function LandingComercial() {
             </p>
             <p className="text-stone-400">
               {EMAIL_CONTACTO} · WhatsApp: {WHATSAPP_DISPLAY} · Instagram:{" "}
-              {IG_USUARIO}
+              <a
+                href={`https://www.instagram.com/${IG_USUARIO}/`}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-white"
+              >
+                @{IG_USUARIO}
+              </a>
             </p>
           </div>
 
