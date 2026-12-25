@@ -285,7 +285,7 @@ export default function AdminNavbar() {
         aria-label="Menú principal"
         className="hidden xl:flex fixed left-0 top-0 bottom-0 w-60 z-40 flex-col bg-white border-r border-stone-200 px-3.5 pt-5 pb-4 overflow-y-auto"
       >
-        <div className="px-2">{marca}</div>
+        <div className="pl-2 pr-12">{marca}</div>
         {avisoOperando}
         <nav className="flex-1">{listaMenu()}</nav>
         <div className="sticky bottom-0 bg-white mt-3 pt-3 space-y-2 border-t border-stone-100">

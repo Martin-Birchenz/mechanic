@@ -51,12 +51,24 @@ function RequireSuperAdmin({ children }) {
   return children;
 }
 
+// Quien ya entró sigue a su panel; la app instalada abre el login; el resto ve la página comercial.
+function Inicio() {
+  const { user, isAuthenticated, loading } = useAuth();
+  if (loading) return null;
+  if (isAuthenticated) {
+    return <Navigate to={user?.rol === "SUPERADMIN" ? "/superadmin" : "/admin/ordenes"} replace />;
+  }
+  if (window.matchMedia("(display-mode: standalone)").matches) return <Navigate to="/login" replace />;
+  return <LandingComercial />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
           {/* Páginas comerciales y a medida de clientes */}
+          <Route path="/" element={<Inicio />} />
           <Route path="/promo" element={<LandingComercial />} />
           <Route path="/clientes/taller-litoral" element={<TallerLitoral />} />
           <Route path="/clientes/mecanica-fischer" element={<MecanicaFischer />} />

@@ -50,10 +50,10 @@ function GuiaDePantalla({ pathname }) {
           type="button"
           onClick={abrir}
           aria-label="Ver el paso a paso de esta pantalla"
-          className="fixed bottom-[4.75rem] right-4 z-[60] flex items-center gap-2 bg-amber-500 text-stone-900 rounded-full pl-3.5 pr-4 py-2.5 shadow-lg hover:bg-amber-400 cursor-pointer"
+          className="fixed bottom-[4.75rem] right-4 z-[60] flex items-center gap-2 bg-amber-500 text-stone-900 rounded-full pl-3.5 pr-3.5 sm:pr-4 py-3 sm:py-2.5 shadow-lg hover:bg-amber-400 cursor-pointer"
         >
           <ListChecks className="w-5 h-5" />
-          <span className="text-xs font-extrabold">Paso a paso</span>
+          <span className="text-xs font-extrabold hidden sm:inline">Paso a paso</span>
           {nueva && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-600 ring-2 ring-white animate-pulse" aria-hidden="true" />}
         </button>
       )}

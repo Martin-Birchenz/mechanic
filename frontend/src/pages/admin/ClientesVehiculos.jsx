@@ -627,7 +627,7 @@ export default function ClientesVehiculos() {
             </div>
             <div className="bg-stone-100 border border-stone-200 rounded-lg px-3 py-2 col-span-2 sm:col-span-1">
               <span className="text-[10px] font-extrabold uppercase text-stone-500 block">
-                Coincidencias filtro
+                Encontrados
               </span>
               <span className="font-mono font-black text-sm text-amber-900">
                 {vehiculosFiltrados.length}
@@ -704,7 +704,7 @@ export default function ClientesVehiculos() {
                 onClick={() => setVistaTabla((v) => !v)}
                 className="px-2.5 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 font-extrabold text-[11px] text-stone-800 cursor-pointer"
               >
-                {vistaTabla ? "Grilla" : "Tabla densa"}
+                {vistaTabla ? "Ver tarjetas" : "Ver lista"}
               </button>
               {ficha && (
                 <button

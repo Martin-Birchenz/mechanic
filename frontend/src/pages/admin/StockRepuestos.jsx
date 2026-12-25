@@ -774,11 +774,11 @@ export default function StockRepuestos() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                Catálogo Unificado: Repuestos, Lubricantes y Mano de Obra
+                Stock
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                Códigos internos y de barras, lector rápido con Enter, edición
-                individual y ajuste masivo de precios por lote.
+                Repuestos, lubricantes y mano de obra: cuánto hay, cuánto cuesta y
+                a cuánto lo vendés.
               </p>
             </div>
 
@@ -877,7 +877,7 @@ export default function StockRepuestos() {
             >
               <Barcode className="w-3.5 h-3.5" />
               <span>
-                {modoEscaneo ? "Lector Enter: ON" : "Lector Enter: OFF"}
+                {modoEscaneo ? "Lector activado" : "Lector apagado"}
               </span>
             </button>
 

@@ -8,3 +8,13 @@
     padding-left: 15rem;
   }
 }
+
+/* Que el último renglón se pueda subir por encima de los botones flotantes (Paso a paso y asistente) */
+body.con-menu-lateral {
+  padding-bottom: 8.5rem;
+}
+@media print {
+  body.con-menu-lateral {
+    padding-bottom: 0;
+  }
+}
