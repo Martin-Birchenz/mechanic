@@ -939,7 +939,7 @@ export default function OrdenesTrabajo() {
             >
               <Barcode className="w-3.5 h-3.5" />
               <span>
-                {modoEscaneo ? "Lector Enter: ON" : "Lector Enter: OFF"}
+                {modoEscaneo ? "Lector activado" : "Lector apagado"}
               </span>
             </button>
 
@@ -948,7 +948,7 @@ export default function OrdenesTrabajo() {
               onClick={() => setVistaCompacta((v) => !v)}
               className="px-3 py-1.5 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 font-extrabold text-stone-800 cursor-pointer"
             >
-              {vistaCompacta ? "Grilla" : "Tabla densa"}
+              {vistaCompacta ? "Ver tarjetas" : "Ver lista"}
             </button>
           </div>
         </div>

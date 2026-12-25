@@ -31,7 +31,7 @@ export default function Campanita() {
   }, [abierta]);
 
   return (
-    <div ref={caja} className="fixed top-3.5 right-16 xl:top-4 xl:right-5 z-[45]">
+    <div ref={caja} className="fixed top-3.5 right-16 xl:top-5 xl:right-auto xl:left-[11.75rem] z-[45]">
       <button
         type="button"
         onClick={() => setAbierta(!abierta)}
@@ -45,7 +45,7 @@ export default function Campanita() {
         )}
       </button>
       {abierta && (
-        <div role="dialog" aria-label="Avisos" className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white border border-stone-300 rounded-xl shadow-xl overflow-hidden">
+        <div role="dialog" aria-label="Avisos" className="absolute right-0 xl:right-auto xl:left-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white border border-stone-300 rounded-xl shadow-xl overflow-hidden">
           <p className="px-4 py-2.5 border-b border-stone-200 text-sm font-black">Para hoy</p>
           {avisos.length === 0 ? (
             <p className="px-4 py-5 text-sm font-semibold text-stone-500">Nada pendiente. Todo en orden.</p>
