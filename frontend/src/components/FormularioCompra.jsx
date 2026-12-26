@@ -1,6 +1,7 @@
 import { redondear3 } from "../lib/granel";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api/client";
+import { hoyISO } from "../lib/vencimientos";
 import AvisoCodigo from "./AvisoCodigo";
 import { Link } from "react-router-dom";
 import { Barcode, Plus } from "lucide-react";
@@ -168,7 +169,7 @@ export default function FormularioCompra({ proveedores, proveedorFijoId = null, 
     );
     const nuevaCompra = {
       id: Date.now(),
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: hoyISO(),
       stock_item_id: compraForm.stock_item_id || undefined,
       codigo: compraForm.codigo.trim() || undefined,
       proveedor_id: proveedorId || null,

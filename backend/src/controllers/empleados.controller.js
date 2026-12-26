@@ -1,6 +1,7 @@
 // Empleados del taller: ficha, forma de pago, adelantos/premios y liquidación mensual.
 // Todo es solo para ADMIN. El sueldo liquidado queda como gasto en caja (categoría SUELDOS).
 const pool = require("../config/db");
+const { enAR } = require("../utils/fechas");
 
 const err = (status, message) => Object.assign(new Error(message), { statusCode: status });
 const MODALIDADES = ["FIJO", "HORA", "DIA", "COMISION", "MIXTO"];
@@ -240,13 +241,13 @@ class EmpleadosController {
       try {
         await conn.beginTransaction();
         const [r] = await conn.query(
-          "INSERT INTO empleado_movimientos (taller_id, empleado_id, tipo, monto, concepto, fecha) VALUES (?, ?, ?, ?, ?, COALESCE(?, CURDATE()))",
+          `INSERT INTO empleado_movimientos (taller_id, empleado_id, tipo, monto, concepto, fecha) VALUES (?, ?, ?, ?, ?, COALESCE(?, ${enAR("NOW()")}))`,
           [req.tallerId, id, tipo, monto, concepto, fecha],
         );
         // Un adelanto con plata de la caja queda como gasto del día, para que el efectivo cierre.
         if (tipo === "ADELANTO" && req.body?.desde_caja) {
           await conn.query(
-            "INSERT INTO egresos_caja (taller_id, concepto, categoria, monto, metodo_pago, fecha) VALUES (?, ?, 'SUELDOS', ?, 'EFECTIVO', COALESCE(?, NOW()))",
+            `INSERT INTO egresos_caja (taller_id, concepto, categoria, monto, metodo_pago, fecha) VALUES (?, ?, 'SUELDOS', ?, 'EFECTIVO', COALESCE(?, ${enAR("NOW()")}))`,
             [req.tallerId, `Adelanto a ${e.nombre}`, monto, fecha],
           );
         }
@@ -316,7 +317,7 @@ class EmpleadosController {
         }
         // El sueldo pagado cuenta como gasto del taller.
         await conn.query(
-          "INSERT INTO egresos_caja (taller_id, concepto, categoria, monto, metodo_pago, fecha) VALUES (?, ?, 'SUELDOS', ?, ?, NOW())",
+          `INSERT INTO egresos_caja (taller_id, concepto, categoria, monto, metodo_pago, fecha) VALUES (?, ?, 'SUELDOS', ?, ?, ${enAR("NOW()")})`,
           [req.tallerId, `Sueldo ${periodo} - ${e.nombre}`, liq.total, metodo],
         );
         await conn.commit();

@@ -2,6 +2,7 @@ import { redondear3 } from "../../lib/granel";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import { hoyISO } from "../../lib/vencimientos";
 import AdminNavbar from "../../components/AdminNavbar";
 import AvisoCodigo from "../../components/AvisoCodigo";
 import FormularioCompra from "../../components/FormularioCompra";
@@ -284,7 +285,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
 
     const nuevaVenta = {
       id: Date.now(),
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: hoyISO(),
       stock_item_id: ventaForm.stock_item_id || undefined,
       codigo: ventaForm.codigo.trim() || undefined,
       cliente_nombre: ventaForm.cliente_nombre.trim() || "Consumidor Final",
@@ -332,7 +333,7 @@ export default function ComprasVentasCtaCte({ tabInicial = "COMPRAS" }) {
 
     const mov = {
       id: Date.now(),
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: hoyISO(),
       entidad: ctaCteForm.referencia.trim(),
       tipo: ctaCteForm.direccion_mov,
       monto,

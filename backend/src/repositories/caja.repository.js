@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { enAR } = require("../utils/fechas");
 
 class CajaRepository {
   async findBalanceDiario(tallerId, fecha) {
@@ -9,7 +10,7 @@ class CajaRepository {
         COALESCE(SUM(monto), 0) AS subtotal
       FROM pagos
       WHERE taller_id = ? 
-        AND DATE(created_at) = ? 
+        AND DATE(${enAR("created_at")}) = ? 
         AND deleted_at IS NULL
       GROUP BY metodo_pago
     `;
@@ -33,7 +34,7 @@ class CajaRepository {
       INNER JOIN vehiculos v ON ot.vehiculo_id = v.id
       INNER JOIN clientes c ON v.cliente_id = c.id
       WHERE p.taller_id = ? 
-        AND DATE(p.created_at) = ? 
+        AND DATE(${enAR("p.created_at")}) = ? 
         AND p.deleted_at IS NULL
       ORDER BY p.created_at DESC
     `;

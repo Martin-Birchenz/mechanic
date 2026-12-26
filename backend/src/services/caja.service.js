@@ -1,8 +1,9 @@
 const cajaRepository = require("../repositories/caja.repository");
+const { hoyAR } = require("../utils/fechas");
 
 class CajaService {
   async obtenerResumenDiario(tallerId, fechaFiltro) {
-    const fecha = fechaFiltro || new Date().toISOString().split("T")[0];
+    const fecha = fechaFiltro || hoyAR();
 
     const [totalesMetodo, transacciones] = await Promise.all([
       cajaRepository.findBalanceDiario(tallerId, fecha),

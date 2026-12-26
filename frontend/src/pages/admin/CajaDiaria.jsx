@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { apiFetch } from "../../api/client";
+import { hoyISO } from "../../lib/vencimientos";
 import AdminNavbar from "../../components/AdminNavbar";
 import { abrirImpresion, htmlCierreCaja } from "../../lib/imprimir";
 import {
@@ -53,7 +54,7 @@ function normalizarBilletera(metodo) {
 }
 
 export default function CajaDiaria() {
-  const hoy = new Date().toISOString().split("T")[0];
+  const hoy = hoyISO();
   const [fecha, setFecha] = useState(hoy);
   const [ingresos, setIngresos] = useState([]);
   const [egresos, setEgresos] = useState([]);

@@ -1,4 +1,5 @@
 const { codigosDe, separarCodigos, mapaDeCodigos, conflictosDe, textoConflicto, gruposRepetidos, claveCodigo } = require("../utils/codigos");
+const { hoyAR, enAR } = require("../utils/fechas");
 // Cantidades: pueden ser decimales (líquidos a granel, ej. 4,5 L), con hasta 3 decimales. Si falta o es inválida, 1.
 const cantidadValida = (v) => {
   const n = Math.round(Number(v) * 1000) / 1000;
@@ -63,7 +64,7 @@ class GestionController {
 
       const [result] = await pool.query(
         `INSERT INTO egresos_caja (taller_id, concepto, categoria, monto, metodo_pago, fecha)
-         VALUES (?, ?, ?, ?, ?, COALESCE(?, NOW()))`,
+         VALUES (?, ?, ?, ?, ?, COALESCE(?, ${enAR("NOW()")}))`,
         [
           req.tallerId,
           concepto.trim(),
@@ -101,7 +102,7 @@ class GestionController {
 
   async metricasMensuales(req, res, next) {
     try {
-      const mes = req.query.mes || new Date().toISOString().slice(0, 7);
+      const mes = req.query.mes || hoyAR().slice(0, 7);
 
       const [[ingresosRow]] = await pool.query(
         `SELECT COALESCE(SUM(p.monto), 0) AS total_ingresos, COUNT(p.id) AS cant_cobros
@@ -109,7 +110,7 @@ class GestionController {
          JOIN ordenes_trabajo o ON p.orden_id = o.id
          WHERE o.taller_id = ? 
            AND p.deleted_at IS NULL 
-           AND DATE_FORMAT(p.created_at, '%Y-%m') = ?`,
+           AND DATE_FORMAT(${enAR("p.created_at")}, '%Y-%m') = ?`,
         [req.tallerId, mes],
       );
 
@@ -669,13 +670,13 @@ class GestionController {
       );
       await connection.query(
         `INSERT INTO egresos_caja (taller_id, concepto, categoria, monto, metodo_pago, fecha)
-         VALUES (?, ?, 'VARIOS', ?, ?, NOW())`,
+         VALUES (?, ?, 'VARIOS', ?, ?, ${enAR("NOW()")})`,
         [req.tallerId, `Pago Proveedor (${prov.nombre}): ${notas || "Pago a cuenta"}`, monto, metodo],
       );
       try {
         await connection.query(
           `INSERT INTO cuenta_corriente_mov (taller_id, fecha, entidad, tipo, monto, metodo_pago, notas)
-           VALUES (?, CURDATE(), ?, 'PAGO_PROVEEDOR', ?, ?, ?)`,
+           VALUES (?, ${enAR("NOW()")}, ?, 'PAGO_PROVEEDOR', ?, ?, ?)`,
           [req.tallerId, prov.nombre, monto, metodo, notas || null],
         );
       } catch (e) {
@@ -768,7 +769,7 @@ class GestionController {
         try {
           [result] = await connection.query(
             `INSERT INTO compras_proveedor (taller_id, proveedor_id, proveedor_nombre, stock_item_id, codigo, descripcion, cantidad, costo_unitario, total, condicion, fecha, fecha_vencimiento)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()), ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ${enAR("NOW()")}), ?)`,
             [...valores, vencimiento],
           );
         } catch (errCol) {
@@ -776,7 +777,7 @@ class GestionController {
           if (errCol?.code !== "ER_BAD_FIELD_ERROR") throw errCol;
           [result] = await connection.query(
             `INSERT INTO compras_proveedor (taller_id, proveedor_id, proveedor_nombre, stock_item_id, codigo, descripcion, cantidad, costo_unitario, total, condicion, fecha)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ${enAR("NOW()")}))`,
             valores,
           );
         }
@@ -948,7 +949,7 @@ class GestionController {
       try {
         [result] = await connection.query(
           `INSERT INTO ventas_mostrador (taller_id, stock_item_id, codigo, cliente_nombre, patente, descripcion, cantidad, precio_unitario, total, metodo_pago, condicion, fecha)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURDATE()))`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ${enAR("NOW()")}))`,
           [
             req.tallerId,
             stock_item_id || null,
@@ -998,7 +999,7 @@ class GestionController {
         try {
           await connection.query(
             `INSERT INTO cuenta_corriente_mov (taller_id, fecha, entidad, tipo, monto, notas)
-             VALUES (?, COALESCE(?, CURDATE()), ?, 'CARGO_CLIENTE', ?, ?)`,
+             VALUES (?, COALESCE(?, ${enAR("NOW()")}), ?, 'CARGO_CLIENTE', ?, ?)`,
             [
               req.tallerId,
               fecha || null,
@@ -1238,7 +1239,7 @@ class GestionController {
 
   async listarPagosPorFecha(req, res, next) {
     try {
-      const fecha = req.query.fecha || new Date().toISOString().split("T")[0];
+      const fecha = req.query.fecha || hoyAR();
       const [rows] = await pool.query(
         `SELECT 
           p.id,
@@ -1255,7 +1256,7 @@ class GestionController {
          INNER JOIN clientes c ON v.cliente_id = c.id
          WHERE o.taller_id = ?
            AND p.deleted_at IS NULL
-           AND DATE(p.created_at) = ?
+           AND DATE(${enAR("p.created_at")}) = ?
          ORDER BY p.created_at DESC`,
         [req.tallerId, fecha],
       );

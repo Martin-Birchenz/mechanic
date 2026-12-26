@@ -5,6 +5,7 @@
 //   Ganancia bruta = Vendido − costo de mercadería.
 //   Ganancia neta  = Ganancia bruta − gastos de caja del mes − gastos fijos mensuales.
 const pool = require("../config/db");
+const { hoyAR, enAR } = require("../utils/fechas");
 
 const sinTabla = (e) => e?.code === "ER_NO_SUCH_TABLE";
 const n = (v) => Number(v || 0);
@@ -22,7 +23,7 @@ async function opcional(fn, valorSiNoHay) {
 async function resumen(req, res, next) {
   try {
     const mesPedido = String(req.query.mes || "");
-    const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) ? mesPedido : new Date().toISOString().slice(0, 7);
+    const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) ? mesPedido : hoyAR().slice(0, 7);
     const t = req.tallerId;
 
     const [porDia] = await pool.query(
@@ -63,7 +64,7 @@ async function resumen(req, res, next) {
     const [pagosMetodo] = await pool.query(
       `SELECT p.metodo_pago AS metodo, COALESCE(SUM(p.monto), 0) AS total, COUNT(*) AS cant
          FROM pagos p JOIN ordenes_trabajo o ON o.id = p.orden_id
-        WHERE o.taller_id = ? AND p.deleted_at IS NULL AND DATE_FORMAT(p.created_at, '%Y-%m') = ?
+        WHERE o.taller_id = ? AND p.deleted_at IS NULL AND DATE_FORMAT(${enAR("p.created_at")}, '%Y-%m') = ?
         GROUP BY p.metodo_pago`,
       [t, mes],
     );

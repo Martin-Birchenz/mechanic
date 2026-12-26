@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { apiFetch } from "../../api/client";
+import { hoyISO } from "../../lib/vencimientos";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
   Calendar as CalendarIcon,
@@ -67,7 +68,7 @@ const MESES = [
 const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
 export default function CalendarioOperativo() {
-  const hoyKey = new Date().toISOString().slice(0, 10);
+  const hoyKey = hoyISO();
   const [cursorDate, setCursorDate] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);

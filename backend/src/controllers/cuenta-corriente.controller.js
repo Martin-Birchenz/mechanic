@@ -1,6 +1,7 @@
 // Cuenta corriente (clientes y proveedores) y transferencias entre billeteras.
 // Todo se guarda por taller en la base: ya no depende del navegador de quien lo cargó.
 const pool = require("../config/db");
+const { enAR } = require("../utils/fechas");
 
 const errorHttp = (msg, status = 400) => {
   const err = new Error(msg);
@@ -71,7 +72,7 @@ class CuentaCorrienteController {
       const m = leerMovimiento(req.body);
       const [r] = await pool.query(
         `INSERT INTO cuenta_corriente_mov (taller_id, fecha, entidad, tipo, monto, metodo_pago, notas)
-         VALUES (?, COALESCE(?, CURDATE()), ?, ?, ?, ?, ?)`,
+         VALUES (?, COALESCE(?, ${enAR("NOW()")}), ?, ?, ?, ?, ?)`,
         [req.tallerId, m.fecha, m.entidad, m.tipo, m.monto, m.metodo, m.notas],
       );
       return res.status(201).json({ status: "success", data: { id: r.insertId } });
@@ -92,7 +93,7 @@ class CuentaCorrienteController {
       for (const m of movs) {
         await pool.query(
           `INSERT INTO cuenta_corriente_mov (taller_id, fecha, entidad, tipo, monto, metodo_pago, notas)
-           VALUES (?, COALESCE(?, CURDATE()), ?, ?, ?, ?, ?)`,
+           VALUES (?, COALESCE(?, ${enAR("NOW()")}), ?, ?, ?, ?, ?)`,
           [req.tallerId, m.fecha, m.entidad, m.tipo, m.monto, m.metodo, m.notas],
         );
         importados += 1;
@@ -158,7 +159,7 @@ class CuentaCorrienteController {
       const fecha = fechaValida(req.body?.fecha);
       const [r] = await pool.query(
         `INSERT INTO transferencias_caja (taller_id, fecha, origen, destino, monto, nota)
-         VALUES (?, COALESCE(?, CURDATE()), ?, ?, ?, ?)`,
+         VALUES (?, COALESCE(?, ${enAR("NOW()")}), ?, ?, ?, ?)`,
         [req.tallerId, fecha, origen, destino, monto, nota],
       );
       return res.status(201).json({ status: "success", data: { id: r.insertId } });

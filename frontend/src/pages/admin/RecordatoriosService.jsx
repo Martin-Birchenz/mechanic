@@ -2,6 +2,7 @@ import { redondear3 } from "../../lib/granel";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import { hoyISO } from "../../lib/vencimientos";
 import { useAuth } from "../../context/AuthContext";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
@@ -87,7 +88,7 @@ export default function RecordatoriosService() {
 
   const [form, setForm] = useState({
     patente: "",
-    fecha_recordatorio: new Date().toISOString().split("T")[0],
+    fecha_recordatorio: hoyISO(),
     km_proximo: "",
     motivo: "Cambio de aceite y filtros (Service preventivo)",
     detalle_tarea: "",
